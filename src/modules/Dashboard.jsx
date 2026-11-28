@@ -1,7 +1,10 @@
 import { useEffect, useState } from "react";
 import { Icon } from "@/components/Icon";
 import { MARKETING_REQUESTS_SEED, MARKETING_STORAGE_KEYS, readMarketingStore } from "@/data/marketing";
-import { formatSize } from "@/lib/format";
+import { enviarDocumento, juridicoErrorMessage } from "@/data/juridico";
+import { listAcoes } from "@/data/acoes";
+import { podeAvaliarPlano } from "@/data/planos";
+import { ParecerPlano } from "@/modules/PlanoAcao";
 import { C, FONT_BODY, FONT_DISPLAY } from "@/lib/theme";
 import "../dashboard.css";
 
@@ -47,7 +50,7 @@ export const MURAL_TIPOS = {
   acao_iniciada: { icon: "settings", tone: "green", label: "Ação" },
   votacao: { icon: "shield", tone: "amber", label: "Votação" },
   fotos: { icon: "camera", tone: "blue", label: "Marketing" },
-  doc: { icon: "file", tone: "red", label: "Jurídico" },
+  doc: { icon: "file", tone: "red", label: "Documentos" },
   voluntario: { icon: "users", tone: "purple", label: "RH" },
   acao_concluida: { icon: "check", tone: "neutral", label: "Ação" },
   doacao: { icon: "dollar", tone: "green", label: "Financeiro" },
@@ -133,30 +136,21 @@ export function ModalVotacao({ eventoId, onClose }) {
     setDiretores(prev => prev.map(d => d.ehVoce ? { ...d, voto: escolha } : d));
   };
 
-  const arquivar = () => {
-    const conteudo = gerarAtaVotacao(detalhes, diretores, votos);
-    const hoje = new Date();
-    const dataBR = hoje.toLocaleDateString("pt-BR");
-    const novoDoc = {
-      id: Date.now(),
-      nome: `Ata Votação — ${detalhes.titulo}.html`,
-      categoria: "estatuto",
-      tamanho: formatSize(conteudo.length),
-      tipo: "text/html",
-      data: dataBR,
-      responsavel: "Diretoria (gerado pelo Hub)",
-      vigente: true,
-      validade: null,
-      conteudo,
-    };
+  const [arquivando, setArquivando] = useState(false);
+  const arquivar = async () => {
+    // the minutes go to Documentos as an HTML document (gerarAtaVotacao returns a data URL)
+    const dataUrl = gerarAtaVotacao(detalhes, diretores, votos);
+    const html = decodeURIComponent(escape(atob(dataUrl.split(",")[1])));
+    const nome = `Ata Votação — ${detalhes.titulo}.html`;
+    setArquivando(true);
     try {
-      const existentes = JSON.parse(localStorage.getItem("aef_juridico_docs") || "[]");
-      localStorage.setItem("aef_juridico_docs", JSON.stringify([novoDoc, ...existentes]));
-      localStorage.setItem(`aef_votacao_${eventoId}_arquivada`, "true");
+      await enviarDocumento(new File([html], nome, { type: "text/html" }), { categoria: "estatuto", responsavel: "Diretoria (gerado pelo Hub)", nome });
+      try { localStorage.setItem(`aef_votacao_${eventoId}_arquivada`, "true"); } catch { /* the flag only hides the button */ }
       setArquivada(true);
     } catch (e) {
-      alert("Erro ao arquivar: " + e.message);
+      alert("Erro ao arquivar: " + juridicoErrorMessage(e));
     }
+    setArquivando(false);
   };
 
   const meuVoto = diretores.find(d => d.ehVoce)?.voto;
@@ -244,7 +238,7 @@ export function ModalVotacao({ eventoId, onClose }) {
               <span style={{ fontSize: 13, fontWeight: 700, color: "#15803D" }}>Votação encerrada e arquivada</span>
             </div>
             <div style={{ fontSize: 12, color: C.textSecondary, marginLeft: 24 }}>
-              A ata foi salva no Jurídico em <b>Estatuto & Atas</b>. Acesse o módulo Jurídico para baixar ou visualizar.
+              A ata foi salva em Documentos, na categoria <b>Estatuto & Atas</b>.
             </div>
           </div>
         ) : (
@@ -278,9 +272,10 @@ export function ModalVotacao({ eventoId, onClose }) {
                 }
                 const msg = totalVotaram < total
                   ? `Apenas ${totalVotaram} de ${total} diretores votaram. Encerrar mesmo assim e arquivar?`
-                  : "Encerrar votação e arquivar a ata no Jurídico?";
+                  : "Encerrar votação e arquivar a ata em Documentos?";
                 if (confirm(msg)) arquivar();
               }}
+              disabled={arquivando}
               style={{
                 width: "100%", padding: "12px", marginBottom: 10,
                 background: C.red, color: C.white, border: "none", borderRadius: 10,
@@ -289,7 +284,7 @@ export function ModalVotacao({ eventoId, onClose }) {
                 boxShadow: "0 6px 16px rgba(215,13,22,0.22)",
               }}>
               <Icon name="shield" size={15} color={C.white} strokeWidth={2} />
-              Encerrar e arquivar no Jurídico
+              {arquivando ? "Arquivando…" : "Encerrar e arquivar em Documentos"}
             </button>
           </>
         )}
@@ -385,6 +380,48 @@ export function Mural({ mobile }) {
   );
 }
 
+// Financeiro's queue: action plans waiting for a review (Regimento, art. 59: up to 5 days).
+function PlanosAguardando({ user }) {
+  const [planos, setPlanos] = useState([]);
+  const [avaliando, setAvaliando] = useState(null);
+  const [aviso, setAviso] = useState("");
+  useEffect(() => {
+    let alive = true;
+    listAcoes().then(lista => { if (alive) setPlanos(lista.filter(a => a.planoStatus === "enviado")); }).catch(() => {});
+    return () => { alive = false; };
+  }, []);
+  if (!planos.length && !aviso) return null;
+  const diasDesde = iso => Math.floor((Date.now() - new Date(iso).getTime()) / 86400000);
+  return (
+    <section className="aef-dash__panel aef-dash__planos" aria-labelledby="dash-planos">
+      <h2 id="dash-planos" className="aef-dash__h2">Planos de Ação aguardando parecer {planos.length > 0 && <span className="aef-dash__pending">{planos.length}</span>}</h2>
+      {aviso && <p className="aef-dash__hint" role="status">{aviso}</p>}
+      <ul className="aef-dash__planos-list">
+        {planos.map(a => {
+          const dias = a.planoEnviadoEm ? diasDesde(a.planoEnviadoEm) : 0;
+          return (
+            <li key={a.id}>
+              <div>
+                <strong>{a.nome}</strong>
+                <span className="aef-dash__hint">{a.data}{a.responsavel ? ` · ${a.responsavel}` : ""} · enviado há {dias} {dias === 1 ? "dia" : "dias"}{dias >= 5 ? " (passou do prazo de 5 dias)" : ""}</span>
+              </div>
+              <button type="button" className="aef-dash__btn aef-dash__btn--primary" onClick={() => { setAviso(""); setAvaliando(a); }}>Dar parecer</button>
+            </li>
+          );
+        })}
+      </ul>
+      {avaliando && (
+        <ParecerPlano acao={avaliando} user={user} onClose={() => setAvaliando(null)}
+          onDone={(atualizada, problema) => {
+            setAvaliando(null);
+            setPlanos(prev => prev.filter(a => a.id !== atualizada.id));
+            setAviso(problema || `Parecer registrado: ${atualizada.nome}. O plano foi arquivado em Documentos.`);
+          }} />
+      )}
+    </section>
+  );
+}
+
 export function Dashboard({ setActive, mobile, user }) {
   const now = new Date();
   const today = now.toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long" });
@@ -407,6 +444,8 @@ export function Dashboard({ setActive, mobile, user }) {
         <h1 className="aef-dash__title">{saudacao}, {firstName}</h1>
         <p className="aef-dash__date">{today}</p>
       </header>
+
+      {podeAvaliarPlano(user) && <PlanosAguardando user={user} />}
 
       <div className="aef-dash__top">
         <section aria-label="Resumo financeiro">

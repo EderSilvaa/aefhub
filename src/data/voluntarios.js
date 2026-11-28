@@ -17,6 +17,10 @@ function fromRow(row) {
     penalizado: row.status === "penalizado",
     motivoPenalidade: row.status === "penalizado" ? row.observacoes || "" : "",
     telefone: row.contato_emergencia || "",
+    whatsapp: row.whatsapp || "",
+    nascimento: row.nascimento || "",
+    genero: row.genero || "",
+    autorizaImagem: row.autoriza_imagem ?? null,
     status: row.status,
     observacoes: row.observacoes || "",
     cadastradoEm: row.cadastrado_em,
@@ -33,7 +37,7 @@ export async function listVoluntarios() {
   return data.map(fromRow);
 }
 
-// RH edits: area, formacao, status, observacoes, foto_path.
+// RH edits: area, formacao, status, observacoes, whatsapp, foto_path.
 export async function updateVoluntario(id, fields) {
   const { data, error } = await supabase.from("voluntarios").update(fields).eq("id", id).select().single();
   if (error) throw error;
@@ -63,7 +67,7 @@ export async function saveSaude(id, text) {
 const FOTOS = "voluntarios-fotos";
 
 // Shrink in the browser before upload: ~480px JPEG, around 50 KB per photo.
-async function shrinkPhoto(file, max = 480) {
+export async function shrinkPhoto(file, max = 480) {
   const bitmap = await createImageBitmap(file);
   const scale = Math.min(1, max / Math.max(bitmap.width, bitmap.height));
   const canvas = document.createElement("canvas");

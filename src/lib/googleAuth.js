@@ -47,5 +47,6 @@ export async function loadMember(session) {
     city: data.cidade || "",
     active: data.ativo,
     allowedModules: data.modulos,
+    noAmorDesde: data.no_amor_desde,
   });
 }

@@ -542,3 +542,32 @@
   .aef-ops *, .aef-ops *::before, .aef-ops *::after { transition-duration: 0.01ms !important; }
   .aef-ops__btn:active, .aef-ops__check:active { transform: none; }
 }
+
+/* Public sign-up page (/inscricao/<id>): the same card as the old preview, as a full page */
+.aef-pub { min-height: 100dvh; display: flex; justify-content: center; align-items: flex-start; padding: var(--space-lg) var(--space-md) var(--space-2xl); background: var(--color-paper-2); }
+.aef-pub__card { max-height: none; overflow: visible; box-shadow: 0 1px 2px color-mix(in oklab, var(--color-ink) 8%, transparent); }
+@media (max-width: 30rem) { .aef-pub { padding: 0; } .aef-pub__card { border-radius: 0; min-height: 100dvh; } }
+.aef-pub .aef-ops__public-brand .aef-pub__kicker { margin-top: var(--space-md); }
+/* several-choice questions: square marks instead of round ones */
+.aef-pub__box { border-radius: 4px; }
+.aef-ops__choice[aria-checked="true"] .aef-pub__box::after { border-radius: 2px; }
+
+/* Extra questions editor and the answers under each sign-up */
+.aef-perg__list { border: var(--rule-hair) solid var(--color-rule); border-radius: var(--radius-control); }
+.aef-perg__btns { display: flex; gap: var(--space-3xs); }
+.aef-perg__form { display: grid; gap: var(--space-sm); padding: var(--space-md); border-radius: var(--radius-control); background: var(--color-paper-2); }
+.aef-perg__resp { margin-top: var(--space-3xs); }
+.aef-perg__resp strong { color: var(--color-ink-2); font-weight: 600; }
+
+/* Plano de Ação and Relatório Final templates */
+.aef-plano__fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+.aef-plano__opcoes { display: flex; flex-wrap: wrap; gap: var(--space-xs) var(--space-md); }
+.aef-plano__lido { display: grid; margin: 0; border: var(--rule-hair) solid var(--color-rule); border-radius: var(--radius-control); }
+.aef-plano__lido > div { display: grid; grid-template-columns: minmax(10rem, 34%) 1fr; gap: var(--space-md); padding: var(--space-xs) var(--space-md); font-size: var(--text-sm); }
+.aef-plano__lido > div + div { border-top: var(--rule-hair) solid var(--color-rule); }
+.aef-plano__lido dt { color: var(--color-muted); }
+.aef-plano__lido dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.aef-plano__relatorio { display: grid; gap: var(--space-sm); padding-top: var(--space-md); border-top: var(--rule-hair) solid var(--color-rule); }
+.aef-ops__note[data-tone="green"] { background: var(--color-tone-green-wash, var(--color-paper-2)); }
+.aef-ops__note[data-tone="red"] { background: var(--color-accent-wash); color: var(--color-accent-strong); }
+@media (max-width: 40rem) { .aef-plano__lido > div { grid-template-columns: 1fr; gap: var(--space-3xs); } }

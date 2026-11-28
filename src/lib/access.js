@@ -87,6 +87,7 @@ export function buildManagedUser(account) {
     active: account.active !== false,
     allowedModules: sanitizeAllowedModules(account.allowedModules, profile.modules),
     createdAt: account.createdAt || new Date().toISOString(),
+    noAmorDesde: account.noAmorDesde || null,
   };
 }
 
@@ -110,6 +111,7 @@ export function buildUserSession(account) {
     cidade: managed.city || "",
     active: managed.active,
     allowedModules: sanitizeAllowedModules(managed.allowedModules, profile.modules),
+    noAmorDesde: managed.noAmorDesde,
   };
 }
 
@@ -170,14 +172,19 @@ export const NAV_ITEMS = [
   { id: "operacoes", icon: "settings", label: "Operações" },
   { id: "financeiro", icon: "dollar", label: "Financeiro" },
   { id: "marketing", icon: "camera", label: "Marketing" },
-  { id: "juridico", icon: "shield", label: "Jurídico" },
+  { id: "juridico", icon: "file", label: "Documentos" },
 ];
 
 export function getModuleLabel(moduleId) {
   return NAV_ITEMS.find(item => item.id === moduleId)?.label || moduleId;
 }
 
+// Documentos (the old Jurídico module) is open to every member: the database decides
+// what each one can read, edit or delete.
+export const MODULOS_DE_TODOS = ["juridico"];
+
 export function canAccessModule(user, moduleId) {
+  if (user && MODULOS_DE_TODOS.includes(moduleId)) return true;
   return !!user?.allowedModules?.includes(moduleId);
 }
 

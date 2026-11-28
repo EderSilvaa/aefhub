@@ -1,8 +1,11 @@
 import { useEffect, useRef, useState } from "react";
+import { formatarTelefone, soDigitos } from "@/lib/format";
+import { GENERO_OPCOES } from "@/data/inscricoes";
 import { Icon } from "@/components/Icon";
 import { useVoluntariosActions } from "@/data/VoluntariosContext";
 import { getSaude, removeFoto, saveSaude, SEM_AREA, updateVoluntario, uploadFoto, voluntarioErrorMessage } from "@/data/voluntarios";
-import { historicoVoluntario, listOcorrencias, tipoRegistro, volId } from "@/data/acoes";
+import { acaoErrorMessage, historicoVoluntario, listOcorrencias, tipoRegistro, volId } from "@/data/acoes";
+import { addApoio, entregaLabel, listApoios, listReconhecimentos, marcoInfo, proximosSelos, removeApoio, selosDe, TIPOS_APOIO, tipoApoioLabel } from "@/data/reconhecimento";
 
 const PRESENCA_LABEL = { presente: ["Foi", "green"], falta: ["Faltou", "red"], justificada: ["Justificou", "amber"] };
 
@@ -37,12 +40,12 @@ const statusDe = person => person.status || (person.penalizado ? "penalizado" : 
 
 const formatDate = iso => (iso ? new Date(iso).toLocaleDateString("pt-BR") : "");
 
-export function VoluntarioFicha({ person, canEdit, areas, onClose }) {
+export function VoluntarioFicha({ person, canEdit, areas, onClose, userId }) {
   const actions = useVoluntariosActions();
   const editable = canEdit && !!actions;
   const fotoUrl = actions?.fotoUrls[person.fotoPath];
   const fileRef = useRef(null);
-  const [draft, setDraft] = useState({ area: person.rawArea ?? (person.area === SEM_AREA ? "" : person.area), formacao: person.formation || "", status: statusDe(person), observacoes: person.observacoes || person.motivoPenalidade || "" });
+  const [draft, setDraft] = useState({ area: person.rawArea ?? (person.area === SEM_AREA ? "" : person.area), formacao: person.formation || "", status: statusDe(person), observacoes: person.observacoes || person.motivoPenalidade || "", whatsapp: formatarTelefone(person.whatsapp) });
   const [saude, setSaude] = useState({ loaded: false, text: "", draft: "" });
   const [busy, setBusy] = useState("");
   const [feedback, setFeedback] = useState("");
@@ -58,6 +61,41 @@ export function VoluntarioFicha({ person, canEdit, areas, onClose }) {
     listOcorrencias(volId(person)).then(rows => { if (alive) setRegistros(rows); }).catch(() => {});
     return () => { alive = false; };
   }, [person]);
+
+  // help outside the actions and what RH already did, both kept by RH
+  const [apoios, setApoios] = useState([]);
+  const [reconhecimentos, setReconhecimentos] = useState([]);
+  const [novoApoio, setNovoApoio] = useState(null);
+  const [apoioErro, setApoioErro] = useState("");
+  useEffect(() => {
+    if (!canEdit) return;
+    let alive = true;
+    listApoios(volId(person)).then(rows => { if (alive) setApoios(rows); }).catch(() => {});
+    listReconhecimentos(volId(person)).then(rows => { if (alive) setReconhecimentos(rows); }).catch(() => {});
+    return () => { alive = false; };
+  }, [canEdit, person]);
+  const contagem = { acoes: person.actions || 0, apoios: apoios.length };
+  const selos = selosDe(contagem);
+  const proximos = proximosSelos(contagem);
+  const hojeISO = new Date().toLocaleDateString("sv-SE");
+  const salvarApoio = async () => {
+    setApoioErro("");
+    try {
+      const salvo = await addApoio({ voluntarioId: volId(person), ...novoApoio }, userId);
+      setApoios(prev => [salvo, ...prev]);
+      setNovoApoio(null);
+    } catch (error) {
+      setApoioErro(acaoErrorMessage(error));
+    }
+  };
+  const apagarApoio = async id => {
+    try {
+      await removeApoio(id);
+      setApoios(prev => prev.filter(a => a.id !== id));
+    } catch (error) {
+      setApoioErro(acaoErrorMessage(error));
+    }
+  };
 
   useEffect(() => {
     if (!editable) return;
@@ -92,6 +130,8 @@ export function VoluntarioFicha({ person, canEdit, areas, onClose }) {
       formacao: draft.formacao.trim() || null,
       status: draft.status,
       observacoes: draft.observacoes.trim() || null,
+      // digits only, like the sign-up page stores it, so the next sign-up finds this record
+      whatsapp: soDigitos(draft.whatsapp).replace(/^55(?=\d{10,11}$)/, "") || null,
     });
     actions.replace(updated);
     if (saude.loaded && saude.draft.trim() !== saude.text) {
@@ -164,6 +204,86 @@ export function VoluntarioFicha({ person, canEdit, areas, onClose }) {
           </section>
 
           <section className="aef-vol__section">
+            <h3 className="aef-vol__h3">Selos</h3>
+            {selos.length === 0 ? <p className="aef-vol__muted">Nenhum selo ainda. O primeiro vem com a primeira ação ou o primeiro apoio.</p> : (
+              <ul className="aef-vol__selos">
+                {selos.map(m => <li key={m.id} className="aef-vol__selo" data-kind={m.tipo}>{m.label}</li>)}
+              </ul>
+            )}
+            {proximos.length > 0 && (
+              <p className="aef-vol__muted">{proximos.map(p => `${p.faltam === 1 ? "Falta" : "Faltam"} ${p.faltam} para "${p.label}"`).join(" · ")}</p>
+            )}
+          </section>
+
+          {canEdit && (
+            <section className="aef-vol__section">
+              <div className="aef-vol__section-head">
+                <h3 className="aef-vol__h3">Apoios fora das ações</h3>
+                {!novoApoio && (
+                  <button type="button" className="aef-rh__btn aef-rh__btn--link" onClick={() => { setApoioErro(""); setNovoApoio({ tipo: "doacao", descricao: "", data: hojeISO }); }}>
+                    Registrar apoio
+                  </button>
+                )}
+              </div>
+              {novoApoio && (
+                <div className="aef-vol__apoio-form">
+                  <div className="aef-rh__field">
+                    <label className="aef-rh__label" htmlFor="vol-apoio-tipo">Tipo de apoio</label>
+                    <select id="vol-apoio-tipo" className="aef-rh__select" value={novoApoio.tipo} onChange={e => setNovoApoio(a => ({ ...a, tipo: e.target.value }))}>
+                      {TIPOS_APOIO.map(([id, text]) => <option key={id} value={id}>{text}</option>)}
+                    </select>
+                  </div>
+                  <div className="aef-rh__field">
+                    <label className="aef-rh__label" htmlFor="vol-apoio-desc">O que foi feito</label>
+                    <input id="vol-apoio-desc" className="aef-rh__input" value={novoApoio.descricao} onChange={e => setNovoApoio(a => ({ ...a, descricao: e.target.value }))} placeholder="Ex.: doou 30 kits de higiene" />
+                  </div>
+                  <div className="aef-rh__field">
+                    <label className="aef-rh__label" htmlFor="vol-apoio-data">Data</label>
+                    <input id="vol-apoio-data" className="aef-rh__input" type="date" max={hojeISO} value={novoApoio.data} onChange={e => setNovoApoio(a => ({ ...a, data: e.target.value }))} />
+                  </div>
+                  <div className="aef-vol__inline-actions">
+                    <button type="button" className="aef-rh__btn aef-rh__btn--outline" onClick={() => setNovoApoio(null)}>Cancelar</button>
+                    <button type="button" className="aef-rh__btn aef-rh__btn--primary" onClick={salvarApoio}>Salvar apoio</button>
+                  </div>
+                </div>
+              )}
+              {apoioErro && <p className="aef-vol__feedback" role="alert">{apoioErro}</p>}
+              {apoios.length === 0 ? (
+                !novoApoio && <p className="aef-vol__muted">Doação, carona, preparo, arte ou ajuda profissional: quem ajuda sem ir à ação também conta.</p>
+              ) : (
+                <ul className="aef-vol__hist">
+                  {apoios.map(a => (
+                    <li key={a.id}>
+                      <div className="aef-vol__hist-main">
+                        <span className="aef-vol__hist-name">{a.descricao || tipoApoioLabel(a.tipo)}</span>
+                        <span className="aef-vol__muted">{tipoApoioLabel(a.tipo)}, {formatDate(a.data + "T12:00")}</span>
+                      </div>
+                      <button type="button" className="aef-rh__btn aef-rh__btn--link" onClick={() => apagarApoio(a.id)}>Apagar</button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          )}
+
+          {canEdit && reconhecimentos.length > 0 && (
+            <section className="aef-vol__section">
+              <h3 className="aef-vol__h3">Reconhecimentos recebidos</h3>
+              <ul className="aef-vol__hist">
+                {reconhecimentos.map(r => (
+                  <li key={r.id}>
+                    <div className="aef-vol__hist-main">
+                      <span className="aef-vol__hist-name">{marcoInfo(r.marco).label}</span>
+                      <span className="aef-vol__muted">{formatDate(r.feitoEm)}{r.observacao ? `, ${r.observacao}` : ""}</span>
+                    </div>
+                    <span className="aef-vol__tag" data-tone="green">{entregaLabel(r.entrega)}</span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+
+          <section className="aef-vol__section">
             <h3 className="aef-vol__h3">Histórico de ações</h3>
             {historico === null ? <p className="aef-vol__muted">Carregando…</p> : historico.length === 0 ? (
               <p className="aef-vol__muted">Ainda não participou de nenhuma ação pelo AEF Hub.</p>
@@ -210,6 +330,10 @@ export function VoluntarioFicha({ person, canEdit, areas, onClose }) {
             <dl className="aef-vol__info">
               {person.idadeCadastro && <div><dt>Idade no cadastro</dt><dd>{person.idadeCadastro} anos</dd></div>}
               {person.cadastradoEm && <div><dt>Cadastrado em</dt><dd>{formatDate(person.cadastradoEm)}</dd></div>}
+              {person.nascimento && <div><dt>Nascimento</dt><dd>{formatDate(person.nascimento + "T12:00")}</dd></div>}
+              {person.genero && <div><dt>Gênero</dt><dd>{GENERO_OPCOES.find(([id]) => id === person.genero)?.[1] || person.genero}</dd></div>}
+              {person.autorizaImagem !== null && person.autorizaImagem !== undefined && <div><dt>Uso de imagem</dt><dd>{person.autorizaImagem ? "Autorizado" : "Não autorizado"}</dd></div>}
+              {person.id && <div><dt>WhatsApp</dt><dd>{person.whatsapp ? formatarTelefone(person.whatsapp) : "Não informado"}</dd></div>}
               <div><dt>Contato de emergência</dt><dd>{person.telefone || "Não informado"}</dd></div>
               {person.comoConheceu && <div><dt>Como conheceu</dt><dd>{person.comoConheceu}</dd></div>}
             </dl>
@@ -228,6 +352,10 @@ export function VoluntarioFicha({ person, canEdit, areas, onClose }) {
                 <label className="aef-rh__label" htmlFor="vol-area">Área</label>
                 <input id="vol-area" className="aef-rh__input" list="vol-areas" value={draft.area} onChange={e => setDraft(d => ({ ...d, area: e.target.value }))} placeholder="Ex.: Alimentação" />
                 <datalist id="vol-areas">{areas.map(area => <option key={area} value={area} />)}</datalist>
+              </div>
+              <div className="aef-rh__field">
+                <label className="aef-rh__label" htmlFor="vol-whatsapp">WhatsApp do voluntário</label>
+                <input id="vol-whatsapp" className="aef-rh__input" type="tel" value={draft.whatsapp} onChange={e => setDraft(d => ({ ...d, whatsapp: e.target.value }))} placeholder="(91) 9XXXX-XXXX" />
               </div>
               <div className="aef-rh__field">
                 <label className="aef-rh__label" htmlFor="vol-formacao">Formação</label>

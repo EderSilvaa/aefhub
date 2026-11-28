@@ -6,10 +6,7 @@ export function Sidebar({ active, setActive, user, onOpenProfile, navItems }) {
     <aside className="aef-nav" aria-label="Módulos">
       <div className="aef-nav__brand">
         <img className="aef-nav__logo" src="/logo-vermelha.png" alt="" />
-        <div>
-          <div className="aef-nav__wordmark">AEF Hub</div>
-          <div className="aef-nav__org">Amor em Foco</div>
-        </div>
+        <div className="aef-nav__wordmark">AEF Hub</div>
       </div>
 
       <nav aria-label="Menu principal" style={{ flex: 1, display: "flex", minHeight: 0 }}>

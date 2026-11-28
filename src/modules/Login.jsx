@@ -37,10 +37,7 @@ export function Login({ onLogin, usersDirectory, mode = "demo", onGoogle, error 
     <div className="aef-login">
       <section className="aef-login__brand" aria-label="Amor em Foco">
         <img className="aef-login__logo" src="/logo-branco.png" alt="Amor em Foco" />
-        <div>
-          <p className="aef-login__statement">Organização a serviço do amor.</p>
-          <p className="aef-login__purpose">Plataforma interna de gestão.</p>
-        </div>
+        <p className="aef-login__purpose">Plataforma interna de gestão.</p>
       </section>
 
       <main className="aef-login__main">
