@@ -36,7 +36,7 @@ html, body { overflow-x: clip; }
   gap: var(--space-xl);
   min-width: 0;
 }
-/* logo-branco.png carries transparent margins (13.4% left, 22.5% top, 28.9% bottom); the negative margins trim them so the mark aligns with the statement */
+/* logo-branco.png carries transparent margins (13.4% left, 22.5% top, 28.9% bottom); the negative margins trim them so the mark aligns with the subtitle */
 .aef-login__logo {
   --logo-w: 340px;
   width: var(--logo-w);
@@ -45,19 +45,8 @@ html, body { overflow-x: clip; }
   display: block;
   margin: calc(var(--logo-w) * -0.159) 0 calc(var(--logo-w) * -0.204) calc(var(--logo-w) * -0.134);
 }
-.aef-login__statement {
-  margin: 0;
-  font-family: var(--font-display);
-  font-weight: 400;
-  font-size: clamp(2rem, 0.9rem + 2.1vw, 3.25rem);
-  line-height: 1.04;
-  letter-spacing: var(--tracking-display);
-  max-width: 9em;
-  overflow-wrap: break-word;
-  min-width: 0;
-}
 .aef-login__purpose {
-  margin: var(--space-md) 0 0;
+  margin: 0;
   color: var(--color-accent-ink-2);
   font-size: var(--text-md);
 }
@@ -212,13 +201,12 @@ html, body { overflow-x: clip; }
   .aef-login { grid-template-columns: minmax(0, 1fr); }
   .aef-login__brand { padding: var(--space-xl) var(--space-lg); gap: var(--space-lg); }
   .aef-login__logo { --logo-w: 200px; }
-  .aef-login__statement { font-size: clamp(1.5rem, 1rem + 2vw, 2rem); max-width: 10em; }
   .aef-login__main { padding: var(--space-xl) var(--space-lg) var(--space-2xl); place-items: start center; }
 }
 @media (max-width: 40rem) {
   .aef-login__brand { padding: var(--space-lg) var(--space-md); }
   .aef-login__main { padding: var(--space-lg) var(--space-md) var(--space-xl); }
-  .aef-login__purpose { margin-top: var(--space-xs); font-size: var(--text-sm); }
+  .aef-login__purpose { font-size: var(--text-sm); }
 }
 
 @media (prefers-reduced-motion: reduce) {
