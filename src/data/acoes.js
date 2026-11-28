@@ -66,6 +66,17 @@ function fromRow(row) {
     responsavelId: row.responsavel_id,
     responsavel: nomeMembro(row.responsavel_id),
     pop: row.pop || null,
+    inscricoesAbertas: !!row.inscricoes_abertas,
+    descricaoPublica: row.descricao_publica || "",
+    capaPath: row.capa_path || "",
+    formulario: row.formulario || null,
+    sorteio: row.sorteio || null,
+    plano: row.plano || null,
+    planoStatus: row.plano_status || "rascunho",
+    planoParecer: row.plano_parecer || "",
+    planoEnviadoEm: row.plano_enviado_em || null,
+    planoAvaliadoPor: nomeMembro(row.plano_avaliado_por),
+    planoAvaliadoEm: row.plano_avaliado_em || null,
     voluntarios: parts.filter(p => p.papel === "voluntario").length,
     organizadores: orgs.length,
     coordenacao: orgs.filter(p => p.coordena).map(p => p.membro_id),
@@ -116,7 +127,9 @@ export async function createAcao({ nome, tipo, data, responsavelId }) {
   return fromRow(row);
 }
 
-// Open actions only: pop, status (planejamento / em andamento), responsavel_id, nome, data, local.
+// Open actions only: pop, status (planejamento / em andamento), responsavel_id, nome, data, local,
+// the public sign-up settings (inscricoes_abertas*, descricao_publica, capa_path, formulario), the team draw (sorteio)
+// and the Plano de Ação answers and status (plano, plano_status: rascunho or enviado; the review goes through avaliarPlano).
 export async function updateAcao(id, fields) {
   if (demo) {
     const row = demo.acoes.find(a => a.id === id);

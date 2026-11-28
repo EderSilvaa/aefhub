@@ -133,3 +133,9 @@
 .aef-prof__muted { font-size: var(--text-sm); color: var(--color-muted); }
 .aef-prof__hist { margin: 0; padding: 0; list-style: none; }
 .aef-prof__hist .aef-prof__row { font-size: var(--text-sm); }
+
+/* Time-in-the-org badge and the join-date form */
+.aef-prof__tag--casa { background: var(--color-accent-ink); color: var(--color-accent-strong); }
+.aef-prof__inline-actions { display: flex; gap: var(--space-xs); margin-top: var(--space-2xs); }
+.aef-prof__inline-actions .aef-prof__btn { flex: 1; }
+.aef-prof__error { margin: 0; font-size: var(--text-sm); color: var(--color-accent-strong); }

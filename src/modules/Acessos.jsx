@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Icon } from "@/components/Icon";
 import { ACCESS_PROFILES, NAV_ITEMS, normalizeEmail, sanitizeAllowedModules } from "@/lib/access";
+import { desdeLabel, tempoDeCasa } from "@/data/membros";
 import { C, FONT_BODY, FONT_DISPLAY } from "@/lib/theme";
 
 export function createAccessDraft(user) {
@@ -229,6 +230,9 @@ export function Acessos({ currentUser, users, onSaveUser, onToggleUserStatus, on
                   <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 8 }}>
                     <span style={{ fontSize: 11, color: C.red, background: "#FFF1F2", borderRadius: 999, padding: "4px 8px", fontWeight: 600 }}>{ACCESS_PROFILES[item.profileId]?.label || item.profileId}</span>
                     <span style={{ fontSize: 11, color: C.textSecondary, background: C.bg, borderRadius: 999, padding: "4px 8px", fontWeight: 600 }}>{item.department}</span>
+                    {item.noAmorDesde && (
+                      <span title={`No Amor em Foco desde ${desdeLabel(item.noAmorDesde)}`} style={{ fontSize: 11, color: "#fff", background: C.red, borderRadius: 999, padding: "4px 8px", fontWeight: 600 }}>{tempoDeCasa(item.noAmorDesde)} de casa</span>
+                    )}
                   </div>
                   <div style={{ fontSize: 12, color: C.textSecondary }}>{item.position || "Sem cargo definido"}</div>
                 </button>

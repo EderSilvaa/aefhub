@@ -6,6 +6,7 @@ import {
   acaoErrorMessage, addOcorrencias, addParticipacao, feedbackAberto, FEEDBACK_DIAS, finalizarAcao, listFeedbacks,
   removeParticipacao, saveFeedback, setCoordena, TIPOS_REGISTRO, voluntariosDaAcao, volId,
 } from "@/data/acoes";
+import { RelatorioFinalDoc } from "@/modules/PlanoAcao";
 import "../operacoes.css";
 
 const semAcento = text => (text || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
@@ -484,6 +485,10 @@ export function AcaoRelatorio({ acao, parts, equipe, user }) {
         <FeedbackDialog acao={acao} user={user} atual={meu} onClose={() => setDando(false)}
           onSaved={fb => { setFeedbacks(prev => [fb, ...(prev || []).filter(f => f.id !== fb.id)]); setDando(false); }} />
       )}
+
+      <RelatorioFinalDoc acao={acao} user={user}
+        presentes={presentes.map(p => nomeDe(p).nome)} ausentes={ausentes.map(p => nomeDe(p).nome)}
+        podeEntregar={organizou || user?.profileId === "super_admin" || (user?.allowedModules || []).includes("operacoes")} />
 
       <p className="aef-ops__hint">
         Finalizada{rel.finalizadaPor ? ` por ${rel.finalizadaPor}` : ""} em {quando.toLocaleDateString("pt-BR")} às {quando.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}.

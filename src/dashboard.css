@@ -262,3 +262,10 @@
   .aef-dash__skeleton { animation: none; }
   .aef-dash__btn:active { transform: none; }
 }
+
+/* Financeiro: action plans waiting for a review */
+.aef-dash__planos { margin-bottom: var(--space-lg); }
+.aef-dash__planos-list { list-style: none; margin: var(--space-sm) 0 0; padding: 0; }
+.aef-dash__planos-list li { display: flex; align-items: center; justify-content: space-between; gap: var(--space-md); padding: var(--space-sm) 0; }
+.aef-dash__planos-list li + li { border-top: var(--rule-hair) solid var(--color-rule); }
+.aef-dash__planos-list li > div { display: grid; gap: var(--space-3xs); min-width: 0; }

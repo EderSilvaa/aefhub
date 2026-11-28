@@ -10,6 +10,7 @@ import {
 import { SEM_AREA } from "@/data/voluntarios";
 import { motivoAviso, sugerePenalidade, VolAvatar, VoluntarioFicha } from "@/modules/VoluntarioFicha";
 import { RHPerfil } from "@/modules/RHPerfil";
+import { RHReconhecimento } from "@/modules/RHReconhecimento";
 import { ACCESS_PROFILES } from "@/lib/access";
 import { Acessos } from "@/modules/Acessos";
 import "../rh.css";
@@ -232,7 +233,7 @@ export function RHNetwork({ mobile, members = [], user }) {
         </div>
       )}
 
-      {openPerson && <VoluntarioFicha key={openId} person={openPerson} canEdit={canEditVolunteers} areas={knownAreas} onClose={() => setOpenId(null)} />}
+      {openPerson && <VoluntarioFicha key={openId} person={openPerson} canEdit={canEditVolunteers} areas={knownAreas} userId={user?.id} onClose={() => setOpenId(null)} />}
     </div>
   );
 }
@@ -621,7 +622,7 @@ export function RH({ mobile, user, users, onSaveUser, onToggleUserStatus, onRese
     setOcorrencias(prev => prev.map(o => (o.id === id ? updated : o)));
   };
 
-  const sections = [["visao", "Visão geral"], ["rede", "Rede"], ["participacao", "Participação"], ["feedbacks", "Feedbacks"], ["ocorrencias", "Ocorrências"], ...(canManageAccess ? [["acessos", "Membros & acessos"]] : [])];
+  const sections = [["visao", "Visão geral"], ["rede", "Rede"], ["participacao", "Participação"], ["feedbacks", "Feedbacks"], ["ocorrencias", "Ocorrências"], ...(canAccessOccurrences ? [["reconhecimento", "Reconhecimentos"]] : []), ...(canManageAccess ? [["acessos", "Membros & acessos"]] : [])];
   return (
     <div className="aef-rh">
       <nav className="aef-rh__tabs" aria-label="Seções do RH">
@@ -637,6 +638,7 @@ export function RH({ mobile, user, users, onSaveUser, onToggleUserStatus, onRese
       {section === "participacao" && <RHParticipation attendance={attendance} />}
       {section === "feedbacks" && <RHFeedbacks feedbacks={feedbacks} acoes={acoes} ocorrencias={ocorrencias} pendentes={feedbackPending} />}
       {section === "ocorrencias" && <RHOccurrences ocorrencias={ocorrencias} acoes={acoes} canAccess={canAccessOccurrences} onAdd={addOccurrence} onUpdate={updateOccurrence} />}
+      {section === "reconhecimento" && canAccessOccurrences && <RHReconhecimento user={user} equipe={equipe} />}
       {section === "acessos" && canManageAccess && <Acessos currentUser={user} users={users} onSaveUser={onSaveUser} onToggleUserStatus={onToggleUserStatus} onResetUsers={onResetUsers} />}
     </div>
   );

@@ -2,7 +2,12 @@ import { useEffect, useState } from "react";
 import { Icon } from "@/components/Icon";
 import { OPS_STATUS_TONE, OPS_TIPO_TONE, OPS_TEMA } from "@/data/operacoes";
 import { useRefreshResumo, useVoluntarios } from "@/data/VoluntariosContext";
-import { acaoErrorMessage, createAcao, listAcoes, listEquipe, listParticipacoes, reabrirAcao, updateAcao } from "@/data/acoes";
+import { acaoErrorMessage, addParticipacao, createAcao, listAcoes, listEquipe, listParticipacoes, reabrirAcao, updateAcao, volId } from "@/data/acoes";
+import { configDe, enviarCapa, linkDeInscricao, listInscricoes, perguntasDe, removerInscricao, salvarConfig, salvarSorteio, sorteioDe } from "@/data/inscricoes";
+import { EditorPerguntas } from "@/modules/EditorPerguntas";
+import { AcaoPlano } from "@/modules/PlanoAcao";
+import { PLANO_STATUS, RELATORIO_FINAL_DESDE } from "@/data/planos";
+import { listDocumentos } from "@/data/juridico";
 import { AcaoEquipe, AcaoRelatorio, FinalizarAcao } from "@/modules/AcaoEquipe";
 import { Inventario } from "@/modules/Inventario";
 import "../operacoes.css";
@@ -50,7 +55,7 @@ export function POPSection({ title, tasks, onToggle }) {
 
 const podeOperar = user => !!user && (["super_admin", "rh"].includes(user.profileId) || (user.allowedModules || []).includes("operacoes"));
 
-export function AcaoDetail({ acao, onBack, onChange, equipe, mobile, user }) {
+export function AcaoDetail({ acao, onBack, onChange, equipe, mobile, user, relatoriosPendentes = [] }) {
   const refreshResumo = useRefreshResumo();
   const concluida = acao.status === "concluída";
   const editable = podeOperar(user);
@@ -77,80 +82,94 @@ export function AcaoDetail({ acao, onBack, onChange, equipe, mobile, user }) {
     setAcaoBusy(false);
   };
   const [showSorteio, setShowSorteio] = useState(false);
-  const [showPreview, setShowPreview] = useState(false);
   const [copiadoLink, setCopiadoLink] = useState(false);
-  const [sorteioStored, setSorteioStored] = useState(() => {
-    try { return JSON.parse(localStorage.getItem(`aef_sorteio_${acao.id}`) || "null"); } catch { return null; }
-  });
-  const [inscricoes, setInscricoes] = useState(() => {
-    const def = { status: "fechada", abertaEm: null, fechadaEm: null, inscritos: [], imagem: null, descricao: "" };
-    try {
-      const stored = JSON.parse(localStorage.getItem(`aef_inscricoes_${acao.id}`) || "null");
-      return stored ? { ...def, ...stored } : def;
-    } catch { return def; }
-  });
+  const sorteioStored = sorteioDe(acao);
+  const [config, setConfig] = useState(() => configDe(acao));
+  const [descDraft, setDescDraft] = useState(config.descricao);
+  const [inscritos, setInscritos] = useState([]);
+  const [inscErro, setInscErro] = useState("");
+  const [inscBusy, setInscBusy] = useState(false);
   const [showEditor, setShowEditor] = useState(false);
-  const [pixData, setPixData] = useState(() => {
-    try { return JSON.parse(localStorage.getItem(`aef_pix_${acao.id}`) || "null"); } catch { return null; }
-  });
-  const [copiadoPix, setCopiadoPix] = useState("");
+  const [equipeMsg, setEquipeMsg] = useState("");
 
-  const gerarPix = () => {
-    const slug = acao.nome.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 12);
-    const sufixo = Math.random().toString(36).slice(2, 6).toUpperCase();
-    const txid = `AEF-${slug}-${sufixo}`;
-    const novo = {
-      txid,
-      chave: "doacoes@amoremfoco.org",
-      criadoEm: new Date().toLocaleString("pt-BR"),
-      payload: `00020126580014BR.GOV.BCB.PIX0125doacoes@amoremfoco.org5204000053039865406000.005802BR5913AMOR EM FOCO6005BELEM62${String(txid.length + 4).padStart(2, "0")}05${String(txid.length).padStart(2, "0")}${txid}6304ABCD`,
-    };
-    try { localStorage.setItem(`aef_pix_${acao.id}`, JSON.stringify(novo)); } catch {}
-    setPixData(novo);
-  };
-  const copiarPix = (campo, valor) => {
-    navigator.clipboard.writeText(valor).then(() => {
-      setCopiadoPix(campo);
-      setTimeout(() => setCopiadoPix(""), 1500);
-    });
+  const carregarInscritos = () => listInscricoes(acao.id).then(setInscritos).catch(error => setInscErro(acaoErrorMessage(error)));
+  useEffect(() => { carregarInscritos(); }, [acao.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const mudarConfig = async mudancas => {
+    setInscBusy(true); setInscErro("");
+    try {
+      const { config: novo, acao: atualizada } = await salvarConfig(acao, mudancas, updateAcao);
+      setConfig(novo);
+      if (atualizada !== acao) onChange(atualizada);
+    } catch (error) {
+      setInscErro(acaoErrorMessage(error));
+    }
+    setInscBusy(false);
   };
 
-  useEffect(() => {
-    try { localStorage.setItem(`aef_inscricoes_${acao.id}`, JSON.stringify(inscricoes)); } catch {}
-  }, [inscricoes, acao.id]);
-
-  const recarregarSorteio = () => {
-    try { setSorteioStored(JSON.parse(localStorage.getItem(`aef_sorteio_${acao.id}`) || "null")); } catch {}
-  };
-
-  const linkInscricao = `https://amoremfoco.org/inscricao/${acao.id}`;
+  const linkInscricao = linkDeInscricao(acao.id);
   const copiarLink = () => {
     navigator.clipboard.writeText(linkInscricao).then(() => {
       setCopiadoLink(true);
       setTimeout(() => setCopiadoLink(false), 1800);
     });
   };
-  const abrirInscricoes = () => setInscricoes(prev => ({ ...prev, status: "aberta", abertaEm: new Date().toISOString() }));
+  const abrirInscricoes = () => mudarConfig({ abertas: true });
   const fecharInscricoes = () => {
     if (!confirm("Fechar inscrições? Novos voluntários não conseguirão mais se inscrever.")) return;
-    setInscricoes(prev => ({ ...prev, status: "fechada", fechadaEm: new Date().toISOString() }));
+    mudarConfig({ abertas: false });
   };
-  const removerInscrito = (id) => {
+  const removerInscrito = async (id) => {
     if (!confirm("Remover este inscrito?")) return;
-    setInscricoes(prev => ({ ...prev, inscritos: prev.inscritos.filter(i => i.id !== id) }));
+    try {
+      await removerInscricao(id);
+      setInscritos(prev => prev.filter(i => i.id !== id));
+    } catch (error) {
+      setInscErro(acaoErrorMessage(error));
+    }
   };
-  const adicionarInscrito = (novo) => {
-    setInscricoes(prev => ({ ...prev, inscritos: [...prev.inscritos, { id: Date.now(), inscritoEm: new Date().toISOString(), ...novo }] }));
-  };
-  const handleImagemUpload = (file) => {
+  const handleImagemUpload = async (file) => {
     if (!file) return;
-    if (file.size > 4 * 1024 * 1024) { alert("Imagem muito grande. Use até 4 MB."); return; }
-    const reader = new FileReader();
-    reader.onload = () => setInscricoes(prev => ({ ...prev, imagem: reader.result }));
-    reader.readAsDataURL(file);
+    if (file.size > 10 * 1024 * 1024) { setInscErro("Imagem muito grande. Use até 10 MB."); return; }
+    setInscBusy(true); setInscErro("");
+    try {
+      const capaPath = await enviarCapa(acao.id, file);
+      setInscBusy(false);
+      await mudarConfig({ capaPath });
+    } catch (error) {
+      setInscErro(acaoErrorMessage(error));
+      setInscBusy(false);
+    }
   };
-  const removerImagem = () => setInscricoes(prev => ({ ...prev, imagem: null }));
-  const atualizarDescricao = (texto) => setInscricoes(prev => ({ ...prev, descricao: texto }));
+  const removerImagem = () => mudarConfig({ capaPath: "" });
+  const salvarDescricao = () => mudarConfig({ descricao: descDraft });
+  const perguntas = perguntasDe(config.formulario);
+  const textoPergunta = id => perguntas.find(q => q.id === id)?.texto;
+  const respostaTexto = v => (Array.isArray(v) ? v.join(", ") : v === "sim" ? "Sim" : v === "nao" ? "Não" : String(v));
+
+  const guardarSorteio = async sorteio => {
+    const atualizada = await salvarSorteio(acao, sorteio, updateAcao);
+    if (atualizada !== acao) onChange(atualizada); else onChange({ ...acao });
+  };
+
+  // drawn volunteers with a sign-up record go straight into the team
+  const sorteadosParaEquipe = async () => {
+    const sorteados = sorteioStored?.resultado?.sorteados || [];
+    const comCadastro = sorteados.filter(v => v.voluntarioId);
+    const jaNaEquipe = new Set(parts.map(p => p.voluntarioId).filter(Boolean));
+    const novos = comCadastro.filter(v => !jaNaEquipe.has(v.voluntarioId));
+    setEquipeMsg("");
+    try {
+      const adicionados = [];
+      for (const v of novos) adicionados.push(await addParticipacao(acao.id, { voluntarioId: v.voluntarioId }));
+      setParts(prev => [...prev, ...adicionados]);
+      const semCadastro = sorteados.length - comCadastro.length;
+      setEquipeMsg(`${adicionados.length} ${adicionados.length === 1 ? "voluntário adicionado" : "voluntários adicionados"} à equipe.`
+        + (semCadastro ? ` ${semCadastro} sem cadastro ${semCadastro === 1 ? "ficou" : "ficaram"} de fora: adicione pela aba Equipe.` : ""));
+    } catch (error) {
+      setEquipeMsg(acaoErrorMessage(error));
+    }
+  };
 
   const toggleTask = (section, idx) => {
     if (concluida || !editable) return;
@@ -174,7 +193,7 @@ export function AcaoDetail({ acao, onBack, onChange, equipe, mobile, user }) {
     { key: "marketing", label: "Marketing" },
   ] : [];
 
-  const detailTabs = [...(concluida ? [["relatorio", "Relatório final"]] : []), ["pop", "POP"], ["equipe", `Equipe (${parts.length})`], ["inscricoes", `Inscrições${inscricoes.inscritos.length > 0 ? ` (${inscricoes.inscritos.length})` : ""}`], ["sorteio", "Sorteio"], ["pix", "PIX da ação"]];
+  const detailTabs = [...(concluida ? [["relatorio", "Relatório final"]] : []), ["plano", "Plano de Ação"], ["pop", "POP"], ["equipe", `Equipe (${parts.length})`], ["inscricoes", `Inscrições${inscritos.length > 0 ? ` (${inscritos.length})` : ""}`], ["sorteio", "Sorteio"]];
   const renderDrawList = (titulo, lista, tom, vazio) => (
     <div className="aef-ops__draw-list" data-tone={tom}>
       <div className="aef-ops__draw-head"><span>{titulo} ({lista.length})</span></div>
@@ -182,7 +201,7 @@ export function AcaoDetail({ acao, onBack, onChange, equipe, mobile, user }) {
         {lista.length === 0 ? (
           <li className="aef-ops__draw-empty">{vazio}</li>
         ) : lista.map((v, i) => (
-          <li key={v.name} className="aef-ops__person" data-tone={tom}>
+          <li key={v.key || v.name} className="aef-ops__person" data-tone={tom}>
             <span className="aef-ops__num">{i + 1}.</span>
             <div className="aef-ops__person-main">
               <div className="aef-ops__person-name">{v.name}{v.novato && <span className="aef-ops__tag" data-tone="green">Novato</span>}</div>
@@ -265,6 +284,8 @@ export function AcaoDetail({ acao, onBack, onChange, equipe, mobile, user }) {
         </div>
       )}
 
+      {tab === "plano" && <AcaoPlano acao={acao} onChange={onChange} user={user} editable={editable} relatoriosPendentes={relatoriosPendentes} />}
+
       {tab === "equipe" && <AcaoEquipe acao={acao} parts={parts} setParts={setParts} equipe={equipe} editable={editable} />}
 
       {tab === "relatorio" && <AcaoRelatorio acao={acao} parts={parts} equipe={equipe} user={user} />}
@@ -303,8 +324,14 @@ export function AcaoDetail({ acao, onBack, onChange, equipe, mobile, user }) {
                     <p className="aef-ops__hint">Gerado por <strong style={{ color: "var(--color-ink)", fontWeight: 600 }}>{sorteioStored.resultado.geradoPor}</strong></p>
                   )}
                 </div>
-                <button type="button" className="aef-ops__btn aef-ops__btn--outline" onClick={() => setShowSorteio(true)}>Abrir / Refazer</button>
+                <div className="aef-ops__row-btns">
+                  {editable && !concluida && (
+                    <button type="button" className="aef-ops__btn aef-ops__btn--primary" onClick={sorteadosParaEquipe}>Colocar sorteados na equipe</button>
+                  )}
+                  <button type="button" className="aef-ops__btn aef-ops__btn--outline" onClick={() => setShowSorteio(true)}>Abrir / Refazer</button>
+                </div>
               </div>
+              {equipeMsg && <p className="aef-ops__hint" role="status">{equipeMsg}</p>}
               <div className="aef-ops__draw">
                 {renderDrawList("Sorteados", sorteioStored.resultado.sorteados, "green", "Sem sorteados")}
                 {renderDrawList("Reserva", sorteioStored.resultado.reserva, undefined, "Sem reserva")}
@@ -314,7 +341,7 @@ export function AcaoDetail({ acao, onBack, onChange, equipe, mobile, user }) {
             <div className="aef-ops__empty">
               <span className="aef-ops__empty-icon" aria-hidden="true"><Icon name="users" size={24} strokeWidth={1.8} /></span>
               <h3 className="aef-ops__h2">Nenhum sorteio realizado</h3>
-              <p className="aef-ops__hint">Sorteie a equipe desta ação a partir do banco de voluntários do RH. Os telefones serão incluídos automaticamente.</p>
+              <p className="aef-ops__hint">Sorteie a equipe entre os inscritos pela página pública (ou, sem inscrições, entre os voluntários do RH). Depois, coloque os sorteados na equipe com um clique.</p>
               <button type="button" className="aef-ops__btn aef-ops__btn--primary" onClick={() => setShowSorteio(true)} style={{ marginTop: "var(--space-xs)" }}>
                 <span aria-hidden="true"><Icon name="users" size={15} strokeWidth={2} /></span>
                 Realizar sorteio
@@ -329,42 +356,46 @@ export function AcaoDetail({ acao, onBack, onChange, equipe, mobile, user }) {
           <section className="aef-ops__panel aef-ops__panel--pad aef-ops__stack">
             <div className="aef-ops__status-row">
               <div>
-                <h2 className="aef-ops__h2" data-tone={inscricoes.status === "aberta" ? "green" : undefined} style={{ color: "var(--tone, var(--color-ink))" }}>
-                  {inscricoes.status === "aberta" ? "Inscrições abertas" : "Inscrições fechadas"}
+                <h2 className="aef-ops__h2" data-tone={config.abertas ? "green" : undefined} style={{ color: "var(--tone, var(--color-ink))" }}>
+                  {config.abertas ? "Inscrições abertas" : "Inscrições fechadas"}
                 </h2>
                 <p className="aef-ops__hint">
-                  {inscricoes.inscritos.length} {inscricoes.inscritos.length === 1 ? "pessoa inscrita" : "pessoas inscritas"}
+                  {inscritos.length} {inscritos.length === 1 ? "pessoa inscrita" : "pessoas inscritas"}
                 </p>
               </div>
-              {inscricoes.status === "aberta" ? (
-                <button type="button" className="aef-ops__btn aef-ops__btn--outline" onClick={fecharInscricoes}>Fechar inscrições</button>
+              {editable && !concluida && (config.abertas ? (
+                <button type="button" className="aef-ops__btn aef-ops__btn--outline" disabled={inscBusy} onClick={fecharInscricoes}>Fechar inscrições</button>
               ) : (
-                <button type="button" className="aef-ops__btn aef-ops__btn--primary" onClick={abrirInscricoes}>Abrir inscrições</button>
-              )}
+                <button type="button" className="aef-ops__btn aef-ops__btn--primary" disabled={inscBusy} onClick={abrirInscricoes}>Abrir inscrições</button>
+              ))}
             </div>
+            {inscErro && <p className="aef-ops__error" role="alert">{inscErro}</p>}
 
-            {inscricoes.status === "aberta" && (
+            <div className="aef-ops__field">
+              <span className="aef-ops__label">Link para o grupo do WhatsApp</span>
+              <div className="aef-ops__copy-row">
+                <div className="aef-ops__value">{linkInscricao}</div>
+                <button type="button" className="aef-ops__btn aef-ops__btn--outline" data-done={copiadoLink ? "true" : undefined} onClick={copiarLink} aria-live="polite">
+                  {copiadoLink ? "Copiado" : "Copiar link"}
+                </button>
+                <a className="aef-ops__btn aef-ops__btn--outline" href={linkInscricao} target="_blank" rel="noopener noreferrer">
+                  <span aria-hidden="true"><Icon name="eye" size={14} /></span> Ver página
+                </a>
+              </div>
+              {!config.abertas && <p className="aef-ops__hint">Com as inscrições fechadas, quem abrir o link vê o aviso "Inscrições fechadas".</p>}
+            </div>
+            {config.abertas && (
+              <div className="aef-ops__qr-row">
+                <img className="aef-ops__qr" alt="QR Code do link de inscrição" src={`https://api.qrserver.com/v1/create-qr-code/?size=110x110&data=${encodeURIComponent(linkInscricao)}`} />
+                <p>
+                  Compartilhe o link no grupo ou cole o QR Code num story.<br />
+                  As inscrições aparecem aqui. Use "Atualizar lista" para ver as novas.
+                </p>
+              </div>
+            )}
+
+            {editable && !concluida && (
               <>
-                <div className="aef-ops__field">
-                  <span className="aef-ops__label">Link para o grupo do WhatsApp</span>
-                  <div className="aef-ops__copy-row">
-                    <div className="aef-ops__value">{linkInscricao}</div>
-                    <button type="button" className="aef-ops__btn aef-ops__btn--outline" data-done={copiadoLink ? "true" : undefined} onClick={copiarLink} aria-live="polite">
-                      {copiadoLink ? "Copiado" : "Copiar link"}
-                    </button>
-                    <button type="button" className="aef-ops__btn aef-ops__btn--outline" onClick={() => setShowPreview(true)}>
-                      <span aria-hidden="true"><Icon name="eye" size={14} /></span> Ver página
-                    </button>
-                  </div>
-                </div>
-                <div className="aef-ops__qr-row">
-                  <img className="aef-ops__qr" alt="QR Code" src={`https://api.qrserver.com/v1/create-qr-code/?size=110x110&data=${encodeURIComponent(linkInscricao)}`} />
-                  <p>
-                    Compartilhe o link no grupo ou cole o QR Code num story.<br />
-                    Inscrições serão registradas em tempo real nesta página.
-                  </p>
-                </div>
-
                 <button type="button" className="aef-ops__disclosure" aria-expanded={showEditor} onClick={() => setShowEditor(s => !s)}>
                   <span className="aef-ops__disclosure-label">
                     <span aria-hidden="true"><Icon name="settings" size={14} /></span>
@@ -377,23 +408,23 @@ export function AcaoDetail({ acao, onBack, onChange, equipe, mobile, user }) {
                   <div className="aef-ops__editor">
                     <div className="aef-ops__field">
                       <span className="aef-ops__label">Foto de capa</span>
-                      {inscricoes.imagem ? (
+                      {config.capa ? (
                         <div>
-                          <img className="aef-ops__cover" src={inscricoes.imagem} alt="Capa" />
+                          <img className="aef-ops__cover" src={config.capa} alt="Capa" />
                           <div className="aef-ops__row-btns">
                             <label className="aef-ops__btn aef-ops__btn--outline aef-ops__btn--grow aef-ops__file-label">
-                              Trocar imagem
-                              <input className="aef-ops__file" type="file" accept="image/*" onChange={(e) => handleImagemUpload(e.target.files?.[0])} />
+                              {inscBusy ? "Enviando…" : "Trocar imagem"}
+                              <input className="aef-ops__file" type="file" accept="image/*" disabled={inscBusy} onChange={(e) => { handleImagemUpload(e.target.files?.[0]); e.target.value = ""; }} />
                             </label>
-                            <button type="button" className="aef-ops__btn aef-ops__btn--outline" style={{ color: "var(--color-accent)" }} onClick={removerImagem}>Remover</button>
+                            <button type="button" className="aef-ops__btn aef-ops__btn--outline" style={{ color: "var(--color-accent)" }} disabled={inscBusy} onClick={removerImagem}>Remover</button>
                           </div>
                         </div>
                       ) : (
                         <label className="aef-ops__drop">
                           <span className="aef-ops__empty-icon" aria-hidden="true"><Icon name="camera" size={22} strokeWidth={1.8} /></span>
-                          <span className="aef-ops__h3">Adicionar foto de capa</span>
-                          <span className="aef-ops__hint" style={{ marginTop: 0 }}>JPG ou PNG, até 4 MB</span>
-                          <input className="aef-ops__file" type="file" accept="image/*" onChange={(e) => handleImagemUpload(e.target.files?.[0])} />
+                          <span className="aef-ops__h3">{inscBusy ? "Enviando…" : "Adicionar foto de capa"}</span>
+                          <span className="aef-ops__hint" style={{ marginTop: 0 }}>JPG ou PNG, até 10 MB</span>
+                          <input className="aef-ops__file" type="file" accept="image/*" disabled={inscBusy} onChange={(e) => { handleImagemUpload(e.target.files?.[0]); e.target.value = ""; }} />
                         </label>
                       )}
                     </div>
@@ -403,13 +434,22 @@ export function AcaoDetail({ acao, onBack, onChange, equipe, mobile, user }) {
                       <textarea
                         id={`ops-desc-${acao.id}`}
                         className="aef-ops__textarea"
-                        value={inscricoes.descricao}
-                        onChange={(e) => atualizarDescricao(e.target.value)}
+                        value={descDraft}
+                        onChange={(e) => setDescDraft(e.target.value)}
                         placeholder="Conte o que vai acontecer nesta ação. Quem vai ser atendido, onde, qual o horário, se tem treinamento obrigatório, materiais que o voluntário precisa levar…"
                         rows={6}
                       />
                       <p className="aef-ops__hint">Aparece em destaque na página pública, antes do formulário. Pode usar emojis e quebras de linha.</p>
+                      {descDraft !== config.descricao && (
+                        <div className="aef-ops__row-btns">
+                          <button type="button" className="aef-ops__btn aef-ops__btn--primary" disabled={inscBusy} onClick={salvarDescricao}>Salvar descrição</button>
+                          <button type="button" className="aef-ops__btn aef-ops__btn--outline" disabled={inscBusy} onClick={() => setDescDraft(config.descricao)}>Desfazer</button>
+                        </div>
+                      )}
                     </div>
+
+                    <EditorPerguntas key={JSON.stringify(perguntas)} perguntas={perguntas} busy={inscBusy}
+                      onSave={lista => mudarConfig({ formulario: { ...(config.formulario || {}), perguntas: lista } })} />
                   </div>
                 )}
               </>
@@ -418,36 +458,49 @@ export function AcaoDetail({ acao, onBack, onChange, equipe, mobile, user }) {
 
           <section className="aef-ops__panel">
             <div className="aef-ops__panel-head">
-              <h2 className="aef-ops__h3">Inscritos ({inscricoes.inscritos.length})</h2>
-              {inscricoes.inscritos.length > 0 && (
-                <button type="button" className="aef-ops__btn aef-ops__btn--primary" onClick={() => setShowSorteio(true)}>
-                  <span aria-hidden="true"><Icon name="users" size={13} strokeWidth={2} /></span>
-                  Sortear destes
-                </button>
-              )}
+              <h2 className="aef-ops__h3">Inscritos ({inscritos.length})</h2>
+              <div className="aef-ops__row-btns">
+                <button type="button" className="aef-ops__btn aef-ops__btn--outline" onClick={carregarInscritos}>Atualizar lista</button>
+                {inscritos.length > 0 && editable && !concluida && (
+                  <button type="button" className="aef-ops__btn aef-ops__btn--primary" onClick={() => setShowSorteio(true)}>
+                    <span aria-hidden="true"><Icon name="users" size={13} strokeWidth={2} /></span>
+                    Sortear destes
+                  </button>
+                )}
+              </div>
             </div>
-            {inscricoes.inscritos.length === 0 ? (
+            {inscritos.length === 0 ? (
               <div className="aef-ops__empty">
                 <p className="aef-ops__hint">
-                  {inscricoes.status === "aberta" ? "Aguardando inscrições. Compartilhe o link acima." : "Abra as inscrições para receber voluntários."}
+                  {config.abertas ? "Aguardando inscrições. Compartilhe o link acima." : "Abra as inscrições para receber voluntários."}
                 </p>
               </div>
             ) : (
               <ul className="aef-ops__people">
-                {inscricoes.inscritos.map((i) => (
+                {inscritos.map((i) => (
                   <li key={i.id} className="aef-ops__person">
                     <div className="aef-ops__person-main">
-                      <div className="aef-ops__person-name">{i.nome}{i.novato && <span className="aef-ops__tag" data-tone="green">Novato</span>}</div>
+                      <div className="aef-ops__person-name">
+                        {i.nome}
+                        {i.novato && <span className="aef-ops__tag" data-tone="green">Novato</span>}
+                        {i.penalizado && <span className="aef-ops__tag" data-tone="red">Penalizado</span>}
+                        {!i.autorizaImagem && <span className="aef-ops__tag" data-tone="amber">Sem uso de imagem</span>}
+                      </div>
                       <div className="aef-ops__meta">
                         {i.idade && <span>{i.idade} anos</span>}
                         <span>{i.telefone}</span>
                         {i.ultimaAcao && <span>{i.ultimaAcao}</span>}
                         {i.emergencia && <span>emerg.: {i.emergencia}</span>}
                       </div>
+                      {Object.entries(i.respostas).filter(([id]) => textoPergunta(id)).map(([id, v]) => (
+                        <div key={id} className="aef-ops__hint aef-perg__resp"><strong>{textoPergunta(id)}</strong> {respostaTexto(v)}</div>
+                      ))}
                     </div>
-                    <button type="button" className="aef-ops__icon-btn" title="Remover" aria-label={"Remover " + i.nome} onClick={() => removerInscrito(i.id)}>
-                      <Icon name="trash" size={14} />
-                    </button>
+                    {editable && !concluida && (
+                      <button type="button" className="aef-ops__icon-btn" title="Remover" aria-label={"Remover " + i.nome} onClick={() => removerInscrito(i.id)}>
+                        <Icon name="trash" size={14} />
+                      </button>
+                    )}
                   </li>
                 ))}
               </ul>
@@ -456,202 +509,7 @@ export function AcaoDetail({ acao, onBack, onChange, equipe, mobile, user }) {
         </div>
       )}
 
-      {tab === "pix" && (
-        <div className="aef-ops__panel aef-ops__panel--pad">
-          {pixData ? (
-            <div className="aef-ops__stack">
-              <div className="aef-ops__status-row">
-                <div>
-                  <p className="aef-ops__ok"><span aria-hidden="true"><Icon name="check" size={16} strokeWidth={2.5} /></span>PIX da ação configurado</p>
-                  <p className="aef-ops__hint">Todo PIX recebido com este txid será vinculado automaticamente à ação.</p>
-                  <p className="aef-ops__hint">Criado em {pixData.criadoEm}</p>
-                </div>
-                <button type="button" className="aef-ops__btn aef-ops__btn--outline" onClick={() => { if (confirm("Regenerar PIX? O txid antigo deixará de funcionar.")) gerarPix(); }}>Regenerar</button>
-              </div>
-
-              <div className="aef-ops__pix">
-                <div className="aef-ops__pix-qr">
-                  <img alt="QR Code PIX" src={`https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(pixData.payload)}`} />
-                </div>
-                <div className="aef-ops__stack">
-                  <div className="aef-ops__field">
-                    <span className="aef-ops__label">Chave PIX</span>
-                    <div className="aef-ops__copy-row">
-                      <div className="aef-ops__value">{pixData.chave}</div>
-                      <button type="button" className="aef-ops__btn aef-ops__btn--outline" data-done={copiadoPix === "chave" ? "true" : undefined} onClick={() => copiarPix("chave", pixData.chave)}>{copiadoPix === "chave" ? "Copiado" : "Copiar"}</button>
-                    </div>
-                  </div>
-                  <div className="aef-ops__field">
-                    <span className="aef-ops__label">Identificador (txid)</span>
-                    <div className="aef-ops__copy-row">
-                      <div className="aef-ops__value aef-ops__value--code">{pixData.txid}</div>
-                      <button type="button" className="aef-ops__btn aef-ops__btn--outline" data-done={copiadoPix === "txid" ? "true" : undefined} onClick={() => copiarPix("txid", pixData.txid)}>{copiadoPix === "txid" ? "Copiado" : "Copiar"}</button>
-                    </div>
-                  </div>
-                  <div className="aef-ops__field">
-                    <span className="aef-ops__label">PIX Copia e Cola</span>
-                    <div className="aef-ops__copy-row">
-                      <div className="aef-ops__value aef-ops__value--muted">{pixData.payload}</div>
-                      <button type="button" className="aef-ops__btn aef-ops__btn--outline" data-done={copiadoPix === "payload" ? "true" : undefined} onClick={() => copiarPix("payload", pixData.payload)}>{copiadoPix === "payload" ? "Copiado" : "Copiar"}</button>
-                    </div>
-                  </div>
-                  <p className="aef-ops__note aef-ops__note--amber">
-                    Coloque o QR Code no story ou status do WhatsApp. Quando alguém doar, o Hub avisa no Mural e contabiliza esta ação automaticamente.
-                  </p>
-                </div>
-              </div>
-            </div>
-          ) : (
-            <div className="aef-ops__empty">
-              <span className="aef-ops__empty-icon" aria-hidden="true"><Icon name="dollar" size={24} strokeWidth={1.8} /></span>
-              <h3 className="aef-ops__h2">Crie um PIX exclusivo para esta ação</h3>
-              <p className="aef-ops__hint">
-                Cada PIX recebido com este identificador será vinculado automaticamente à ação <b>{acao.nome}</b>. Você verá quanto a ação arrecadou separado do caixa geral.
-              </p>
-              <button type="button" className="aef-ops__btn aef-ops__btn--primary" onClick={gerarPix} style={{ marginTop: "var(--space-xs)" }}>
-                <span aria-hidden="true"><Icon name="dollar" size={15} strokeWidth={2} /></span>
-                Gerar PIX da ação
-              </button>
-            </div>
-          )}
-        </div>
-      )}
-
-      {showPreview && <PreviewPaginaInscricao acao={acao} linkInscricao={linkInscricao} imagem={inscricoes.imagem} descricao={inscricoes.descricao} onClose={() => setShowPreview(false)} onInscrever={adicionarInscrito} />}
-      {showSorteio && <ModalSorteio acao={acao} user={user} onClose={() => { setShowSorteio(false); recarregarSorteio(); }} mobile={mobile} inscritos={inscricoes.inscritos.length > 0 ? inscricoes.inscritos : null} />}
-    </div>
-  );
-}
-
-export const EXPERIENCIA_OPCOES = [
-  { id: "cafe_rua", label: "Sim, já participei de Café de Rua" },
-  { id: "outra_acao", label: "Sim, já participei de outro tipo de ação" },
-  { id: "primeira_vez", label: "É a minha primeira vez" },
-];
-
-export function PreviewPaginaInscricao({ acao, linkInscricao, imagem, descricao, onClose, onInscrever }) {
-  const [form, setForm] = useState({ nome: "", idade: "", experiencia: null, telefone: "", emergencia: "", termo: false });
-  const [enviado, setEnviado] = useState(false);
-  const [erro, setErro] = useState("");
-
-  const submeter = () => {
-    setErro("");
-    if (!form.nome.trim() || form.nome.trim().length < 3) return setErro("Digite seu nome completo.");
-    const idade = parseInt(form.idade, 10);
-    if (!idade || idade < 12 || idade > 100) return setErro("Digite uma idade válida.");
-    if (!form.experiencia) return setErro("Conta pra gente se você já participou de alguma ação.");
-    if (!form.telefone.trim() || form.telefone.replace(/\D/g, "").length < 10) return setErro("Digite um WhatsApp válido.");
-    if (!form.emergencia.trim() || form.emergencia.replace(/\D/g, "").length < 10) return setErro("Digite um contato de emergência válido.");
-    if (!form.termo) return setErro("É necessário concordar com o termo de compromisso.");
-    const ultimaAcao = form.experiencia === "cafe_rua" ? "Café de Rua" : form.experiencia === "outra_acao" ? "Outra ação AEF" : null;
-    onInscrever({
-      nome: form.nome.trim(),
-      idade,
-      telefone: form.telefone.trim(),
-      emergencia: form.emergencia.trim(),
-      experiencia: form.experiencia,
-      novato: form.experiencia === "primeira_vez",
-      ultimaAcao,
-    });
-    setEnviado(true);
-  };
-
-  return (
-    <div className="aef-ops aef-ops__scrim aef-ops__scrim--center" onClick={onClose}>
-      <div className="aef-ops__dialog aef-ops__dialog--public" role="dialog" aria-modal="true" aria-labelledby="ops-public-title" onClick={(e) => e.stopPropagation()}>
-        <div className="aef-ops__dialog-head">
-          <div style={{ minWidth: 0 }}>
-            <p className="aef-ops__h3">Prévia da página pública</p>
-            <p className="aef-ops__url">{linkInscricao}</p>
-          </div>
-          <button type="button" className="aef-ops__btn aef-ops__btn--outline" onClick={onClose}>Fechar</button>
-        </div>
-        <div className="aef-ops__dialog-body" style={{ padding: 0 }}>
-          {imagem && (
-            <div className="aef-ops__public-cover">
-              <img src={imagem} alt={acao.nome} />
-            </div>
-          )}
-          <div className="aef-ops__dialog-body aef-ops__stack">
-            <div className="aef-ops__public-brand">
-              <img className="aef-ops__public-logo" src="/logo-vermelha.png" alt="" />
-              <h2 id="ops-public-title" className="aef-ops__dialog-title">Amor em Foco</h2>
-              <p className="aef-ops__hint" style={{ marginTop: 0 }}>Inscrição de voluntário</p>
-            </div>
-
-            <div className="aef-ops__public-action">
-              <span className="aef-ops__public-type">{acao.tipo}</span>
-              <span className="aef-ops__h3">{acao.nome}</span>
-              <span className="aef-ops__meta-item aef-ops__hint" style={{ marginTop: 0 }}><span aria-hidden="true"><Icon name="calendar" size={13} /></span>{acao.data}</span>
-            </div>
-
-            {!enviado && (
-              descricao && descricao.trim()
-                ? <div className="aef-ops__public-desc">{descricao}</div>
-                : <div className="aef-ops__public-desc" data-placeholder="true">Iremos servir café da manhã para pessoas em situação de rua em Belém. <b>Treinamento online obrigatório</b> antes da ação, com data e link enviados a quem for sorteado.</div>
-            )}
-
-          {enviado ? (
-            <div className="aef-ops__public-done" role="status">
-              <span className="aef-ops__public-done-icon" aria-hidden="true"><Icon name="check" size={32} strokeWidth={2.5} /></span>
-              <h3 className="aef-ops__dialog-title">Inscrição confirmada!</h3>
-              <p className="aef-ops__hint">O resultado do sorteio será divulgado no grupo. Obrigado por se voluntariar.</p>
-              <button type="button" className="aef-ops__btn aef-ops__btn--primary" onClick={onClose}>Fechar</button>
-            </div>
-          ) : (
-            <>
-              <div className="aef-ops__form">
-                <div className="aef-ops__field">
-                  <label className="aef-ops__label" htmlFor="ops-pub-nome">Nome completo *</label>
-                  <input id="ops-pub-nome" className="aef-ops__input" type="text" autoComplete="name" value={form.nome} onChange={e => setForm(p => ({ ...p, nome: e.target.value }))} placeholder="Seu nome" />
-                </div>
-                <div className="aef-ops__field">
-                  <label className="aef-ops__label" htmlFor="ops-pub-idade">Idade *</label>
-                  <input id="ops-pub-idade" className="aef-ops__input" type="number" min={12} max={100} value={form.idade} onChange={e => setForm(p => ({ ...p, idade: e.target.value }))} placeholder="Sua idade" />
-                </div>
-                <div className="aef-ops__field">
-                  <span className="aef-ops__label" id="ops-pub-exp">Você já participou de alguma ação do Amor em Foco? *</span>
-                  <div className="aef-ops__choices" role="radiogroup" aria-labelledby="ops-pub-exp">
-                    {EXPERIENCIA_OPCOES.map(opt => {
-                      const ativo = form.experiencia === opt.id;
-                      return (
-                        <button key={opt.id} type="button" role="radio" aria-checked={ativo} className="aef-ops__choice" onClick={() => setForm(p => ({ ...p, experiencia: opt.id }))}>
-                          <span className="aef-ops__radio" aria-hidden="true" />
-                          {opt.label}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-                <div className="aef-ops__field">
-                  <label className="aef-ops__label" htmlFor="ops-pub-tel">Seu contato (WhatsApp) *</label>
-                  <input id="ops-pub-tel" className="aef-ops__input" type="tel" autoComplete="tel" value={form.telefone} onChange={e => setForm(p => ({ ...p, telefone: e.target.value }))} placeholder="(91) 9XXXX-XXXX" />
-                </div>
-                <div className="aef-ops__field">
-                  <label className="aef-ops__label" htmlFor="ops-pub-emerg">Contato de emergência *</label>
-                  <input id="ops-pub-emerg" className="aef-ops__input" type="tel" value={form.emergencia} onChange={e => setForm(p => ({ ...p, emergencia: e.target.value }))} placeholder="Familiar ou pessoa próxima" />
-                </div>
-                <div className="aef-ops__note aef-ops__stack" style={{ gap: "var(--space-xs)" }}>
-                  <span className="aef-ops__label">Termo de compromisso</span>
-                  <p>
-                    Declaro que participarei do treinamento online obrigatório, comparecerei à ação no horário marcado, seguirei as orientações da diretoria e estou ciente de que minha inscrição não garante a vaga (será definida por sorteio).
-                  </p>
-                  <label className="aef-ops__checkline">
-                    <input type="checkbox" checked={form.termo} onChange={e => setForm(p => ({ ...p, termo: e.target.checked }))} />
-                    Sim, concordo.
-                  </label>
-                </div>
-              </div>
-              {erro && <p className="aef-ops__error" role="alert">{erro}</p>}
-              <button type="button" className="aef-ops__btn aef-ops__btn--primary aef-ops__btn--block" onClick={submeter}>
-                Quero participar
-              </button>
-              <p className="aef-ops__fineprint">Esta página é uma simulação. No deploy real ela ficará em <b>amoremfoco.org/inscricao/{acao.id}</b> e qualquer pessoa com o link poderá se inscrever.</p>
-            </>
-          )}
-          </div>
-        </div>
-      </div>
+      {showSorteio && <ModalSorteio acao={acao} user={user} sorteio={sorteioStored} onSave={guardarSorteio} onClose={() => setShowSorteio(false)} mobile={mobile} inscritos={inscritos.length > 0 ? inscritos : null} />}
     </div>
   );
 }
@@ -665,25 +523,24 @@ export function shuffle(arr) {
   return a;
 }
 
-export function ModalSorteio({ acao, user, onClose, mobile, inscritos: inscritosFonte }) {
+export function ModalSorteio({ acao, user, onClose, mobile, sorteio: stored, onSave, inscritos: inscritosFonte }) {
   const volunteers = useVoluntarios();
-  const storageKey = `aef_sorteio_${acao.id}`;
-  const stored = (() => {
-    try { return JSON.parse(localStorage.getItem(storageKey) || "null"); } catch { return null; }
-  })();
+  const [saveErro, setSaveErro] = useState("");
 
   // Quando há lista de inscritos da página pública, ela vira o pool; senão usa o banco RH inteiro
   const pool = inscritosFonte && inscritosFonte.length > 0
     ? inscritosFonte.map(i => ({
+        key: `i${i.id}`,
+        voluntarioId: i.voluntarioId,
         name: i.nome,
         telefone: i.telefone,
         novato: i.novato,
-        penalizado: false,
+        penalizado: i.penalizado,
         area: i.ultimaAcao ? "Voluntário(a)" : "Novo cadastro",
         initials: i.nome.split(" ").map(p => p[0]).slice(0, 2).join("").toUpperCase(),
-        actions: i.novato ? 0 : 1,
+        actions: volunteers.find(v => volId(v) === i.voluntarioId)?.actions ?? (i.novato ? 0 : 1),
       }))
-    : volunteers;
+    : volunteers.map(v => ({ ...v, key: `v${volId(v)}`, voluntarioId: v.id ? volId(v) : (v.telefone || null), telefone: v.whatsapp || v.telefone }));
   const origemPool = inscritosFonte && inscritosFonte.length > 0 ? "inscricoes" : "rh";
 
   const [etapa, setEtapa] = useState(stored ? "resultado" : "config");
@@ -692,13 +549,13 @@ export function ModalSorteio({ acao, user, onClose, mobile, inscritos: inscritos
   const [inscritos, setInscritos] = useState(() => {
     if (stored?.inscritos) return stored.inscritos;
     const init = {};
-    pool.forEach(v => { init[v.name] = !v.penalizado; });
+    pool.forEach(v => { init[v.key] = !v.penalizado; });
     return init;
   });
   const [resultado, setResultado] = useState(stored?.resultado || null);
   const [copiado, setCopiado] = useState("");
 
-  const elegiveis = pool.filter(v => inscritos[v.name] && !v.penalizado);
+  const elegiveis = pool.filter(v => inscritos[v.key] && !v.penalizado);
   const totalNovatos = elegiveis.filter(v => v.novato).length;
   const totalVeteranos = elegiveis.filter(v => !v.novato).length;
   const podeSortear = elegiveis.length >= vagas && vagas > 0;
@@ -713,12 +570,13 @@ export function ModalSorteio({ acao, user, onClose, mobile, inscritos: inscritos
     const completar = restoPool.slice(0, vagas - novatosSorteados.length);
     const sorteados = [...novatosSorteados, ...completar];
     const reserva = restoPool.slice(vagas - novatosSorteados.length);
-    const novoResultado = { sorteados, reserva, geradaEm: new Date().toLocaleString("pt-BR"), geradoPor: user?.name || "—" };
+    const enxuto = v => ({ key: v.key, voluntarioId: v.voluntarioId || null, name: v.name, telefone: v.telefone || "", novato: !!v.novato });
+    const novoResultado = { sorteados: sorteados.map(enxuto), reserva: reserva.map(enxuto), geradaEm: new Date().toLocaleString("pt-BR"), geradoPor: user?.name || "—" };
     setResultado(novoResultado);
     setEtapa("resultado");
-    try {
-      localStorage.setItem(storageKey, JSON.stringify({ vagas, minNovatos, inscritos, resultado: novoResultado }));
-    } catch (e) { console.warn("Erro ao salvar sorteio", e); }
+    setSaveErro("");
+    onSave({ vagas, minNovatos, inscritos, resultado: novoResultado })
+      .catch(error => setSaveErro(`O sorteio não foi salvo: ${acaoErrorMessage(error)}`));
   };
 
   const refazer = () => {
@@ -762,7 +620,7 @@ export function ModalSorteio({ acao, user, onClose, mobile, inscritos: inscritos
         {lista.length === 0 ? (
           <li className="aef-ops__draw-empty">{vazio}</li>
         ) : lista.map((v, i) => (
-          <li key={v.name} className="aef-ops__person" data-tone={tom}>
+          <li key={v.key || v.name} className="aef-ops__person" data-tone={tom}>
             <span className="aef-ops__num">{i + 1}.</span>
             <div className="aef-ops__person-main">
               <div className="aef-ops__person-name">{v.name}{v.novato && <span className="aef-ops__tag" data-tone="green">Novato</span>}</div>
@@ -812,16 +670,16 @@ export function ModalSorteio({ acao, user, onClose, mobile, inscritos: inscritos
               <div className="aef-ops__pool-head">
                 <span className="aef-ops__label">{origemPool === "inscricoes" ? `Inscritos pela página pública (${pool.length})` : "Voluntários do banco"}</span>
                 <div style={{ display: "flex", gap: "var(--space-2xs)" }}>
-                  <button type="button" className="aef-ops__btn aef-ops__btn--link" onClick={() => setInscritos(Object.fromEntries(pool.map(v => [v.name, !v.penalizado])))}>Marcar todos</button>
+                  <button type="button" className="aef-ops__btn aef-ops__btn--link" onClick={() => setInscritos(Object.fromEntries(pool.map(v => [v.key, !v.penalizado])))}>Marcar todos</button>
                   <button type="button" className="aef-ops__btn aef-ops__btn--quiet" onClick={() => setInscritos({})}>Limpar</button>
                 </div>
               </div>
 
               <div className="aef-ops__pool">
                 {pool.map((v) => (
-                  <label key={v.name} className="aef-ops__pool-row" data-blocked={v.penalizado ? "true" : undefined}>
-                    <input type="checkbox" disabled={v.penalizado} checked={!!inscritos[v.name]}
-                      onChange={e => setInscritos(prev => ({ ...prev, [v.name]: e.target.checked }))}
+                  <label key={v.key} className="aef-ops__pool-row" data-blocked={v.penalizado ? "true" : undefined}>
+                    <input type="checkbox" disabled={v.penalizado} checked={!!inscritos[v.key]}
+                      onChange={e => setInscritos(prev => ({ ...prev, [v.key]: e.target.checked }))}
                     />
                     <div className="aef-ops__person-main">
                       <div className="aef-ops__person-name">
@@ -841,6 +699,7 @@ export function ModalSorteio({ acao, user, onClose, mobile, inscritos: inscritos
             </>
           )}
 
+          {saveErro && <p className="aef-ops__error" role="alert">{saveErro}</p>}
           {etapa === "resultado" && resultado && (
             <div className="aef-ops__draw">
               {renderResultList("Sorteados", resultado.sorteados, "sorteados", "green", "Sem sorteados",
@@ -919,9 +778,13 @@ export function Operacoes({ mobile, user }) {
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState("");
   const [criando, setCriando] = useState(false);
+  const [comRelatorio, setComRelatorio] = useState(null); // ids of actions whose final report is in Documentos
 
   useEffect(() => {
     let alive = true;
+    listDocumentos()
+      .then(docs => { if (alive) setComRelatorio(new Set(docs.filter(d => d.origem === "relatorio_final").map(d => d.acaoId))); })
+      .catch(() => { if (alive) setComRelatorio(null); });
     // separate loads: the team list must not depend on the actions loading
     listEquipe().then(membros => { if (alive) setEquipe(membros); }).catch(error => { if (alive) setErro(acaoErrorMessage(error)); });
     listAcoes()
@@ -950,8 +813,14 @@ export function Operacoes({ mobile, user }) {
 
   const TIPOS = ["Ceia de Natal", "Café de Rua", "Sopão da Noite", "Saúde", "Jurídico", "Orfanato", "Lar de Idosos", "Autismo", "Arrecadação", "Educacional", "Outro"];
 
+  // art. 64: finished actions (through the Hub) still without the final report document
+  // only actions finished after the Relatório Final existed in the Hub; older ones never had it
+  const semRelatorio = a => !!comRelatorio && a.status === "concluída" && !!a.relatorio
+    && (a.relatorio.finalizadaEm || "") >= RELATORIO_FINAL_DESDE && !comRelatorio.has(a.id);
+
   if (view === "detail" && selected) {
-    return <AcaoDetail key={selected.id} acao={selected} onChange={trocarAcao} equipe={equipe} onBack={() => { setView("list"); setSelected(null); }} mobile={mobile} user={user} />;
+    const pendentes = acoes.filter(a => a.id !== selected.id && semRelatorio(a) && a.responsavelId && a.responsavelId === selected.responsavelId);
+    return <AcaoDetail key={selected.id} acao={selected} onChange={trocarAcao} equipe={equipe} onBack={() => { setView("list"); setSelected(null); }} mobile={mobile} user={user} relatoriosPendentes={pendentes} />;
   }
 
   return (
@@ -1045,6 +914,10 @@ export function Operacoes({ mobile, user }) {
                 </div>
               </div>
               <div className="aef-ops__row-side">
+                {a.status !== "concluída" && a.planoStatus !== "rascunho" && (
+                  <span className="aef-ops__tag" data-tone={PLANO_STATUS[a.planoStatus]?.tone}>Plano: {PLANO_STATUS[a.planoStatus]?.label}</span>
+                )}
+                {semRelatorio(a) && <span className="aef-ops__tag" data-tone="amber">Relatório final pendente</span>}
                 <span className="aef-ops__tone aef-ops__cap" data-tone={OPS_STATUS_TONE[a.status] || "neutral"}>{a.status}</span>
                 <span aria-hidden="true"><Icon name="chevronRight" size={16} /></span>
               </div>

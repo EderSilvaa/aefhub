@@ -279,6 +279,8 @@ export default function App() {
   const allowedNavItems = getAllowedNavItems(user);
 
   const renderModule = () => {
+    // never draw a module the profile cannot open, not even for the one render before the redirect
+    if (!canAccessModule(user, active)) return null;
     switch (active) {
       case "dashboard": return <Dashboard setActive={handleSetActive} mobile={mobile} user={user} />;
       case "rh": return googleAuthEnabled
@@ -287,7 +289,7 @@ export default function App() {
       case "operacoes": return <Operacoes mobile={mobile} user={user} />;
       case "financeiro": return <Financeiro mobile={mobile} setActive={handleSetActive} />;
       case "marketing": return <Marketing mobile={mobile} user={user} />;
-      case "juridico": return <Juridico mobile={mobile} />;
+      case "juridico": return <Juridico mobile={mobile} user={user} />;
       default: return null;
     }
   };

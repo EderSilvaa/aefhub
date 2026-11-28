@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { getModuleLabel } from "@/lib/access";
-import { feedbackAberto, historicoMembro, listFeedbacks } from "@/data/acoes";
+import { acaoErrorMessage, feedbackAberto, historicoMembro, listFeedbacks } from "@/data/acoes";
+import { atualizarMeuContato, definirEntrada, desdeLabel, tempoDeCasa } from "@/data/membros";
+import { supabase } from "@/lib/supabase";
 import { FeedbackDialog } from "@/modules/AcaoEquipe";
 import { C, FONT_BODY } from "@/lib/theme";
 import "../profile.css";
@@ -44,6 +46,28 @@ export function Profile({ user, onClose, onLogout, onUpdateUser }) {
   }, [user.id]);
   const feedbackDoUsuario = acaoId => meusFeedbacks.find(f => f.acaoId === acaoId);
 
+  // the day this person joined Amor em Foco, which the time-in-the-org badge counts from
+  const desde = user.noAmorDesde || null;
+  const tempo = tempoDeCasa(desde);
+  const hojeISO = new Date().toLocaleDateString("sv-SE");
+  const [editDesde, setEditDesde] = useState(false);
+  const [draftDesde, setDraftDesde] = useState(desde || "");
+  const [desdeErro, setDesdeErro] = useState("");
+  const [salvandoDesde, setSalvandoDesde] = useState(false);
+  const salvarDesde = async () => {
+    if (draftDesde && (draftDesde > hojeISO || draftDesde < "2000-01-01")) { setDesdeErro("Informe uma data entre 2000 e hoje."); return; }
+    setSalvandoDesde(true); setDesdeErro("");
+    try {
+      const salvo = supabase ? await definirEntrada(draftDesde) : (draftDesde || null);
+      onUpdateUser({ ...user, noAmorDesde: salvo });
+      setEditDesde(false);
+    } catch (error) {
+      setDesdeErro(acaoErrorMessage(error));
+    } finally {
+      setSalvandoDesde(false);
+    }
+  };
+
   const feitas = (historico || []).filter(h => h.status === "concluída" && h.presenca === "presente");
   const profileStats = [
     { label: "Ações organizadas", value: historico ? feitas.filter(h => h.papel === "organizador").length : "…" },
@@ -59,8 +83,19 @@ export function Profile({ user, onClose, onLogout, onUpdateUser }) {
     outline: "none", fontFamily: FONT_BODY, boxSizing: "border-box",
   };
 
-  const handleSave = () => {
-    const novoForm = { ...draft };
+  const [contatoErro, setContatoErro] = useState("");
+  const [salvandoContato, setSalvandoContato] = useState(false);
+  const handleSave = async () => {
+    const novoForm = { ...draft, telefone: draft.telefone.trim(), cidade: draft.cidade.trim() };
+    setSalvandoContato(true); setContatoErro("");
+    try {
+      if (supabase) await atualizarMeuContato(novoForm);
+    } catch (error) {
+      setContatoErro(acaoErrorMessage(error));
+      setSalvandoContato(false);
+      return;
+    }
+    setSalvandoContato(false);
     setForm(novoForm);
     onUpdateUser({
       ...user,
@@ -74,6 +109,7 @@ export function Profile({ user, onClose, onLogout, onUpdateUser }) {
   };
 
   const handleCancel = () => {
+    setContatoErro("");
     setDraft({ ...form });
     setEditing(false);
   };
@@ -92,7 +128,9 @@ export function Profile({ user, onClose, onLogout, onUpdateUser }) {
           <div className="aef-prof__tags">
             <span className="aef-prof__tag">{user.profileLabel}</span>
             <span className="aef-prof__tag">{user.department}</span>
-            <span className="aef-prof__org">Amor em Foco</span>
+            {tempo
+              ? <span className="aef-prof__tag aef-prof__tag--casa" title={`No Amor em Foco desde ${desdeLabel(desde)}`}>{tempo} de Amor em Foco</span>
+              : <span className="aef-prof__org">Amor em Foco</span>}
           </div>
         </header>
 
@@ -119,8 +157,8 @@ export function Profile({ user, onClose, onLogout, onUpdateUser }) {
               <div className="aef-prof__row"><dt>Perfil de acesso</dt><dd>{user.profileLabel}</dd></div>
               <div className="aef-prof__row"><dt>Cargo</dt><dd>{user.position}</dd></div>
               <div className="aef-prof__row"><dt>Área principal</dt><dd>{user.department}</dd></div>
+              <div className="aef-prof__row"><dt>E-mail</dt><dd>{form.email}</dd></div>
               {[
-                { key: "email", label: "E-mail" },
                 { key: "telefone", label: "Telefone" },
                 { key: "cidade", label: "Cidade" },
               ].map((f) => (
@@ -130,7 +168,7 @@ export function Profile({ user, onClose, onLogout, onUpdateUser }) {
                     <input
                       id={`prof-${f.key}`}
                       className="aef-prof__input"
-                      type={f.key === "email" ? "email" : f.key === "telefone" ? "tel" : "text"}
+                      type={f.key === "telefone" ? "tel" : "text"}
                       value={draft[f.key]}
                       onChange={e => setDraft(d => ({ ...d, [f.key]: e.target.value }))}
                     />
@@ -140,6 +178,40 @@ export function Profile({ user, onClose, onLogout, onUpdateUser }) {
                 )
               ))}
             </dl>
+            {editing && <p className="aef-prof__muted">O e-mail é o do login: para trocar, fale com o RH ou o Super Admin.</p>}
+            {contatoErro && <p className="aef-prof__error" role="alert">{contatoErro}</p>}
+          </section>
+
+          <section className="aef-prof__section" aria-labelledby="prof-casa">
+            <div className="aef-prof__section-head">
+              <h3 id="prof-casa" className="aef-prof__h3">No Amor em Foco</h3>
+              {!editDesde && (
+                <button type="button" className="aef-prof__link" onClick={() => { setDraftDesde(desde || ""); setDesdeErro(""); setEditDesde(true); }}>
+                  {desde ? "Corrigir" : "Informar"}
+                </button>
+              )}
+            </div>
+            {editDesde ? (
+              <div className="aef-prof__info">
+                <div className="aef-prof__row aef-prof__row--edit">
+                  <label htmlFor="prof-desde">Quando você entrou no Amor em Foco?</label>
+                  <input id="prof-desde" className="aef-prof__input" type="date" min="2000-01-01" max={hojeISO}
+                    value={draftDesde} onChange={e => setDraftDesde(e.target.value)} />
+                  {desdeErro && <p className="aef-prof__error" role="alert">{desdeErro}</p>}
+                  <div className="aef-prof__inline-actions">
+                    <button type="button" className="aef-prof__btn aef-prof__btn--primary" onClick={salvarDesde} disabled={salvandoDesde}>{salvandoDesde ? "Salvando…" : "Salvar"}</button>
+                    <button type="button" className="aef-prof__btn aef-prof__btn--outline" onClick={() => setEditDesde(false)} disabled={salvandoDesde}>Cancelar</button>
+                  </div>
+                </div>
+              </div>
+            ) : desde ? (
+              <dl className="aef-prof__info">
+                <div className="aef-prof__row"><dt>Entrou em</dt><dd>{desdeLabel(desde)}</dd></div>
+                <div className="aef-prof__row"><dt>Tempo de casa</dt><dd>{tempo}</dd></div>
+              </dl>
+            ) : (
+              <p className="aef-prof__muted">Informe quando você entrou no Amor em Foco para ganhar o selo de tempo de casa.</p>
+            )}
           </section>
 
           <section className="aef-prof__section" aria-labelledby="prof-acoes">
@@ -185,8 +257,8 @@ export function Profile({ user, onClose, onLogout, onUpdateUser }) {
         <div className="aef-prof__actions">
           {editing ? (
             <>
-              <button type="button" className="aef-prof__btn aef-prof__btn--primary" onClick={handleSave}>Salvar alterações</button>
-              <button type="button" className="aef-prof__btn aef-prof__btn--outline" onClick={handleCancel}>Cancelar</button>
+              <button type="button" className="aef-prof__btn aef-prof__btn--primary" onClick={handleSave} disabled={salvandoContato}>{salvandoContato ? "Salvando…" : "Salvar alterações"}</button>
+              <button type="button" className="aef-prof__btn aef-prof__btn--outline" onClick={handleCancel} disabled={salvandoContato}>Cancelar</button>
             </>
           ) : (
             <button type="button" className="aef-prof__btn aef-prof__btn--danger" onClick={onLogout}>Sair da conta</button>

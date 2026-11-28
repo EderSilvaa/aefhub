@@ -454,3 +454,13 @@
 @media (max-width: 40rem) {
   .aef-rh__form-grid--oc { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* Recognition: badges on the volunteer file and the caretaker's queue */
+.aef-vol__section-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-sm); }
+.aef-vol__selos { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--space-2xs); }
+.aef-vol__selo { display: inline-flex; align-items: center; padding: var(--space-3xs) var(--space-sm); border-radius: 999px; background: var(--color-accent); color: var(--color-accent-ink); font-size: var(--text-sm); font-weight: 600; white-space: nowrap; }
+.aef-vol__selo[data-kind="apoio"] { background: var(--color-accent-wash); color: var(--color-accent-strong); box-shadow: inset 0 0 0 var(--rule-hair) var(--color-accent); }
+.aef-vol__apoio-form { display: grid; gap: var(--space-sm); padding: var(--space-md); border-radius: var(--radius-control); background: var(--color-paper-2); }
+.aef-vol__inline-actions, .aef-rec__actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-xs); margin-top: var(--space-sm); }
+.aef-rec__actions a.aef-rh__btn { text-decoration: none; }
+.aef-rec__form { display: grid; gap: var(--space-sm); margin-top: var(--space-sm); padding: var(--space-md); border-radius: var(--radius-control); background: var(--color-paper-2); }

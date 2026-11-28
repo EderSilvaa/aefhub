@@ -1,0 +1,223 @@
+import { supabase } from "@/lib/supabase";
+import { ACOES_MOCK } from "@/data/operacoes";
+import { volunteers as demoVolunteers } from "@/data/rh";
+import { shrinkPhoto } from "@/data/voluntarios";
+import { formatarTelefone, soDigitos } from "@/lib/format";
+
+// Sign-ups for an action through its public page, and the team draw saved with the action.
+// The database side already exists: columns on acoes (inscricoes_abertas, descricao_publica,
+// capa_path, formulario, sorteio), the inscricoes table, and the acao_publica / inscrever_na_acao
+// functions (the latter links the sign-up to the volunteer by WhatsApp, or by name when the old
+// record has no WhatsApp yet, and fills it in).
+// In demo mode everything lives in this browser's localStorage, so the public page opened in
+// another tab sees the same data.
+
+const demo = !supabase;
+const DEMO_CFG = id => `aef_demo_insc_cfg_${id}`;
+const DEMO_LIST = "aef_demo_inscricoes";
+const DEMO_SORTEIO = id => `aef_demo_sorteio_${id}`;
+const readLS = (key, fallback) => { try { return JSON.parse(localStorage.getItem(key) || "null") ?? fallback; } catch { return fallback; } };
+const writeLS = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* full storage: the screen keeps its state */ } };
+const fail = (message, code = "P0001") => Object.assign(new Error(message), { code });
+
+export const EXPERIENCIA_OPCOES = [
+  { id: "cafe_rua", label: "Sim, já participei de Café de Rua" },
+  { id: "outra_acao", label: "Sim, já participei de outro tipo de ação" },
+  { id: "primeira_vez", label: "É a minha primeira vez" },
+];
+const experienciaLabel = id => ({ cafe_rua: "Já foi no Café de Rua", outra_acao: "Já foi em outra ação" }[id] || "");
+
+export const GENERO_OPCOES = [
+  ["feminino", "Feminino"],
+  ["masculino", "Masculino"],
+  ["outro", "Outro"],
+  ["prefiro_nao_dizer", "Prefiro não dizer"],
+];
+
+// Extra questions per action (acoes.formulario.perguntas). The database checks the answers.
+export const TIPOS_PERGUNTA = [
+  ["texto", "Resposta escrita"],
+  ["simnao", "Sim ou não"],
+  ["uma", "Escolher uma opção"],
+  ["varias", "Escolher várias opções"],
+];
+export const tipoPerguntaLabel = id => TIPOS_PERGUNTA.find(([key]) => key === id)?.[1] || "Pergunta";
+export const perguntasDe = formulario => (Array.isArray(formulario?.perguntas) ? formulario.perguntas : []);
+
+export const idadeDe = nascimentoISO => {
+  if (!nascimentoISO) return null;
+  const [y, m, d] = nascimentoISO.split("-").map(Number);
+  const hoje = new Date();
+  let anos = hoje.getFullYear() - y;
+  if (hoje.getMonth() + 1 < m || (hoje.getMonth() + 1 === m && hoje.getDate() < d)) anos--;
+  return anos;
+};
+
+export const linkDeInscricao = acaoId => `${window.location.origin}/inscricao/${acaoId}`;
+
+const capaUrl = path => {
+  if (!path) return "";
+  if (demo || path.startsWith("data:") || path.startsWith("http")) return path;
+  return supabase.storage.from("acoes-capas").getPublicUrl(path).data.publicUrl;
+};
+
+// ─── Settings (open/closed, description, cover, questions) ───────────────────
+export function configDe(acao) {
+  if (demo) {
+    const cfg = { abertas: false, descricao: "", capaPath: "", formulario: null, ...readLS(DEMO_CFG(acao.id), {}) };
+    return { ...cfg, capa: capaUrl(cfg.capaPath) };
+  }
+  return {
+    abertas: !!acao.inscricoesAbertas,
+    descricao: acao.descricaoPublica || "",
+    capaPath: acao.capaPath || "",
+    capa: capaUrl(acao.capaPath),
+    formulario: acao.formulario || null,
+  };
+}
+
+// Returns the new settings and the updated action (online it goes through updateAcao).
+export async function salvarConfig(acao, mudancas, updateAcao) {
+  const atual = configDe(acao);
+  const proximo = { ...atual, ...mudancas };
+  proximo.capa = capaUrl(proximo.capaPath);
+  if (demo) {
+    const { capa, ...guardar } = proximo; // eslint-disable-line no-unused-vars
+    writeLS(DEMO_CFG(acao.id), guardar);
+    return { config: proximo, acao };
+  }
+  const fields = {
+    inscricoes_abertas: proximo.abertas,
+    descricao_publica: proximo.descricao.trim() || null,
+    capa_path: proximo.capaPath || null,
+    formulario: perguntasDe(proximo.formulario).length ? proximo.formulario : null,
+  };
+  if (mudancas.abertas === true && !atual.abertas) fields.inscricoes_abertas_em = new Date().toISOString();
+  if (mudancas.abertas === false && atual.abertas) fields.inscricoes_fechadas_em = new Date().toISOString();
+  const atualizada = await updateAcao(acao.id, fields);
+  return { config: proximo, acao: atualizada };
+}
+
+// Uploads the cover and returns its path in the bucket (a data URL in demo mode).
+export async function enviarCapa(acaoId, file) {
+  const blob = await shrinkPhoto(file, 1200);
+  if (demo) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result);
+      reader.onerror = () => reject(new Error("Não foi possível ler a imagem."));
+      reader.readAsDataURL(blob);
+    });
+  }
+  const path = `${acaoId}/${Date.now()}.jpg`;
+  const { error } = await supabase.storage.from("acoes-capas").upload(path, blob, { contentType: "image/jpeg" });
+  if (error) throw error;
+  return path;
+}
+
+// ─── Sign-ups (inside the app) ───────────────────────────────────────────────
+// name, phone and the rest live on the volunteer record; the sign-up keeps the answers.
+const inscFromRow = row => {
+  const v = row.voluntarios || {};
+  return {
+    id: row.id,
+    acaoId: row.acao_id,
+    voluntarioId: row.voluntario_id || null,
+    nome: v.nome || "Voluntário",
+    idade: idadeDe(v.nascimento) ?? v.idade_cadastro ?? null,
+    genero: v.genero || "",
+    telefone: formatarTelefone(v.whatsapp),
+    emergencia: v.contato_emergencia || "",
+    experiencia: row.experiencia,
+    novato: row.experiencia === "primeira_vez",
+    ultimaAcao: experienciaLabel(row.experiencia),
+    autorizaImagem: !!row.autoriza_imagem,
+    respostas: row.respostas || {},
+    penalizado: v.status === "penalizado",
+    inscritoEm: row.inscrito_em,
+  };
+};
+
+export async function listInscricoes(acaoId) {
+  if (demo) return readLS(DEMO_LIST, []).filter(i => i.acao_id === acaoId).map(inscFromRow);
+  const { data, error } = await supabase.from("inscricoes")
+    .select("*, voluntarios(nome, whatsapp, contato_emergencia, nascimento, genero, idade_cadastro, status)")
+    .eq("acao_id", acaoId).order("inscrito_em");
+  if (error) throw error;
+  return data.map(inscFromRow);
+}
+
+export async function removerInscricao(id) {
+  if (demo) { writeLS(DEMO_LIST, readLS(DEMO_LIST, []).filter(i => i.id !== id)); return; }
+  const { error } = await supabase.from("inscricoes").delete().eq("id", id);
+  if (error) throw error;
+}
+
+// ─── Public page (no login) ──────────────────────────────────────────────────
+export async function getAcaoPublica(acaoId) {
+  if (demo) {
+    const mock = ACOES_MOCK.find(a => `demo-${a.id}` === acaoId);
+    if (!mock) return null;
+    const cfg = configDe({ id: acaoId });
+    return {
+      nome: mock.nome, tipo: mock.tipo, data: mock.data, local: "", descricao: cfg.descricao, capa: cfg.capa,
+      aberta: cfg.abertas && mock.status !== "concluída", concluida: mock.status === "concluída", perguntas: perguntasDe(cfg.formulario),
+    };
+  }
+  const { data, error } = await supabase.rpc("acao_publica", { p_acao: acaoId });
+  if (error) {
+    if (error.code === "22P02") return null; // not a valid id
+    throw error;
+  }
+  const row = data?.[0];
+  if (!row) return null;
+  return {
+    nome: row.nome, tipo: row.tipo, data: row.data.split("-").reverse().join("/"), local: row.local || "",
+    descricao: row.descricao || "", capa: capaUrl(row.capa_path), aberta: !!row.abertas, concluida: !!row.concluida,
+    perguntas: perguntasDe(row.formulario),
+  };
+}
+
+// form: { nome, telefone, nascimento (yyyy-mm-dd), genero, emergencia, experiencia, autorizaImagem, respostas }
+// Resolves "ok" or "ja_inscrito".
+export async function inscrever(acaoId, form) {
+  if (demo) {
+    const acao = await getAcaoPublica(acaoId);
+    if (!acao?.aberta) throw fail("As inscrições desta ação estão fechadas.");
+    const tel = soDigitos(form.telefone).replace(/^55(?=\d{10,11}$)/, "");
+    const vol = demoVolunteers.find(v => soDigitos(v.telefone) === tel);
+    const voluntarioId = vol ? vol.telefone : `demo-tel-${tel}`;
+    const lista = readLS(DEMO_LIST, []);
+    if (lista.some(i => i.acao_id === acaoId && i.voluntario_id === voluntarioId)) return "ja_inscrito";
+    lista.push({
+      id: Date.now(), acao_id: acaoId, voluntario_id: voluntarioId, experiencia: form.experiencia,
+      autoriza_imagem: !!form.autorizaImagem, respostas: form.respostas || {}, inscrito_em: new Date().toISOString(),
+      voluntarios: { nome: form.nome.trim(), whatsapp: tel, contato_emergencia: form.emergencia.trim(), nascimento: form.nascimento, genero: form.genero, status: vol?.penalizado ? "penalizado" : "novo" },
+    });
+    writeLS(DEMO_LIST, lista);
+    return "ok";
+  }
+  const { data, error } = await supabase.rpc("inscrever_na_acao", {
+    p_acao: acaoId, p_nome: form.nome, p_whatsapp: form.telefone, p_nascimento: form.nascimento, p_genero: form.genero,
+    p_emergencia: form.emergencia, p_experiencia: form.experiencia, p_autoriza_imagem: !!form.autorizaImagem, p_respostas: form.respostas || {},
+  });
+  if (error) throw error;
+  return data;
+}
+
+export function inscricaoErrorMessage(error) {
+  if (error?.code === "P0001") return error.message;
+  if (["PGRST202", "42883"].includes(error?.code)) return "As inscrições ainda não estão disponíveis. Tente de novo mais tarde.";
+  return "Não foi possível enviar sua inscrição. Confira sua internet e tente de novo.";
+}
+
+// ─── Team draw ───────────────────────────────────────────────────────────────
+export function sorteioDe(acao) {
+  if (demo) return readLS(DEMO_SORTEIO(acao.id), null);
+  return acao.sorteio || null;
+}
+
+export async function salvarSorteio(acao, sorteio, updateAcao) {
+  if (demo) { writeLS(DEMO_SORTEIO(acao.id), sorteio); return acao; }
+  return updateAcao(acao.id, { sorteio });
+}

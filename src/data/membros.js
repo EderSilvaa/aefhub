@@ -15,6 +15,7 @@ function fromRow(row) {
     active: row.ativo,
     allowedModules: row.modulos,
     createdAt: row.criado_em,
+    noAmorDesde: row.no_amor_desde,
   });
 }
 
@@ -60,4 +61,34 @@ export function memberErrorMessage(error) {
   if (error?.code === "42501" || error?.code === "PGRST116") return "Seu perfil não pode alterar membros.";
   if (error?.code === "23514") return "Perfil inválido para este membro.";
   return "Não foi possível salvar no banco. Tente de novo.";
+}
+
+// The signed-in organizer sets the day they joined Amor em Foco (only that field).
+export async function definirEntrada(dataISO) {
+  const { error } = await supabase.rpc("definir_entrada", { p_data: dataISO || null });
+  if (error) throw error;
+  return dataISO || null;
+}
+
+// "3 anos", "1 ano", "Primeiro ano" from a yyyy-mm-dd date; null when not set.
+export function tempoDeCasa(dataISO, hoje = new Date()) {
+  if (!dataISO) return null;
+  const [y, m, d] = dataISO.split("-").map(Number);
+  let anos = hoje.getFullYear() - y;
+  if (hoje.getMonth() + 1 < m || (hoje.getMonth() + 1 === m && hoje.getDate() < d)) anos--;
+  if (anos < 1) return "Primeiro ano";
+  return anos === 1 ? "1 ano" : `${anos} anos`;
+}
+
+const MESES = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
+export function desdeLabel(dataISO) {
+  if (!dataISO) return "";
+  const [y, m] = dataISO.split("-").map(Number);
+  return `${MESES[m - 1]}/${y}`;
+}
+
+// The signed-in member updates their own phone and city (the e-mail stays with the admins).
+export async function atualizarMeuContato({ telefone, cidade }) {
+  const { error } = await supabase.rpc("atualizar_meu_contato", { p_telefone: telefone || "", p_cidade: cidade || "" });
+  if (error) throw error;
 }
