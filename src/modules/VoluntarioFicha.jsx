@@ -336,6 +336,9 @@ export function VoluntarioFicha({ person, canEdit, areas, onClose, userId }) {
               {person.id && <div><dt>WhatsApp</dt><dd>{person.whatsapp ? formatarTelefone(person.whatsapp) : "Não informado"}</dd></div>}
               <div><dt>Contato de emergência</dt><dd>{person.telefone || "Não informado"}</dd></div>
               {person.comoConheceu && <div><dt>Como conheceu</dt><dd>{person.comoConheceu}</dd></div>}
+              {person.email && <div><dt>E-mail</dt><dd>{person.email}</dd></div>}
+              {person.interesseSite && <div><dt>Quer ajudar em</dt><dd>{person.interesseSite}</dd></div>}
+              {person.mensagemSite && <div><dt>Mensagem enviada pelo site</dt><dd>{person.mensagemSite}</dd></div>}
             </dl>
           </section>
 

@@ -12,6 +12,7 @@ import { motivoAviso, sugerePenalidade, VolAvatar, VoluntarioFicha } from "@/mod
 import { RHPerfil } from "@/modules/RHPerfil";
 import { RHReconhecimento } from "@/modules/RHReconhecimento";
 import { ACCESS_PROFILES } from "@/lib/access";
+import { formatarTelefone } from "@/lib/format";
 import { Acessos } from "@/modules/Acessos";
 import "../rh.css";
 
@@ -22,7 +23,7 @@ export function RHPersonRow({ person, fotoUrl, onOpen }) {
   const status = person.penalizado
     ? { label: "Penalizado", tone: "red" }
     : person.novato
-      ? { label: "Novo cadastro", tone: "blue" }
+      ? { label: person.origem === "site" ? "Novo pelo site" : "Novo cadastro", tone: "blue" }
       : person.verified
         ? { label: "Verificado", tone: "green" }
         : { label: "Cadastro pendente", tone: "neutral" };
@@ -34,12 +35,12 @@ export function RHPersonRow({ person, fotoUrl, onOpen }) {
         <VolAvatar person={person} url={fotoUrl} />
         <div className="min-w-0">
         <div className="aef-rh__row-name">{person.name}</div>
-        <div className="aef-rh__row-sub">{person.formation || (person.cadastradoEm ? `Cadastro em ${new Date(person.cadastradoEm).toLocaleDateString("pt-BR", { month: "2-digit", year: "numeric" })}` : "")}</div>
+        <div className="aef-rh__row-sub">{person.formation || (person.interesseSite ? `Quer ajudar em: ${person.interesseSite}` : "") || (person.cadastradoEm ? `Cadastro em ${new Date(person.cadastradoEm).toLocaleDateString("pt-BR", { month: "2-digit", year: "numeric" })}` : "")}</div>
         </div>
       </div>
       <span className="aef-rh__status" data-tone={status.tone}>{status.label}</span>
       <span className="aef-rh__sector" data-tone={rhTone(person.area)}>{person.area}</span>
-      <span className="aef-rh__row-cell">{person.telefone}</span>
+      <span className="aef-rh__row-cell">{person.telefone || (person.whatsapp ? formatarTelefone(person.whatsapp) : "")}</span>
       <span className="aef-rh__row-count"><strong>{person.actions}</strong><span>ações</span></span>
       {person.penalizado && person.motivoPenalidade && <p className="aef-rh__row-alert">{person.motivoPenalidade}</p>}
       {sugerePenalidade(person) && <p className="aef-rh__row-alert aef-rh__row-alert--amber">{motivoAviso(person)} no último ano: sugerir penalidade?</p>}
@@ -100,7 +101,8 @@ const REDE_TIPOS = {
   membros: { label: "Membros", busca: "Buscar membro por nome, e-mail ou cargo…", vazio: "Nenhum membro encontrado" },
   parceiros: { label: "Empresas e parceiros", busca: "Buscar empresa, segmento ou contato…", vazio: "Nenhuma empresa encontrada" },
 };
-const VOLUNTARIO_STATUS = [["todos", "Todos"], ["novo", "Novos"], ["ativo", "Ativos"], ["inativo", "Inativos"], ["penalizado", "Penalizados"]];
+const VOLUNTARIO_STATUS = [["todos", "Todos"], ["site", "Novos do site"], ["novo", "Novos"], ["ativo", "Ativos"], ["inativo", "Inativos"], ["penalizado", "Penalizados"]];
+const novoDoSite = person => person.origem === "site" && statusDoVoluntario(person) === "novo";
 const statusDoVoluntario = person => person.status || (person.penalizado ? "penalizado" : person.novato ? "novo" : person.verified ? "ativo" : "inativo");
 
 const AREAS_PADRAO = ["Operações", "Logística", "Alimentação", "Saúde", "Jurídico", "Marketing"];
@@ -124,8 +126,8 @@ export function RHNetwork({ mobile, members = [], user }) {
       groupOf: person => person.area,
       rows: volunteers.filter(person =>
         (filter === "Todos" || person.area === filter) &&
-        (statusFilter === "todos" || statusDoVoluntario(person) === statusFilter) &&
-        matches([person.name, person.area, person.formation, person.telefone])),
+        (statusFilter === "todos" || (statusFilter === "site" ? novoDoSite(person) : statusDoVoluntario(person) === statusFilter)) &&
+        matches([person.name, person.area, person.formation, person.telefone, person.whatsapp, person.email])),
     },
     membros: {
       all: members,
@@ -152,6 +154,7 @@ export function RHNetwork({ mobile, members = [], user }) {
   const openPerson = openId ? volunteers.find(person => (person.id || person.telefone) === openId) : null;
   const knownAreas = [...new Set([...AREAS_PADRAO, ...volunteers.map(person => person.area).filter(area => area && area !== SEM_AREA)])].sort();
   const totalPartnerships = RH_PARTNERS.reduce((sum, partner) => sum + partner.partnerships, 0);
+  const novosDoSite = volunteers.filter(novoDoSite).length;
   const filtered = filter !== "Todos" || statusFilter !== "todos" || normalizedSearch;
 
   const changeType = value => { setEntityType(value); setFilter("Todos"); setStatusFilter("todos"); setSearch(""); setLimit(REDE_PAGE); };
@@ -175,6 +178,13 @@ export function RHNetwork({ mobile, members = [], user }) {
           </button>
         ))}
       </nav>
+
+      {entityType === "voluntarios" && novosDoSite > 0 && statusFilter !== "site" && (
+        <div className="aef-rh__panel aef-rh__site-alert" role="status">
+          <span><strong>{novosDoSite}</strong> {novosDoSite === 1 ? "inscrição nova chegou pelo site" : "inscrições novas chegaram pelo site"}. Entre em contato e mude o status para Ativo ou Inativo.</span>
+          <button type="button" className="aef-rh__btn aef-rh__btn--outline" onClick={() => { setStatusFilter("site"); setFilter("Todos"); setLimit(REDE_PAGE); }}>Ver inscrições</button>
+        </div>
+      )}
 
       <div className="aef-rh__panel aef-rh__toolbar">
         <div className="aef-rh__search">

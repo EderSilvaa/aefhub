@@ -28,6 +28,10 @@ function fromRow(row) {
     comoConheceu: row.como_conheceu || "",
     rawArea: row.area || "",
     fotoPath: row.foto_path || "",
+    origem: row.origem || "",
+    email: row.email || "",
+    interesseSite: row.interesse_site || "",
+    mensagemSite: row.mensagem_site || "",
   };
 }
 

@@ -189,6 +189,7 @@
 .aef-rh__rank-count { font-size: var(--text-sm); color: var(--color-ink-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
 
 /* Directory toolbar */
+.aef-rh__site-alert { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-sm); padding: var(--space-md); margin-bottom: var(--space-md); border-left: 3px solid var(--color-accent, currentColor); }
 .aef-rh__toolbar { display: grid; gap: var(--space-sm); padding: var(--space-md); margin-bottom: var(--space-md); }
 @media (min-width: 1100px) { .aef-rh__toolbar-top { display: flex; align-items: center; gap: var(--space-md); } }
 .aef-rh__toolbar-top { display: grid; gap: var(--space-sm); }
