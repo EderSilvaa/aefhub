@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
+import { supabase } from "@/lib/supabase";
 import { Icon } from "@/components/Icon";
-import { MARKETING_REQUESTS_SEED, MARKETING_STORAGE_KEYS, readMarketingStore } from "@/data/marketing";
+import { criarDemanda, listDemandas, marketingErrorMessage } from "@/data/marketing";
 import { enviarDocumento, juridicoErrorMessage } from "@/data/juridico";
 import { listAcoes } from "@/data/acoes";
 import { podeAvaliarPlano } from "@/data/planos";
@@ -12,9 +13,10 @@ import "../dashboard.css";
 export function BalanceCard({ onClick, mobile }) {
   const [visible, setVisible] = useState(false);
   const [loading, setLoading] = useState(true);
-  const saldo = "R$ 3.847,20";
-  const entrada = "+ R$ 1.200,00";
-  const saida = "− R$ 430,50";
+  // the real app has no bank connection yet, so it shows zero; the demo keeps the sample values
+  const saldo = supabase ? "R$ 0,00" : "R$ 3.847,20";
+  const entrada = supabase ? "R$ 0,00" : "+ R$ 1.200,00";
+  const saida = supabase ? "R$ 0,00" : "− R$ 430,50";
 
   useEffect(() => {
     const t = setTimeout(() => setLoading(false), 1200);
@@ -298,10 +300,29 @@ export function ModalVotacao({ eventoId, onClose }) {
   );
 }
 
-export function Mural({ mobile }) {
+export function Mural({ mobile, user }) {
   const [expandido, setExpandido] = useState(false);
   const [votacaoAberta, setVotacaoAberta] = useState(null);
-  const demandasMarketing = readMarketingStore(MARKETING_STORAGE_KEYS.requests, MARKETING_REQUESTS_SEED);
+  const [demandasMarketing, setDemandas] = useState([]);
+  const [pedido, setPedido] = useState(null); // open "ask Marketing" form
+  const [pedidoMsg, setPedidoMsg] = useState("");
+  useEffect(() => {
+    let alive = true;
+    listDemandas().then(rows => { if (alive) setDemandas(rows); }).catch(() => {});
+    return () => { alive = false; };
+  }, []);
+  const enviarPedido = async event => {
+    event.preventDefault();
+    if (!pedido.titulo.trim() || !pedido.prazo) { setPedidoMsg("Diga o que precisa e o prazo."); return; }
+    try {
+      const nova = await criarDemanda({ ...pedido, setor: user?.department || user?.profileLabel || "" }, user);
+      setDemandas(prev => [nova, ...prev]);
+      setPedido(null);
+      setPedidoMsg("Pedido enviado ao Marketing.");
+    } catch (e) {
+      setPedidoMsg(marketingErrorMessage(e));
+    }
+  };
   const atividadesMarketing = demandasMarketing.flatMap((demanda) => {
     const solicitacao = {
       id: `marketing-request-${demanda.id}`,
@@ -326,7 +347,8 @@ export function Mural({ mobile }) {
       tempo: demanda.tempoAtualizacao || "recentemente",
     }, solicitacao];
   });
-  const eventosMural = [...atividadesMarketing, ...MURAL_EVENTOS];
+  // the sample events only show in the demo; the real Mural starts with what really happened
+  const eventosMural = [...atividadesMarketing, ...(supabase ? [] : MURAL_EVENTOS)];
   const limite = mobile && !expandido ? 3 : eventosMural.length;
   const visiveis = eventosMural.slice(0, limite);
   const restantes = eventosMural.length - limite;
@@ -339,7 +361,37 @@ export function Mural({ mobile }) {
           <p className="aef-dash__hint">Movimentações de todos os setores</p>
         </div>
         <span className="aef-dash__aside">{eventosMural.length} atividades</span>
+        {!pedido && <button type="button" className="aef-dash__btn aef-dash__btn--quiet" onClick={() => { setPedidoMsg(""); setPedido({ titulo: "", formato: "Post estático", prioridade: "media", prazo: "", descricao: "" }); }}>Pedir ao Marketing</button>}
       </div>
+      {pedido && (
+        <form className="aef-dash__pedido" onSubmit={enviarPedido}>
+          <label className="aef-dash__field">
+            <span>O que você precisa?</span>
+            <input value={pedido.titulo} maxLength={120} onChange={e => setPedido(p => ({ ...p, titulo: e.target.value }))} placeholder="Ex.: arte de convocação para o Sopão" />
+          </label>
+          <div className="aef-dash__pedido-row">
+            <label className="aef-dash__field">
+              <span>Formato</span>
+              <select value={pedido.formato} onChange={e => setPedido(p => ({ ...p, formato: e.target.value }))}>
+                {["Post estático", "Story", "Carrossel", "Vídeo", "Campanha", "Cobertura de ação", "Outro"].map(f => <option key={f}>{f}</option>)}
+              </select>
+            </label>
+            <label className="aef-dash__field">
+              <span>Prazo</span>
+              <input type="date" value={pedido.prazo} min={new Date().toLocaleDateString("sv-SE")} onChange={e => setPedido(p => ({ ...p, prazo: e.target.value }))} />
+            </label>
+          </div>
+          <label className="aef-dash__field">
+            <span>Detalhes (opcional)</span>
+            <textarea rows={2} value={pedido.descricao} onChange={e => setPedido(p => ({ ...p, descricao: e.target.value }))} />
+          </label>
+          <div className="aef-dash__pedido-row">
+            <button type="button" className="aef-dash__btn aef-dash__btn--quiet" onClick={() => setPedido(null)}>Cancelar</button>
+            <button type="submit" className="aef-dash__btn aef-dash__btn--primary">Enviar pedido</button>
+          </div>
+        </form>
+      )}
+      {pedidoMsg && <p className="aef-dash__hint" role="status">{pedidoMsg}</p>}
       <ul className={mobile ? "aef-dash__feed" : "aef-dash__feed aef-dash__feed--scroll"}>
         {visiveis.map((ev) => {
           const cfg = MURAL_TIPOS[ev.tipo] || MURAL_TIPOS.doc;
@@ -492,7 +544,7 @@ export function Dashboard({ setActive, mobile, user }) {
       </section>
 
       <section aria-label="Mural de atividades">
-        <Mural mobile={mobile} />
+        <Mural mobile={mobile} user={user} />
       </section>
     </div>
   );

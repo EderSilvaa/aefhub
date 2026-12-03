@@ -1,4 +1,6 @@
 import { C } from "@/lib/theme";
+import { supabase } from "@/lib/supabase";
+import { listEquipe } from "@/data/acoes";
 
 // ─── APP ──────────────────────────────────────────────────────────────────────
 // ─── MARKETING ───────────────────────────────────────────────────────────────
@@ -93,3 +95,137 @@ export const googleCalendarUrl = (post) => {
   });
   return `https://calendar.google.com/calendar/render?${params.toString()}`;
 };
+
+// ─── Database (Supabase) with the demo fallback ──────────────────────────────
+// Demandas (requests from every sector) and postagens (editorial calendar and drafts).
+// Without Supabase they stay in this browser's localStorage, starting from the samples above.
+
+const writeMarketingStore = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* full storage */ } };
+
+// "agora", "há 20 min", "há 2h", "ontem", "há 3 dias"
+export function tempoRelativo(iso) {
+  if (!iso) return "";
+  const min = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
+  if (min < 1) return "agora";
+  if (min < 60) return `há ${min} min`;
+  const h = Math.round(min / 60);
+  if (h < 24) return `há ${h}h`;
+  const d = Math.round(h / 24);
+  return d === 1 ? "ontem" : `há ${d} dias`;
+}
+
+let nomesCache = null;
+async function nomesDaEquipe() {
+  if (!nomesCache) {
+    try { nomesCache = new Map((await listEquipe()).map(m => [m.id, m.nome])); } catch { nomesCache = new Map(); }
+  }
+  return nomesCache;
+}
+
+const demandaFromRow = (row, nomes) => ({
+  id: row.id,
+  titulo: row.titulo,
+  solicitante: nomes.get(row.solicitante_id) || row.setor || "Membro",
+  solicitanteId: row.solicitante_id,
+  setor: row.setor || "",
+  formato: row.formato || "",
+  prioridade: row.prioridade,
+  prazo: row.prazo || "",
+  descricao: row.descricao || "",
+  status: row.status,
+  createdAt: row.criado_em,
+  updatedAt: row.atualizado_em,
+  tempoSolicitacao: tempoRelativo(row.criado_em),
+  tempoAtualizacao: row.atualizado_em && row.atualizado_em !== row.criado_em ? tempoRelativo(row.atualizado_em) : "",
+});
+
+export async function listDemandas() {
+  if (!supabase) return readMarketingStore(MARKETING_STORAGE_KEYS.requests, MARKETING_REQUESTS_SEED);
+  const [{ data, error }, nomes] = await Promise.all([
+    supabase.from("marketing_demandas").select("*").order("criado_em", { ascending: false }),
+    nomesDaEquipe(),
+  ]);
+  if (error) throw error;
+  return data.map(row => demandaFromRow(row, nomes));
+}
+
+export async function criarDemanda(form, user) {
+  const campos = {
+    titulo: form.titulo.trim(), setor: form.setor || null, formato: form.formato || null, prioridade: form.prioridade || "media",
+    prazo: form.prazo || null, descricao: form.descricao?.trim() || null,
+  };
+  if (!supabase) {
+    const agora = new Date().toISOString();
+    const nova = { id: Date.now(), ...campos, solicitante: user?.name || "Diretoria", status: "brief_recebido", createdAt: agora, updatedAt: agora, tempoSolicitacao: "agora" };
+    writeMarketingStore(MARKETING_STORAGE_KEYS.requests, [nova, ...readMarketingStore(MARKETING_STORAGE_KEYS.requests, MARKETING_REQUESTS_SEED)]);
+    return nova;
+  }
+  const { data, error } = await supabase.from("marketing_demandas").insert(campos).select().single();
+  if (error) throw error;
+  return demandaFromRow(data, await nomesDaEquipe());
+}
+
+export async function atualizarStatusDemanda(id, status) {
+  if (!supabase) {
+    const lista = readMarketingStore(MARKETING_STORAGE_KEYS.requests, MARKETING_REQUESTS_SEED)
+      .map(r => (r.id === id ? { ...r, status, updatedAt: new Date().toISOString(), tempoAtualizacao: "agora" } : r));
+    writeMarketingStore(MARKETING_STORAGE_KEYS.requests, lista);
+    return lista.find(r => r.id === id);
+  }
+  const { data, error } = await supabase.from("marketing_demandas").update({ status, atualizado_em: new Date().toISOString() }).eq("id", id).select().single();
+  if (error) throw error;
+  return demandaFromRow(data, await nomesDaEquipe());
+}
+
+const postFromRow = row => ({
+  id: row.id,
+  acao: row.acao,
+  legenda: row.legenda || "",
+  canal: row.canal,
+  status: row.status,
+  responsavel: row.responsavel || "",
+  scheduledDate: row.data_agendada || "",
+  scheduledTime: row.hora ? row.hora.slice(0, 5) : "",
+  data: row.data_agendada ? marketingDateLabel(row.data_agendada) : new Date(row.criado_em).toLocaleDateString("pt-BR"),
+  googleCalendarSent: !!row.google_agenda,
+});
+
+export async function listPosts() {
+  if (!supabase) return readMarketingStore(MARKETING_STORAGE_KEYS.posts, POSTS_MOCK);
+  const { data, error } = await supabase.from("marketing_posts").select("*").order("criado_em", { ascending: false });
+  if (error) throw error;
+  return data.map(postFromRow);
+}
+
+// post: { acao, legenda, canal, status, responsavel, scheduledDate, scheduledTime }
+export async function criarPost(post) {
+  if (!supabase) {
+    const novo = { id: Date.now(), ...post, data: post.scheduledDate ? marketingDateLabel(post.scheduledDate) : new Date().toLocaleDateString("pt-BR"), googleCalendarSent: false };
+    writeMarketingStore(MARKETING_STORAGE_KEYS.posts, [novo, ...readMarketingStore(MARKETING_STORAGE_KEYS.posts, POSTS_MOCK)]);
+    return novo;
+  }
+  const { data, error } = await supabase.from("marketing_posts").insert({
+    acao: post.acao.trim(), legenda: post.legenda?.trim() || null, canal: post.canal || "Instagram", status: post.status || "rascunho",
+    responsavel: post.responsavel || null, data_agendada: post.scheduledDate || null, hora: post.scheduledTime || null,
+  }).select().single();
+  if (error) throw error;
+  return postFromRow(data);
+}
+
+export async function marcarGoogleAgenda(id) {
+  if (!supabase) {
+    const lista = readMarketingStore(MARKETING_STORAGE_KEYS.posts, POSTS_MOCK).map(p => (p.id === id ? { ...p, googleCalendarSent: true } : p));
+    writeMarketingStore(MARKETING_STORAGE_KEYS.posts, lista);
+    return lista.find(p => p.id === id);
+  }
+  const { data, error } = await supabase.from("marketing_posts").update({ google_agenda: true }).eq("id", id).select().single();
+  if (error) throw error;
+  return postFromRow(data);
+}
+
+export function marketingErrorMessage(error) {
+  if (error) console.error("[marketing]", error);
+  if (["42P01", "PGRST205", "42703", "PGRST204"].includes(error?.code)) return "O banco está desatualizado: falta rodar o arquivo 011_marketing.sql no Supabase.";
+  if (error?.code === "42501" || /row-level security/i.test(error?.message || "")) return "Seu perfil não pode fazer isso no Marketing.";
+  return "Não foi possível salvar. Tente de novo.";
+}

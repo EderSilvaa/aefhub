@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { supabase } from "@/lib/supabase";
 import { Icon } from "@/components/Icon";
 import { formatSize } from "@/lib/format";
 import { C } from "@/lib/theme";
@@ -145,7 +146,8 @@ export function escreverPorExtenso(v) {
 
 export function Financeiro({ mobile, setActive }) {
   const [tab, setTab] = useState("extrato");
-  const [transacoes, setTransacoes] = useState(FIN_TRANSACOES_MOCK);
+  // no bank connection yet: the real app starts empty; the demo keeps the samples to show how it works
+  const [transacoes, setTransacoes] = useState(supabase ? [] : FIN_TRANSACOES_MOCK);
   const [filtroCategoria, setFiltroCategoria] = useState("todas");
   const [filtroPeriodo, setFiltroPeriodo] = useState("mes");
   const [busca, setBusca] = useState("");

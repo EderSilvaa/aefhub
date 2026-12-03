@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "@/components/Icon";
 import { ACERVO_MOCK, MARKETING_POST_STATUS, MARKETING_REQUESTS_SEED, MARKETING_REQUEST_STATUS, MARKETING_STORAGE_KEYS, POSTS_MOCK, googleCalendarUrl, marketingDateKey, marketingDateLabel, readMarketingStore } from "@/data/marketing";
+import { atualizarStatusDemanda, criarDemanda as criarDemandaDb, criarPost, listDemandas, listPosts, marcarGoogleAgenda, marketingErrorMessage } from "@/data/marketing";
 import "../marketing.css";
 
 export const MARKETING_NAV_ITEMS = [
@@ -20,14 +21,15 @@ export function Marketing({ mobile, user }) {
   const [legenda, setLegenda] = useState("");
   const [acaoSelecionada, setAcaoSelecionada] = useState("Café de Rua");
   const [tom, setTom] = useState("emotivo");
-  const [posts, setPosts] = useState(() => readMarketingStore(MARKETING_STORAGE_KEYS.posts, POSTS_MOCK));
+  const [posts, setPosts] = useState([]);
   const [acervo, setAcervo] = useState(() => readMarketingStore(MARKETING_STORAGE_KEYS.acervo, ACERVO_MOCK));
   const [calendarCursor, setCalendarCursor] = useState(() => {
     const today = new Date();
     return new Date(today.getFullYear(), today.getMonth(), 1);
   });
   const [calendarNotice, setCalendarNotice] = useState("");
-  const [requests, setRequests] = useState(() => readMarketingStore(MARKETING_STORAGE_KEYS.requests, MARKETING_REQUESTS_SEED));
+  const [requests, setRequests] = useState([]);
+  const [marketingErro, setMarketingErro] = useState("");
   const [requestNotice, setRequestNotice] = useState("");
   const [requestForm, setRequestForm] = useState({
     titulo: "",
@@ -69,9 +71,13 @@ export function Marketing({ mobile, user }) {
     acervoFilter === "todos" || f.tipo === acervoFilter
   );
 
+  // requests and posts come from the database (or the demo store); the media library is still local
   useEffect(() => {
-    localStorage.setItem(MARKETING_STORAGE_KEYS.posts, JSON.stringify(posts));
-  }, [posts]);
+    let alive = true;
+    listDemandas().then(rows => { if (alive) setRequests(rows); }).catch(error => { if (alive) setMarketingErro(marketingErrorMessage(error)); });
+    listPosts().then(rows => { if (alive) setPosts(rows); }).catch(error => { if (alive) setMarketingErro(marketingErrorMessage(error)); });
+    return () => { alive = false; };
+  }, []);
 
   useEffect(() => {
     try {
@@ -81,37 +87,30 @@ export function Marketing({ mobile, user }) {
     }
   }, [acervo]);
 
-  useEffect(() => {
-    localStorage.setItem(MARKETING_STORAGE_KEYS.requests, JSON.stringify(requests));
-  }, [requests]);
 
-  const criarDemanda = (event) => {
+  const criarDemanda = async (event) => {
     event.preventDefault();
     if (!requestForm.titulo.trim() || !requestForm.prazo) return;
-    const novaDemanda = {
-      id: Date.now(),
-      ...requestForm,
-      titulo: requestForm.titulo.trim(),
-      descricao: requestForm.descricao.trim(),
-      solicitante: user?.name || "Diretoria",
-      status: "brief_recebido",
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-      tempoSolicitacao: "agora",
-    };
-    setRequests(prev => [novaDemanda, ...prev]);
-    setRequestForm(prev => ({ ...prev, titulo: "", prazo: "", descricao: "" }));
-    setRequestNotice("Pedido enviado ao Marketing e registrado no Mural.");
+    setMarketingErro("");
+    try {
+      const novaDemanda = await criarDemandaDb(requestForm, user);
+      setRequests(prev => [novaDemanda, ...prev]);
+      setRequestForm(prev => ({ ...prev, titulo: "", prazo: "", descricao: "" }));
+      setRequestNotice("Pedido enviado ao Marketing e registrado no Mural.");
+    } catch (error) {
+      setMarketingErro(marketingErrorMessage(error));
+    }
   };
 
-  const atualizarStatusDemanda = (requestId, status) => {
-    setRequests(prev => prev.map(request => request.id === requestId ? {
-      ...request,
-      status,
-      updatedAt: new Date().toISOString(),
-      tempoAtualizacao: "agora",
-    } : request));
-    setRequestNotice(`Demanda atualizada para “${MARKETING_REQUEST_STATUS[status]?.label || status}” e refletida no Mural.`);
+  const atualizarStatus = async (requestId, status) => {
+    setMarketingErro("");
+    try {
+      const atualizada = await atualizarStatusDemanda(requestId, status);
+      setRequests(prev => prev.map(request => (request.id === requestId ? atualizada : request)));
+      setRequestNotice(`Demanda atualizada para “${MARKETING_REQUEST_STATUS[status]?.label || status}” e refletida no Mural.`);
+    } catch (error) {
+      setMarketingErro(marketingErrorMessage(error));
+    }
   };
 
   const requestMetrics = {
@@ -134,28 +133,25 @@ export function Marketing({ mobile, user }) {
     return { day, key, posts: posts.filter(post => post.scheduledDate === key) };
   });
 
-  const agendarPost = (event) => {
+  const agendarPost = async (event) => {
     event.preventDefault();
     if (!calendarForm.acao.trim() || !calendarForm.scheduledDate) return;
-    const novoPost = {
-      id: Date.now(),
-      ...calendarForm,
-      acao: calendarForm.acao.trim(),
-      legenda: calendarForm.legenda.trim(),
-      data: marketingDateLabel(calendarForm.scheduledDate),
-      status: "agendado",
-      googleCalendarSent: false,
-    };
-    setPosts(prev => [novoPost, ...prev]);
-    const scheduled = new Date(`${calendarForm.scheduledDate}T12:00:00`);
-    setCalendarCursor(new Date(scheduled.getFullYear(), scheduled.getMonth(), 1));
-    setCalendarNotice("Postagem adicionada ao calendário editorial.");
-    setCalendarForm(prev => ({ ...prev, acao: "", legenda: "" }));
+    setMarketingErro("");
+    try {
+      const novoPost = await criarPost({ ...calendarForm, acao: calendarForm.acao.trim(), legenda: calendarForm.legenda.trim(), status: "agendado" });
+      setPosts(prev => [novoPost, ...prev]);
+      const scheduled = new Date(`${calendarForm.scheduledDate}T12:00:00`);
+      setCalendarCursor(new Date(scheduled.getFullYear(), scheduled.getMonth(), 1));
+      setCalendarNotice("Postagem adicionada ao calendário editorial.");
+      setCalendarForm(prev => ({ ...prev, acao: "", legenda: "" }));
+    } catch (error) {
+      setMarketingErro(marketingErrorMessage(error));
+    }
   };
 
   const enviarGoogleAgenda = (post) => {
     window.open(googleCalendarUrl(post), "_blank", "noopener,noreferrer");
-    setPosts(prev => prev.map(item => item.id === post.id ? { ...item, googleCalendarSent: true } : item));
+    marcarGoogleAgenda(post.id).then(atualizado => setPosts(prev => prev.map(item => (item.id === post.id ? atualizado : item)))).catch(() => {});
     setCalendarNotice("Evento preparado no Google Agenda. Revise e confirme na nova aba.");
   };
 
@@ -177,10 +173,16 @@ export function Marketing({ mobile, user }) {
     }, 18);
   };
 
-  const salvarPost = () => {
+  const salvarPost = async () => {
     if (!legenda) return;
-    setPosts(prev => [{ id: Date.now(), legenda, acao: acaoSelecionada, data: new Date().toLocaleDateString("pt-BR"), status: "rascunho", canal: "Instagram", responsavel: "Equipe de Marketing" }, ...prev]);
-    setLegenda(""); setGerado(false);
+    setMarketingErro("");
+    try {
+      const novo = await criarPost({ legenda, acao: acaoSelecionada, status: "rascunho", canal: "Instagram", responsavel: user?.name || "Equipe de Marketing" });
+      setPosts(prev => [novo, ...prev]);
+      setLegenda(""); setGerado(false);
+    } catch (error) {
+      setMarketingErro(marketingErrorMessage(error));
+    }
   };
 
   const loadProtectionImage = (src) => new Promise((resolve, reject) => {
@@ -435,6 +437,7 @@ export function Marketing({ mobile, user }) {
       </nav>
 
       <div className="aef-mkt__section-head"><h2 className="aef-mkt__h2">{activeMarketingSection.title}</h2><p className="aef-mkt__hint">{activeMarketingSection.description}</p></div>
+      {marketingErro && <p className="aef-mkt__notice" role="alert" data-tone="red">{marketingErro}</p>}
 
       {/* ── DEMANDAS ── */}
       {tab === "demandas" && (
@@ -518,7 +521,7 @@ export function Marketing({ mobile, user }) {
                       {request.descricao && <p className="aef-mkt__item-text">{request.descricao}</p>}
                       <div className="aef-mkt__item-foot">
                         <span className="aef-mkt__due"><span aria-hidden="true"><Icon name="clock" size={13} /></span>Prazo: {marketingDateLabel(request.prazo)}</span>
-                        <select aria-label={`Status de ${request.titulo}`} className="aef-mkt__status-select" data-tone={REQUEST_TONE[request.status] || "purple"} value={request.status} onChange={e => atualizarStatusDemanda(request.id, e.target.value)}>
+                        <select aria-label={`Status de ${request.titulo}`} className="aef-mkt__status-select" data-tone={REQUEST_TONE[request.status] || "purple"} value={request.status} onChange={e => atualizarStatus(request.id, e.target.value)}>
                           {Object.entries(MARKETING_REQUEST_STATUS).map(([id, item]) => <option key={id} value={id}>{item.label}</option>)}
                         </select>
                       </div>

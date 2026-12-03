@@ -354,3 +354,4 @@
   .aef-mkt__btn:active { transform: none; }
   .aef-mkt__spinner { animation: none; }
 }
+.aef-mkt__notice[data-tone="red"] { background: var(--color-accent-wash); color: var(--color-accent-strong); }
