@@ -361,7 +361,7 @@ export function VoluntarioFicha({ person, canEdit, areas, onClose, userId }) {
                 <input id="vol-whatsapp" className="aef-rh__input" type="tel" value={draft.whatsapp} onChange={e => setDraft(d => ({ ...d, whatsapp: e.target.value }))} placeholder="(91) 9XXXX-XXXX" />
               </div>
               <div className="aef-rh__field">
-                <label className="aef-rh__label" htmlFor="vol-formacao">Formação</label>
+                <label className="aef-rh__label" htmlFor="vol-formacao">Profissão ou formação</label>
                 <input id="vol-formacao" className="aef-rh__input" value={draft.formacao} onChange={e => setDraft(d => ({ ...d, formacao: e.target.value }))} placeholder="Ex.: Enfermagem" />
               </div>
               <div className="aef-rh__field">
