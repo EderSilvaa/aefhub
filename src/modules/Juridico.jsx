@@ -21,6 +21,7 @@ function statusValidade(iso) {
 const formatDataBR = iso => (iso ? iso.slice(0, 10).split("-").reverse().join("/") : "");
 const quando = iso => (iso ? new Date(iso).toLocaleDateString("pt-BR") : "");
 const tomDoStatus = { vencido: "red", vencendo: "amber", ok: "green" };
+const semAcento = t => (t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 const catLabel = id => JURIDICO_CATEGORIAS.find(c => c.id === id)?.label || id;
 
 // Small circles with the initials of who opened the document; a check for who confirmed.
@@ -57,6 +58,7 @@ function Juridico({ mobile, user }) {
   const [mostrarHistorico, setMostrarHistorico] = useState(false);
   const versaoInput = useRef(null);
   const [versaoDe, setVersaoDe] = useState(null);
+  const [editErro, setEditErro] = useState("");
 
   definirUsuarioDemo(user);
 
@@ -68,6 +70,19 @@ function Juridico({ mobile, user }) {
       .finally(() => { if (alive) setCarregando(false); });
     return () => { alive = false; };
   }, []);
+
+  // Esc closes whichever window is open (not while a file is uploading)
+  useEffect(() => {
+    if (!upload && !editing && !viewing) return;
+    const onKey = e => {
+      if (e.key !== "Escape") return;
+      if (viewing) setViewing(null);
+      else if (editing) setEditing(null);
+      else if (upload && !enviando) setUpload(null);
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [upload, editing, viewing, enviando]);
 
   const nomeDe = id => equipe.find(m => m.id === id)?.nome || "Membro";
   const leiturasDe = useMemo(() => {
@@ -85,7 +100,7 @@ function Juridico({ mobile, user }) {
   const filtrados = docs.filter(d => {
     if (!mostrarHistorico && !d.vigente) return false;
     if (filtro !== "todos" && d.categoria !== filtro) return false;
-    if (busca && !d.nome.toLowerCase().includes(busca.toLowerCase())) return false;
+    if (busca && !semAcento(d.nome).includes(semAcento(busca.trim()))) return false;
     return true;
   });
 
@@ -192,13 +207,13 @@ function Juridico({ mobile, user }) {
 
   const salvarEdicao = async () => {
     setSalvando(true);
+    setEditErro("");
     try {
       const salvo = await atualizarDocumento(editing.id, editing);
       setDocs(prev => prev.map(d => (d.id === salvo.id ? salvo : d)));
       setEditing(null);
     } catch (e) {
-      setErro(juridicoErrorMessage(e));
-      setEditing(null);
+      setEditErro(juridicoErrorMessage(e)); // keep the window open so the changes are not lost
     }
     setSalvando(false);
   };
@@ -313,7 +328,7 @@ function Juridico({ mobile, user }) {
                     <span className="aef-jur__cell">{doc.responsavel}</span>
                     <div className="aef-jur__actions">
                       {editavel && (
-                        <button type="button" className="aef-jur__icon-btn" title="Editar" aria-label={"Editar " + doc.nome} onClick={() => setEditing(doc)}>
+                        <button type="button" className="aef-jur__icon-btn" title="Editar" aria-label={"Editar " + doc.nome} onClick={() => { setEditErro(""); setEditing(doc); }}>
                           <Icon name="settings" size={15} />
                         </button>
                       )}
@@ -428,6 +443,7 @@ function Juridico({ mobile, user }) {
               )}
             </div>
 
+            {editErro && <p className="aef-jur__error" role="alert">{editErro}</p>}
             <div className="aef-jur__dialog-actions">
               <button type="button" className="aef-jur__btn aef-jur__btn--outline" onClick={() => setEditing(null)}>Cancelar</button>
               <button type="button" className="aef-jur__btn aef-jur__btn--primary" disabled={salvando} onClick={salvarEdicao}>{salvando ? "Salvando…" : "Salvar"}</button>
