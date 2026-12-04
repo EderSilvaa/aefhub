@@ -892,6 +892,15 @@ export function Operacoes({ mobile, user }) {
     carregarLista().finally(() => { if (vivo.current) setCarregando(false); });
   }, [carregarLista]);
 
+  // the Dashboard asked to open one action
+  useEffect(() => {
+    if (!acoes.length) return;
+    let id = null;
+    try { id = sessionStorage.getItem("aef_abrir_acao"); sessionStorage.removeItem("aef_abrir_acao"); } catch { /* none */ }
+    const alvo = id && acoes.find(a => String(a.id) === id);
+    if (alvo) { setSelected(alvo); setView("detail"); }
+  }, [acoes]);
+
   const trocarAcao = updated => {
     setAcoes(prev => prev.map(a => (a.id === updated.id ? updated : a)));
     setSelected(updated);

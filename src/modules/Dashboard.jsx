@@ -1,9 +1,11 @@
 import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { Icon } from "@/components/Icon";
-import { criarDemanda, listDemandas, marketingErrorMessage } from "@/data/marketing";
-import { enviarDocumento, juridicoErrorMessage } from "@/data/juridico";
-import { listAcoes } from "@/data/acoes";
+import { criarDemanda, listDemandas, listPosts, marketingErrorMessage, tempoRelativo } from "@/data/marketing";
+import { enviarDocumento, juridicoErrorMessage, listDocumentos } from "@/data/juridico";
+import { listAcoes, listEquipe } from "@/data/acoes";
+import { useVoluntarios } from "@/data/VoluntariosContext";
+import { canAccessModule } from "@/lib/access";
 import { podeAvaliarPlano } from "@/data/planos";
 import { ParecerPlano } from "@/modules/PlanoAcao";
 import { C, FONT_BODY, FONT_DISPLAY } from "@/lib/theme";
@@ -12,35 +14,42 @@ import "../dashboard.css";
 // ─── DASHBOARD ────────────────────────────────────────────────────────────────
 export function BalanceCard({ onClick, mobile }) {
   const [visible, setVisible] = useState(false);
-  const [loading, setLoading] = useState(true);
-  // the real app has no bank connection yet, so it shows zero; the demo keeps the sample values
-  const saldo = supabase ? "R$ 0,00" : "R$ 3.847,20";
-  const entrada = supabase ? "R$ 0,00" : "+ R$ 1.200,00";
-  const saida = supabase ? "R$ 0,00" : "− R$ 430,50";
-
-  useEffect(() => {
-    const t = setTimeout(() => setLoading(false), 1200);
-    return () => clearTimeout(t);
-  }, []);
-
+  // the real app has no bank entries yet: say so instead of showing a R$ 0,00 that looks like a balance
+  if (supabase) {
+    return (
+      <div className="aef-dash__balance">
+        <div className="aef-dash__balance-head">
+          <div>
+            <h2 className="aef-dash__balance-title">Resumo financeiro</h2>
+            <p className="aef-dash__balance-note">Os lançamentos ainda não estão no Hub</p>
+          </div>
+        </div>
+        <div className="aef-dash__amount"><span>—</span></div>
+        <div className="aef-dash__flows">
+          <p className="aef-dash__balance-note">Saldo, entradas e saídas aparecem aqui quando o Financeiro começar a registrar no Hub.</p>
+          <button type="button" className="aef-dash__btn aef-dash__btn--on-accent" onClick={onClick}>Abrir Financeiro</button>
+        </div>
+      </div>
+    );
+  }
   return (
     <div className="aef-dash__balance">
       <div className="aef-dash__balance-head">
         <div>
           <h2 className="aef-dash__balance-title">Resumo financeiro</h2>
-          <p className="aef-dash__balance-note">Atualizado agora</p>
+          <p className="aef-dash__balance-note">Valores de exemplo (modo demonstração)</p>
         </div>
         <button type="button" className="aef-dash__btn aef-dash__btn--on-accent" aria-label={visible ? "Ocultar valores financeiros" : "Mostrar valores financeiros"} aria-pressed={visible} onClick={() => setVisible(value => !value)}>
           <span aria-hidden="true"><Icon name="eye" size={15} /></span>{visible ? "Ocultar" : "Mostrar"}
         </button>
       </div>
-      <div className="aef-dash__amount" aria-live="polite" aria-busy={loading}>
-        {loading ? <span className="aef-dash__skeleton" aria-label="Carregando saldo" /> : <span>{visible ? saldo : "R$ ••••••"}</span>}
+      <div className="aef-dash__amount" aria-live="polite">
+        <span>{visible ? "R$ 3.847,20" : "R$ ••••••"}</span>
       </div>
       <div className="aef-dash__flows">
         <dl className="aef-dash__flow-list">
-          <div className="aef-dash__flow aef-dash__flow--in"><dt>Entradas</dt><dd>{visible ? entrada : "••••••"}</dd></div>
-          <div className="aef-dash__flow aef-dash__flow--out"><dt>Saídas</dt><dd>{visible ? saida : "••••••"}</dd></div>
+          <div className="aef-dash__flow aef-dash__flow--in"><dt>Entradas</dt><dd>{visible ? "+ R$ 1.200,00" : "••••••"}</dd></div>
+          <div className="aef-dash__flow aef-dash__flow--out"><dt>Saídas</dt><dd>{visible ? "− R$ 430,50" : "••••••"}</dd></div>
         </dl>
         <button type="button" className="aef-dash__btn aef-dash__btn--on-accent" onClick={onClick}>Abrir Financeiro</button>
       </div>
@@ -300,7 +309,46 @@ export function ModalVotacao({ eventoId, onClose }) {
   );
 }
 
+// "há 2h", "ontem"; older than a month shows the date
+const quandoFoi = iso => (Date.now() - new Date(iso).getTime() > 30 * 86400000
+  ? new Date(iso).toLocaleDateString("pt-BR", { day: "numeric", month: "short", year: "numeric" })
+  : tempoRelativo(iso));
+
+// What really happened, from the data each person can see: actions, documents, sign-ups from the site.
+function eventosReais({ acoes, documentos, voluntarios, nomeMembro }) {
+  const hoje = new Date().toLocaleDateString("sv-SE");
+  const eventos = [];
+  for (const a of acoes) {
+    if (a.relatorio?.finalizadaEm) {
+      eventos.push({ id: `acao-fim-${a.id}`, tipo: "acao_concluida", autor: a.relatorio.finalizadaPor || "Coordenação", texto: "finalizou a ação", alvo: a.nome, quando: a.relatorio.finalizadaEm });
+    } else if (a.status !== "concluída" && a.dataISO === hoje) {
+      eventos.push({ id: `acao-dia-${a.id}`, tipo: "acao_iniciada", autor: a.responsavel || "Operações", texto: "está com ação hoje:", alvo: a.nome, quando: `${a.dataISO}T08:00:00` });
+    }
+  }
+  for (const d of documentos) {
+    if (!d.enviadoEm || !d.vigente) continue;
+    eventos.push({ id: `doc-${d.id}`, tipo: "doc", autor: (d.enviadoPor && nomeMembro(d.enviadoPor)) || d.responsavel || "Alguém", texto: d.versaoDe ? "enviou nova versão de" : "enviou o documento", alvo: d.nome, quando: d.enviadoEm });
+  }
+  for (const v of voluntarios) {
+    if (v.origem !== "site" || !v.cadastradoEm) continue;
+    eventos.push({ id: `vol-${v.id}`, tipo: "voluntario", autor: v.name, texto: "se inscreveu pelo site", alvo: v.interesseSite ? `para ${v.interesseSite}` : "como voluntário", quando: v.cadastradoEm });
+  }
+  return eventos;
+}
+
 export function Mural({ mobile, user }) {
+  const voluntarios = useVoluntarios();
+  const [acoes, setAcoes] = useState([]);
+  const [documentos, setDocumentos] = useState([]);
+  const [equipe, setEquipe] = useState([]);
+  useEffect(() => {
+    let alive = true;
+    listAcoes().then(rows => { if (alive) setAcoes(rows); }).catch(() => {});
+    listDocumentos().then(rows => { if (alive) setDocumentos(rows); }).catch(() => {});
+    listEquipe().then(rows => { if (alive) setEquipe(rows); }).catch(() => {});
+    return () => { alive = false; };
+  }, []);
+  const nomeMembro = id => equipe.find(m => m.id === id)?.nome || "";
   const [expandido, setExpandido] = useState(false);
   const [votacaoAberta, setVotacaoAberta] = useState(null);
   const [demandasMarketing, setDemandas] = useState([]);
@@ -331,6 +379,7 @@ export function Mural({ mobile, user }) {
       texto: "solicitou ao Marketing:",
       alvo: demanda.titulo,
       tempo: demanda.tempoSolicitacao || "recentemente",
+      quando: demanda.createdAt,
     };
     if (demanda.status === "brief_recebido") return [solicitacao];
     const statusTexto = {
@@ -345,10 +394,15 @@ export function Mural({ mobile, user }) {
       texto: statusTexto,
       alvo: demanda.titulo,
       tempo: demanda.tempoAtualizacao || "recentemente",
+      quando: demanda.updatedAt,
     }, solicitacao];
   });
-  // the sample events only show in the demo; the real Mural starts with what really happened
-  const eventosMural = [...atividadesMarketing, ...(supabase ? [] : MURAL_EVENTOS)];
+  // newest first; the demo keeps its sample vote so the feature can be tried
+  const reais = [...atividadesMarketing, ...eventosReais({ acoes, documentos, voluntarios: supabase ? voluntarios : [], nomeMembro })]
+    .map(ev => ({ ...ev, tempo: ev.quando ? quandoFoi(ev.quando) : ev.tempo }))
+    .sort((a, b) => String(b.quando || "").localeCompare(String(a.quando || "")))
+    .slice(0, 40);
+  const eventosMural = supabase ? reais : [...MURAL_EVENTOS.filter(ev => ev.tipo === "votacao"), ...reais];
   const limite = mobile && !expandido ? 3 : eventosMural.length;
   const visiveis = eventosMural.slice(0, limite);
   const restantes = eventosMural.length - limite;
@@ -360,7 +414,7 @@ export function Mural({ mobile, user }) {
           <h2 className="aef-dash__h2">Mural</h2>
           <p className="aef-dash__hint">Movimentações de todos os setores</p>
         </div>
-        <span className="aef-dash__aside">{eventosMural.length} atividades</span>
+        <span className="aef-dash__aside">{eventosMural.length} {eventosMural.length === 1 ? "atividade" : "atividades"}</span>
         {!pedido && <button type="button" className="aef-dash__btn aef-dash__btn--quiet" onClick={() => { setPedidoMsg(""); setPedido({ titulo: "", formato: "Post estático", prioridade: "media", prazo: "", descricao: "" }); }}>Pedir ao Marketing</button>}
       </div>
       {pedido && (
@@ -392,6 +446,7 @@ export function Mural({ mobile, user }) {
         </form>
       )}
       {pedidoMsg && <p className="aef-dash__hint" role="status">{pedidoMsg}</p>}
+      {eventosMural.length === 0 && <p className="aef-dash__hint">Nada por aqui ainda. Ações, documentos, pedidos ao Marketing e inscrições do site aparecem no Mural.</p>}
       <ul className={mobile ? "aef-dash__feed" : "aef-dash__feed aef-dash__feed--scroll"}>
         {visiveis.map((ev) => {
           const cfg = MURAL_TIPOS[ev.tipo] || MURAL_TIPOS.doc;
@@ -477,74 +532,148 @@ function PlanosAguardando({ user }) {
   );
 }
 
+// The actions that need attention now: happening, about to happen, or past and not finished.
+function AcoesEmAndamento({ acoes, carregando, podeAbrir, onOpen }) {
+  const hoje = new Date().toLocaleDateString("sv-SE");
+  const abertas = acoes.filter(a => a.status !== "concluída")
+    .sort((a, b) => (a.dataISO || "").localeCompare(b.dataISO || ""));
+  // past ones first (they still need the final report), then today and the next ones
+  const lista = [...abertas.filter(a => a.dataISO < hoje), ...abertas.filter(a => a.dataISO >= hoje)].slice(0, 3);
+  const quando = iso => {
+    if (!iso) return "Sem data";
+    if (iso === hoje) return "Hoje";
+    const dias = Math.round((new Date(`${iso}T12:00:00`) - new Date(`${hoje}T12:00:00`)) / 86400000);
+    const data = new Date(`${iso}T12:00:00`).toLocaleDateString("pt-BR", { day: "numeric", month: "long" });
+    if (dias === 1) return `Amanhã, ${data}`;
+    if (dias > 1 && dias <= 30) return `Em ${dias} dias, ${data}`;
+    return data;
+  };
+  return (
+    <section className="aef-dash__panel aef-dash__action" aria-labelledby="dashboard-actions">
+      <div className="aef-dash__action-head">
+        <h2 id="dashboard-actions" className="aef-dash__h2">Próximas ações</h2>
+        {abertas.length > 0 && <span className="aef-dash__aside">{abertas.length} {abertas.length === 1 ? "aberta" : "abertas"}</span>}
+      </div>
+      {carregando ? <p className="aef-dash__hint" role="status">Carregando ações…</p> : lista.length === 0 ? (
+        <p className="aef-dash__hint">Nenhuma ação aberta. Quando Operações criar a próxima, ela aparece aqui.</p>
+      ) : (
+        <ul className="aef-dash__acoes">
+          {lista.map(a => {
+            const tarefas = a.pop ? Object.values(a.pop).flat() : [];
+            const feitas = tarefas.filter(t => t.status === "concluído").length;
+            const pct = tarefas.length ? Math.round((feitas / tarefas.length) * 100) : 0;
+            const atrasada = a.dataISO < hoje;
+            const conteudo = (
+              <>
+                <span className="aef-dash__acao-top">
+                  <span className="aef-dash__action-title">{a.nome}</span>
+                  <span className="aef-dash__state" data-tone={atrasada ? "red" : a.dataISO === hoje ? "green" : undefined}>{atrasada ? "Falta finalizar" : a.dataISO === hoje ? "Hoje" : "Planejamento"}</span>
+                </span>
+                <span className="aef-dash__when"><span aria-hidden="true"><Icon name="calendar" size={14} /></span>{quando(a.dataISO)}{a.local ? ` · ${a.local}` : ""}</span>
+                {tarefas.length > 0 ? (
+                  <>
+                    <span className="aef-dash__progress" role="progressbar" aria-label={`POP de ${a.nome}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}><span style={{ width: `${pct}%` }} /></span>
+                    <span className="aef-dash__hint">{feitas} de {tarefas.length} tarefas do POP{tarefas.length - feitas > 0 ? ` · ${tarefas.length - feitas} pendentes` : " · tudo pronto"}</span>
+                  </>
+                ) : <span className="aef-dash__hint">POP ainda não criado</span>}
+              </>
+            );
+            return (
+              <li key={a.id}>
+                {podeAbrir
+                  ? <button type="button" className="aef-dash__acao" onClick={() => onOpen(a)} aria-label={`Abrir ${a.nome}`}>{conteudo}</button>
+                  : <div className="aef-dash__acao">{conteudo}</div>}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
+  );
+}
+
 export function Dashboard({ setActive, mobile, user }) {
   const now = new Date();
   const today = now.toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long" });
   const hora = now.getHours();
   const saudacao = hora < 12 ? "Bom dia" : hora < 18 ? "Boa tarde" : "Boa noite";
-  const firstName = user?.name?.split(" ")[0] || "Eder";
+  const firstName = user?.name?.split(" ")[0] || "";
+  const pode = modulo => canAccessModule(user, modulo);
+
+  const voluntarios = useVoluntarios();
+  const [acoes, setAcoes] = useState([]);
+  const [carregando, setCarregando] = useState(true);
+  const [posts, setPosts] = useState(null);
+  const [documentos, setDocumentos] = useState(null);
+  useEffect(() => {
+    let alive = true;
+    listAcoes().then(rows => { if (alive) setAcoes(rows); }).catch(() => {}).finally(() => { if (alive) setCarregando(false); });
+    if (canAccessModule(user, "marketing")) listPosts().then(rows => { if (alive) setPosts(rows); }).catch(() => {});
+    listDocumentos().then(rows => { if (alive) setDocumentos(rows); }).catch(() => {});
+    return () => { alive = false; };
+  }, [user]);
+
+  // open one action straight away in Operações
+  const abrirAcao = acao => {
+    try { sessionStorage.setItem("aef_abrir_acao", acao.id); } catch { /* it just opens the list */ }
+    setActive("operacoes");
+  };
+
+  const mes = now.toLocaleDateString("sv-SE").slice(0, 7);
+  const ha30 = Date.now() - 30 * 86400000;
+  const novos30 = voluntarios.filter(v => v.cadastradoEm && new Date(v.cadastradoEm).getTime() >= ha30).length;
+  const acoesMes = acoes.filter(a => a.dataISO?.startsWith(mes));
+  const postsMes = (posts || []).filter(p => p.scheduledDate?.startsWith(mes));
+  const vigentes = (documentos || []).filter(d => d.vigente);
+  const hojeISO = now.toLocaleDateString("sv-SE");
+  const vencendo = vigentes.filter(d => d.validade && d.validade <= new Date(Date.now() + 30 * 86400000).toLocaleDateString("sv-SE")).length;
 
   const indicadores = [
-    { icon: "users", tone: "green", label: "Voluntários", value: "134", sub: "+12 mês", area: "rh" },
-    { icon: "settings", tone: "amber", label: "Ações", value: "3", sub: "este mês", area: "operacoes" },
-    { icon: "dollar", tone: "red", label: "Doadores", value: "47", sub: "ativos", area: "financeiro" },
-    { icon: "camera", tone: "blue", label: "Posts", value: "8", sub: "publicados", area: "marketing" },
-    { icon: "eye", tone: "purple", label: "Views site", value: "12,4k", sub: "+18%", area: "marketing" },
-    { icon: "eye", tone: "teal", label: "Views redes", value: "8,7k", sub: "+24%", area: "marketing" },
-  ];
+    (pode("rh") || pode("operacoes")) && voluntarios.length > 0 && { icon: "users", tone: "green", label: "Voluntários", value: String(voluntarios.length), sub: novos30 ? `+${novos30} nos últimos 30 dias` : "na base", area: pode("rh") ? "rh" : "operacoes" },
+    pode("operacoes") && { icon: "settings", tone: "amber", label: "Ações", value: String(acoesMes.length), sub: `${acoesMes.filter(a => a.status === "concluída").length} finalizadas este mês`, area: "operacoes" },
+    pode("marketing") && posts && { icon: "camera", tone: "blue", label: "Postagens", value: String(postsMes.length), sub: "agendadas este mês", area: "marketing" },
+    documentos && { icon: "file", tone: vencendo ? "red" : "purple", label: "Documentos", value: String(vigentes.length), sub: vencendo ? `${vencendo} vencidos ou vencendo` : "vigentes", area: "juridico" },
+  ].filter(Boolean);
 
   return (
     <div className="aef-dash">
       <header>
-        <h1 className="aef-dash__title">{saudacao}, {firstName}</h1>
+        <h1 className="aef-dash__title">{saudacao}{firstName ? `, ${firstName}` : ""}</h1>
         <p className="aef-dash__date">{today}</p>
       </header>
 
       {podeAvaliarPlano(user) && <PlanosAguardando user={user} />}
 
-      <div className="aef-dash__top">
-        <section aria-label="Resumo financeiro">
-          <BalanceCard onClick={() => setActive("financeiro")} mobile={mobile} />
-        </section>
-
-        <section className="aef-dash__panel aef-dash__action" aria-labelledby="dashboard-actions">
-          <h2 id="dashboard-actions" className="aef-dash__h2">Ações em andamento</h2>
-          <div className="aef-dash__action-head">
-            <p><span className="aef-dash__state" role="status">Em andamento</span> <span className="aef-dash__state-note">Operação ativa</span></p>
-            <span className="aef-dash__pending">8 tarefas pendentes</span>
-          </div>
-          <div>
-            <h3 className="aef-dash__action-title">Café de Rua</h3>
-            <p className="aef-dash__when"><span aria-hidden="true"><Icon name="calendar" size={14} /></span>26 de abril</p>
-          </div>
-          <div className="aef-dash__progress" role="progressbar" aria-label="Progresso da ação" aria-valuemin={0} aria-valuemax={100} aria-valuenow={62}><span style={{ width: "62%" }} /></div>
-          <div className="aef-dash__action-foot">
-            <p className="aef-dash__hint">Acompanhe as operações que estão sendo executadas.</p>
-            <button type="button" className="aef-dash__btn aef-dash__btn--primary" onClick={() => setActive("operacoes")}>Ver POP</button>
-          </div>
-        </section>
+      <div className={pode("financeiro") ? "aef-dash__top" : "aef-dash__top aef-dash__top--solo"}>
+        {pode("financeiro") && (
+          <section aria-label="Resumo financeiro">
+            <BalanceCard onClick={() => setActive("financeiro")} mobile={mobile} />
+          </section>
+        )}
+        <AcoesEmAndamento acoes={acoes} carregando={carregando} podeAbrir={pode("operacoes")} onOpen={abrirAcao} />
       </div>
 
-      <section className="aef-dash__section" aria-labelledby="dashboard-indicators">
-        <div className="aef-dash__section-head">
-          <div>
-            <h2 id="dashboard-indicators" className="aef-dash__h2">Indicadores principais</h2>
-            <p className="aef-dash__hint">Selecione um indicador para abrir a área responsável.</p>
+      {indicadores.length > 0 && (
+        <section className="aef-dash__section" aria-labelledby="dashboard-indicators">
+          <div className="aef-dash__section-head">
+            <div>
+              <h2 id="dashboard-indicators" className="aef-dash__h2">Indicadores</h2>
+              <p className="aef-dash__hint">Selecione um indicador para abrir a área responsável.</p>
+            </div>
           </div>
-          <span className="aef-dash__aside">Atualização automática</span>
-        </div>
-        <ul className="aef-dash__figures">
-          {indicadores.map(item => (
-            <li key={item.label}>
-              <button type="button" className="aef-dash__figure" data-tone={item.tone} aria-label={"Abrir " + item.label + ": " + item.value + " " + item.sub} onClick={() => setActive(item.area)}>
-                <span className="aef-dash__figure-label"><span className="aef-dash__icon" aria-hidden="true"><Icon name={item.icon} size={16} strokeWidth={2} /></span>{item.label}</span>
-                <span className="aef-dash__figure-value">{item.value}</span>
-                <span className="aef-dash__figure-sub">{item.sub}</span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      </section>
+          <ul className="aef-dash__figures" style={{ "--cols": Math.min(indicadores.length, 4) }}>
+            {indicadores.map(item => (
+              <li key={item.label}>
+                <button type="button" className="aef-dash__figure" data-tone={item.tone} aria-label={"Abrir " + item.label + ": " + item.value + " " + item.sub} onClick={() => setActive(item.area)}>
+                  <span className="aef-dash__figure-label"><span className="aef-dash__icon" aria-hidden="true"><Icon name={item.icon} size={16} strokeWidth={2} /></span>{item.label}</span>
+                  <span className="aef-dash__figure-value">{item.value}</span>
+                  <span className="aef-dash__figure-sub">{item.sub}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       <section aria-label="Mural de atividades">
         <Mural mobile={mobile} user={user} />
