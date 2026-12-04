@@ -456,10 +456,12 @@ export function RHOverview({ attendance, feedbackPending, openOccurrences, onNav
               <div><p className="aef-rh__figure-label">Feedbacks pendentes</p><p className="aef-rh__followup-value">{feedbackPending}</p></div>
               <button type="button" className="aef-rh__btn aef-rh__btn--outline" onClick={() => onNavigate("feedbacks")}>Avaliar</button>
             </li>
-            <li className="aef-rh__followup" data-tone={openOccurrences ? "red" : undefined}>
-              <div><p className="aef-rh__figure-label">Ocorrências abertas</p><p className="aef-rh__followup-value">{openOccurrences}</p></div>
-              <button type="button" className="aef-rh__btn aef-rh__btn--outline" onClick={() => onNavigate("ocorrencias")}>Acompanhar</button>
-            </li>
+            {openOccurrences !== null && (
+              <li className="aef-rh__followup" data-tone={openOccurrences ? "red" : undefined}>
+                <div><p className="aef-rh__figure-label">Ocorrências abertas</p><p className="aef-rh__followup-value">{openOccurrences}</p></div>
+                <button type="button" className="aef-rh__btn aef-rh__btn--outline" onClick={() => onNavigate("ocorrencias")}>Acompanhar</button>
+              </li>
+            )}
           </ul>
         </section>
       </div>
@@ -760,22 +762,22 @@ export function RH({ mobile, user, users, onSaveUser, onToggleUserStatus, onRese
     setOcorrencias(prev => prev.map(o => (o.id === id ? updated : o)));
   };
 
-  const sections = [["visao", "Visão geral"], ["rede", "Rede"], ["participacao", "Participação"], ["feedbacks", "Feedbacks"], ["ocorrencias", "Ocorrências"], ...(canAccessOccurrences ? [["reconhecimento", "Reconhecimentos"]] : []), ...(canManageAccess ? [["acessos", "Membros & acessos"]] : [])];
+  // Ocorrências and Reconhecimentos are confidential: only RH and Super Admin see the tabs (the database enforces it too)
+  const sections = [["visao", "Visão geral"], ["rede", "Rede"], ["participacao", "Participação"], ["feedbacks", "Feedbacks"], ...(canAccessOccurrences ? [["ocorrencias", "Ocorrências"], ["reconhecimento", "Reconhecimentos"]] : []), ...(canManageAccess ? [["acessos", "Membros & acessos"]] : [])];
   return (
     <div className="aef-rh">
       <nav className="aef-rh__tabs" aria-label="Seções do RH">
         {sections.map(([id, label]) => (
           <button key={id} type="button" onClick={() => setSection(id)} aria-current={section === id ? "page" : undefined} className="aef-rh__tab">
             {label}
-            {id === "ocorrencias" && !canAccessOccurrences && <span aria-label="restrito"><Icon name="lock" size={12} /></span>}
           </button>
         ))}
       </nav>
-      {section === "visao" && <RHOverview attendance={attendance} feedbackPending={feedbackPending} openOccurrences={openOccurrences} onNavigate={setSection} mobile={mobile} />}
+      {section === "visao" && <RHOverview attendance={attendance} feedbackPending={feedbackPending} openOccurrences={canAccessOccurrences ? openOccurrences : null} onNavigate={setSection} mobile={mobile} />}
       {section === "rede" && <RHNetwork mobile={mobile} members={users} user={user} />}
       {section === "participacao" && <RHParticipation attendance={attendance} />}
       {section === "feedbacks" && <RHFeedbacks feedbacks={feedbacks} acoes={acoes} ocorrencias={ocorrencias} pendentes={feedbackPending} />}
-      {section === "ocorrencias" && <RHOccurrences ocorrencias={ocorrencias} acoes={acoes} canAccess={canAccessOccurrences} onAdd={addOccurrence} onUpdate={updateOccurrence} />}
+      {section === "ocorrencias" && canAccessOccurrences && <RHOccurrences ocorrencias={ocorrencias} acoes={acoes} canAccess={canAccessOccurrences} onAdd={addOccurrence} onUpdate={updateOccurrence} />}
       {section === "reconhecimento" && canAccessOccurrences && <RHReconhecimento user={user} equipe={equipe} />}
       {section === "acessos" && canManageAccess && <Acessos currentUser={user} users={users} onSaveUser={onSaveUser} onToggleUserStatus={onToggleUserStatus} onResetUsers={onResetUsers} />}
     </div>
