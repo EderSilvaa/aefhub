@@ -1,27 +1,21 @@
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "@/components/Icon";
-import { ACERVO_MOCK, MARKETING_POST_STATUS, MARKETING_REQUESTS_SEED, MARKETING_REQUEST_STATUS, MARKETING_STORAGE_KEYS, POSTS_MOCK, googleCalendarUrl, marketingDateKey, marketingDateLabel, readMarketingStore } from "@/data/marketing";
-import { atualizarStatusDemanda, criarDemanda as criarDemandaDb, criarPost, listDemandas, listPosts, marcarGoogleAgenda, marketingErrorMessage } from "@/data/marketing";
+import { ACERVO_MOCK, MARKETING_REQUESTS_SEED, MARKETING_REQUEST_STATUS, MARKETING_STORAGE_KEYS, googleCalendarUrl, marketingDateKey, marketingDateLabel, readMarketingStore } from "@/data/marketing";
+import { atualizarStatusDemanda, criarDemanda as criarDemandaDb, criarPost, excluirPost, listDemandas, listPosts, marcarGoogleAgenda, marketingErrorMessage } from "@/data/marketing";
 import "../marketing.css";
 
 export const MARKETING_NAV_ITEMS = [
   { id: "demandas", label: "Demandas", icon: "file", title: "Central de demandas", description: "Receba, priorize e acompanhe pedidos de todos os setores." },
   { id: "calendario", label: "Calendário", icon: "calendar", title: "Calendário editorial", description: "Planeje publicações e envie compromissos para o Google Agenda." },
   { id: "acervo", label: "Acervo", icon: "camera", title: "Acervo de mídia", description: "Encontre fotos, artes e identidades usadas pela organização." },
-  { id: "ia", label: "Legendas", icon: "heart", title: "Assistente de legendas", description: "Crie rascunhos alinhados ao tom de voz do Amor em Foco." },
-  { id: "posts", label: "Conteúdos", icon: "camera", title: "Conteúdos e rascunhos", description: "Revise materiais salvos e acompanhe o que já foi publicado." },
   { id: "protecao", label: "Proteção", icon: "shield", title: "Proteção de imagens", description: "Proteja rostos localmente antes de usar ou compartilhar uma foto." },
 ];
 
 export function Marketing({ mobile, user }) {
   const [tab, setTab] = useState("demandas");
   const [acervoFilter, setAcervoFilter] = useState("todos");
-  const [gerando, setGerando] = useState(false);
-  const [gerado, setGerado] = useState(false);
-  const [legenda, setLegenda] = useState("");
-  const [acaoSelecionada, setAcaoSelecionada] = useState("Café de Rua");
-  const [tom, setTom] = useState("emotivo");
   const [posts, setPosts] = useState([]);
+  const [diaAberto, setDiaAberto] = useState("");
   const [acervo, setAcervo] = useState(() => readMarketingStore(MARKETING_STORAGE_KEYS.acervo, ACERVO_MOCK));
   const [calendarCursor, setCalendarCursor] = useState(() => {
     const today = new Date();
@@ -114,7 +108,7 @@ export function Marketing({ mobile, user }) {
   };
 
   const requestMetrics = {
-    recebidas: requests.length,
+    recebidas: requests.filter(request => request.status === "brief_recebido").length,
     producao: requests.filter(request => request.status === "em_producao").length,
     aprovacao: requests.filter(request => request.status === "em_aprovacao").length,
     entregues: requests.filter(request => request.status === "entregue").length,
@@ -149,40 +143,22 @@ export function Marketing({ mobile, user }) {
     }
   };
 
+  const tirarDoCalendario = async (post) => {
+    if (!confirm(`Tirar “${post.acao}” do calendário?`)) return;
+    setMarketingErro("");
+    try {
+      await excluirPost(post.id);
+      setPosts(prev => prev.filter(item => item.id !== post.id));
+      setCalendarNotice("Postagem tirada do calendário.");
+    } catch (error) {
+      setMarketingErro(marketingErrorMessage(error));
+    }
+  };
+
   const enviarGoogleAgenda = (post) => {
     window.open(googleCalendarUrl(post), "_blank", "noopener,noreferrer");
     marcarGoogleAgenda(post.id).then(atualizado => setPosts(prev => prev.map(item => (item.id === post.id ? atualizado : item)))).catch(() => {});
     setCalendarNotice("Evento preparado no Google Agenda. Revise e confirme na nova aba.");
-  };
-
-  const gerarLegenda = () => {
-    setGerando(true);
-    setGerado(false);
-    setLegenda("");
-    const legendas = {
-      emotivo: `Mais um ${acaoSelecionada} realizado com amor e dedicação. 💛 Cada gesto de cuidado transforma vidas — e é isso que nos move. Obrigado a cada voluntário que esteve presente, fazendo a diferença nas ruas de Belém. Juntos somos mais fortes.\n\n#AmorEmFoco #Belém #Voluntariado #Solidariedade`,
-      informativo: `A Amor em Foco realizou mais uma ação de ${acaoSelecionada} em Belém, PA. Foram dezenas de atendimentos realizados por nossa equipe de voluntários, levando dignidade e cuidado às comunidades mais vulneráveis da cidade.\n\n#AmorEmFoco #AçãoSocial #Belém`,
-      convocacao: `Você quer fazer a diferença? 🙋 Nossa próxima ação de ${acaoSelecionada} está chegando e precisamos de voluntários! Acesse o link na bio e se inscreva. Venha transformar vidas conosco.\n\n#AmorEmFoco #Voluntariado #Belém #VemSerVoluntário`,
-    };
-    let i = 0;
-    const texto = legendas[tom] || legendas.emotivo;
-    const interval = setInterval(() => {
-      setLegenda(texto.slice(0, i));
-      i += 3;
-      if (i > texto.length) { clearInterval(interval); setGerando(false); setGerado(true); }
-    }, 18);
-  };
-
-  const salvarPost = async () => {
-    if (!legenda) return;
-    setMarketingErro("");
-    try {
-      const novo = await criarPost({ legenda, acao: acaoSelecionada, status: "rascunho", canal: "Instagram", responsavel: user?.name || "Equipe de Marketing" });
-      setPosts(prev => [novo, ...prev]);
-      setLegenda(""); setGerado(false);
-    } catch (error) {
-      setMarketingErro(marketingErrorMessage(error));
-    }
   };
 
   const loadProtectionImage = (src) => new Promise((resolve, reject) => {
@@ -251,9 +227,11 @@ export function Marketing({ mobile, user }) {
   };
 
   const iniciarMascaramento = (foto) => {
+    setTab("protecao");
     setFotoSelecionada(foto);
     setMascVisible(true);
-    processProtectionImage(foto);
+    // wait for the Proteção tab to mount its canvas
+    setTimeout(() => processProtectionImage(foto), 0);
     setTimeout(() => protectionEditorRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 120);
   };
 
@@ -416,7 +394,6 @@ export function Marketing({ mobile, user }) {
   const REQUEST_TONE = { brief_recebido: "purple", em_producao: "teal", em_aprovacao: "amber", entregue: "green" };
   const PRIORITY_TONE = { alta: "red", media: "amber", baixa: "green" };
   const PRIORITY_LABEL = { alta: "Alta", media: "Média", baixa: "Baixa" };
-  const POST_TONE = { rascunho: "amber", em_aprovacao: "purple", agendado: "blue", publicado: "green" };
 
   return (
     <div className="aef-mkt">
@@ -520,7 +497,7 @@ export function Marketing({ mobile, user }) {
                       </div>
                       {request.descricao && <p className="aef-mkt__item-text">{request.descricao}</p>}
                       <div className="aef-mkt__item-foot">
-                        <span className="aef-mkt__due"><span aria-hidden="true"><Icon name="clock" size={13} /></span>Prazo: {marketingDateLabel(request.prazo)}</span>
+                        <span className="aef-mkt__due" data-late={request.status !== "entregue" && request.prazo && request.prazo < marketingDateKey(new Date()) ? "true" : undefined}><span aria-hidden="true"><Icon name="clock" size={13} /></span>Prazo: {marketingDateLabel(request.prazo)}{request.status !== "entregue" && request.prazo && request.prazo < marketingDateKey(new Date()) && " · atrasado"}</span>
                         <select aria-label={`Status de ${request.titulo}`} className="aef-mkt__status-select" data-tone={REQUEST_TONE[request.status] || "purple"} value={request.status} onChange={e => atualizarStatus(request.id, e.target.value)}>
                           {Object.entries(MARKETING_REQUEST_STATUS).map(([id, item]) => <option key={id} value={id}>{item.label}</option>)}
                         </select>
@@ -559,13 +536,6 @@ export function Marketing({ mobile, user }) {
               </li>
             ))}
 
-            {/* Drive link card */}
-            <li style={{ display: "grid" }}>
-              <button type="button" className="aef-mkt__drive">
-                <span aria-hidden="true"><Icon name="plus" size={18} /></span>
-                Abrir Google Drive
-              </button>
-            </li>
           </ul>
         </div>
       )}
@@ -605,16 +575,25 @@ export function Marketing({ mobile, user }) {
                             <>
                               <div className="aef-mkt__cal-num">{cell.day}</div>
                               <div className="aef-mkt__cal-posts">
-                                {cell.posts.slice(0, 2).map(post => (
+                                {(diaAberto === cell.key ? cell.posts : cell.posts.slice(0, 2)).map(post => (
                                   <div key={post.id} className="aef-mkt__cal-post" data-tone={post.googleCalendarSent ? "green" : "blue"}>
                                     <div className="aef-mkt__cal-post-meta"><span>{post.scheduledTime || "09:00"}</span><span>{post.canal}</span></div>
                                     <div title={post.acao} className="aef-mkt__cal-post-title">{post.acao}</div>
-                                    <button type="button" className="aef-mkt__cal-send" onClick={() => enviarGoogleAgenda(post)}>
-                                      {post.googleCalendarSent ? "Enviado ao Agenda" : "Enviar ao Agenda"}
-                                    </button>
+                                    <div className="aef-mkt__cal-post-actions">
+                                      <button type="button" className="aef-mkt__cal-send" onClick={() => enviarGoogleAgenda(post)}>
+                                        {post.googleCalendarSent ? "Enviado ao Agenda" : "Enviar ao Agenda"}
+                                      </button>
+                                      <button type="button" className="aef-mkt__cal-remove" onClick={() => tirarDoCalendario(post)} aria-label={`Tirar ${post.acao} do calendário`} title="Tirar do calendário">
+                                        <Icon name="trash" size={12} />
+                                      </button>
+                                    </div>
                                   </div>
                                 ))}
-                                {cell.posts.length > 2 && <div className="aef-mkt__cal-more">+{cell.posts.length - 2} postagem(ns)</div>}
+                                {cell.posts.length > 2 && (
+                                  <button type="button" className="aef-mkt__cal-more" aria-expanded={diaAberto === cell.key} onClick={() => setDiaAberto(diaAberto === cell.key ? "" : cell.key)}>
+                                    {diaAberto === cell.key ? "Mostrar menos" : `+${cell.posts.length - 2} ${cell.posts.length - 2 === 1 ? "postagem" : "postagens"}`}
+                                  </button>
+                                )}
                               </div>
                             </>
                           )}
@@ -659,85 +638,6 @@ export function Marketing({ mobile, user }) {
             </form>
           </div>
         </div>
-      )}
-
-      {/* ── IA ── */}
-      {tab === "ia" && (
-        <div className="aef-mkt__narrow">
-          <section className="aef-mkt__panel aef-mkt__panel--pad aef-mkt__form">
-            <div className="aef-mkt__form-head"><h3 className="aef-mkt__h3">Configurar geração</h3><p className="aef-mkt__hint">Escolha o contexto e o tom antes de gerar.</p></div>
-
-            <div className={mobile ? "aef-mkt__form" : "aef-mkt__row2"}>
-              <div className="aef-mkt__field">
-                <label htmlFor="mkt-ia-acao" className="aef-mkt__label">Ação</label>
-                <select id="mkt-ia-acao" className="aef-mkt__select" value={acaoSelecionada} onChange={e => setAcaoSelecionada(e.target.value)}>
-                  {["Café de Rua","Sopão da Noite","Ação de Saúde","Visita Orfanato","Lar de Idosos","Arrecadação"].map(a => <option key={a}>{a}</option>)}
-                </select>
-              </div>
-              <div className="aef-mkt__field">
-                <span className="aef-mkt__label" id="mkt-ia-tom">Tom</span>
-                <div className="aef-mkt__segments" role="group" aria-labelledby="mkt-ia-tom">
-                  {[["emotivo","Emotivo"],["informativo","Informativo"],["convocacao","Convocação"]].map(([id, label]) => (
-                    <button key={id} type="button" className="aef-mkt__segment" aria-pressed={tom === id} onClick={() => setTom(id)}>{label}</button>
-                  ))}
-                </div>
-              </div>
-            </div>
-
-            <button type="button" onClick={gerarLegenda} disabled={gerando} aria-busy={gerando} className="aef-mkt__btn aef-mkt__btn--primary aef-mkt__btn--block">
-              {gerando ? (
-                <><span className="aef-mkt__spinner" aria-hidden="true" /> Gerando…</>
-              ) : (
-                <>Gerar com IA</>
-              )}
-            </button>
-          </section>
-
-          {/* Output */}
-          {(legenda || gerando) && (
-            <section className="aef-mkt__panel aef-mkt__panel--pad aef-mkt__form">
-              <div className="aef-mkt__field">
-                <label htmlFor="generated-caption" className="aef-mkt__label">Legenda gerada</label>
-                <textarea id="generated-caption"
-                  className="aef-mkt__textarea aef-mkt__textarea--tall"
-                  value={legenda}
-                  onChange={e => setLegenda(e.target.value)}
-                  rows={8}
-                />
-              </div>
-              {gerado && (
-                <div className="aef-mkt__row-actions">
-                  <button type="button" className="aef-mkt__btn aef-mkt__btn--outline" onClick={gerarLegenda}>Gerar outra</button>
-                  <button type="button" className="aef-mkt__btn aef-mkt__btn--primary" onClick={salvarPost}>Salvar rascunho</button>
-                </div>
-              )}
-            </section>
-          )}
-        </div>
-      )}
-
-      {/* ── POSTS ── */}
-      {tab === "posts" && (
-        <ul className="aef-mkt__panel aef-mkt__list">
-          {posts.map(p => (
-            <li key={p.id} className="aef-mkt__item">
-              <div className="aef-mkt__item-head">
-                <div>
-                  <div className="aef-mkt__item-title">{p.acao}</div>
-                  <div className="aef-mkt__meta"><span>{p.data}</span>{p.canal && <span>{p.canal}</span>}</div>
-                </div>
-                <span className="aef-mkt__tone-text aef-mkt__cap" data-tone={POST_TONE[p.status] || "amber"}>{MARKETING_POST_STATUS[p.status]?.label || p.status}</span>
-              </div>
-              <p className="aef-mkt__item-text aef-mkt__item-text--3">{p.legenda}</p>
-              <div className="aef-mkt__actions">
-                <button type="button" className="aef-mkt__btn aef-mkt__btn--outline">Editar</button>
-                {p.status === "rascunho" && (
-                  <button type="button" className="aef-mkt__btn aef-mkt__btn--primary">Copiar para Instagram</button>
-                )}
-              </div>
-            </li>
-          ))}
-        </ul>
       )}
 
       {/* ── PROTEÇÃO ── */}

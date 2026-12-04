@@ -223,6 +223,15 @@ export async function marcarGoogleAgenda(id) {
   return postFromRow(data);
 }
 
+export async function excluirPost(id) {
+  if (!supabase) {
+    writeMarketingStore(MARKETING_STORAGE_KEYS.posts, readMarketingStore(MARKETING_STORAGE_KEYS.posts, POSTS_MOCK).filter(p => p.id !== id));
+    return;
+  }
+  const { error } = await supabase.from("marketing_posts").delete().eq("id", id);
+  if (error) throw error;
+}
+
 export function marketingErrorMessage(error) {
   if (error) console.error("[marketing]", error);
   if (["42P01", "PGRST205", "42703", "PGRST204"].includes(error?.code)) return "O banco está desatualizado: falta rodar o arquivo 011_marketing.sql no Supabase.";
