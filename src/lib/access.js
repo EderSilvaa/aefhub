@@ -88,6 +88,7 @@ export function buildManagedUser(account) {
     allowedModules: sanitizeAllowedModules(account.allowedModules, profile.modules),
     createdAt: account.createdAt || new Date().toISOString(),
     noAmorDesde: account.noAmorDesde || null,
+    fotoUrl: account.fotoUrl || null,
   };
 }
 
@@ -112,6 +113,7 @@ export function buildUserSession(account) {
     active: managed.active,
     allowedModules: sanitizeAllowedModules(managed.allowedModules, profile.modules),
     noAmorDesde: managed.noAmorDesde,
+    fotoUrl: managed.fotoUrl,
   };
 }
 

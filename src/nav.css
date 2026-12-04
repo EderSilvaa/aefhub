@@ -150,3 +150,5 @@ html, body { overflow-x: clip; }
   .aef-nav *, .aef-bottom *, .aef-topbar * { transition-duration: 0.01ms !important; }
   .aef-topbar__avatar:active { transform: none; }
 }
+.aef-nav__avatar { overflow: hidden; }
+.aef-nav__avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }

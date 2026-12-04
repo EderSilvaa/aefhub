@@ -313,7 +313,7 @@ export default function App() {
                 <div className="aef-nav__org">{user.profileLabel}</div>
               </div>
             </div>
-            <button type="button" className="aef-nav__avatar aef-topbar__avatar" aria-label={"Abrir perfil de " + user.name} onClick={() => setShowProfile(true)}>{user.initials}</button>
+            <button type="button" className="aef-nav__avatar aef-topbar__avatar" aria-label={"Abrir perfil de " + user.name} onClick={() => setShowProfile(true)}>{user.fotoUrl ? <img src={user.fotoUrl} alt="" /> : user.initials}</button>
           </header>
         )}
         <AccessNotice message={accessNotice} />

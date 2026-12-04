@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { getModuleLabel } from "@/lib/access";
 import { acaoErrorMessage, feedbackAberto, historicoMembro, listFeedbacks } from "@/data/acoes";
-import { atualizarMeuContato, definirEntrada, desdeLabel, tempoDeCasa } from "@/data/membros";
+import { atualizarMeuContato, definirEntrada, desdeLabel, removerMinhaFoto, tempoDeCasa, trocarMinhaFoto } from "@/data/membros";
 import { supabase } from "@/lib/supabase";
 import { FeedbackDialog } from "@/modules/AcaoEquipe";
 import { Icon } from "@/components/Icon";
@@ -33,15 +32,60 @@ const situacao = h => {
 
 export function Profile({ user, onClose, onLogout, onUpdateUser }) {
   const closeRef = useRef(null);
+  const fotoMenuRef = useRef(false);
   const [feedbackDe, setFeedbackDe] = useState(null);
 
   // Esc closes the drawer (unless the feedback window is open on top of it)
   useEffect(() => {
     closeRef.current?.focus();
-    const onKey = e => { if (e.key === "Escape" && !feedbackDe) onClose(); };
+    const onKey = e => {
+      if (e.key !== "Escape" || feedbackDe) return;
+      if (fotoMenuRef.current) setFotoMenu(false); else onClose();
+    };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose, feedbackDe]);
+
+  // ── profile photo: chosen from the device, cropped square, saved right away
+  const fotoInput = useRef(null);
+  const [fotoMenu, setFotoMenu] = useState(false);
+  fotoMenuRef.current = fotoMenu;
+  const fotoRef = useRef(null);
+  useEffect(() => {
+    if (!fotoMenu) return undefined;
+    const fora = e => { if (!fotoRef.current?.contains(e.target)) setFotoMenu(false); };
+    document.addEventListener("pointerdown", fora);
+    return () => document.removeEventListener("pointerdown", fora);
+  }, [fotoMenu]);
+  const [fotoBusy, setFotoBusy] = useState(false);
+  const [fotoErro, setFotoErro] = useState("");
+  const escolherFoto = () => { setFotoMenu(false); fotoInput.current?.click(); };
+  const aoEscolherFoto = async e => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    if (file.size > 15 * 1024 * 1024) { setFotoErro("Essa imagem é grande demais. Escolha uma de até 15 MB."); return; }
+    setFotoBusy(true); setFotoErro("");
+    try {
+      const url = await trocarMinhaFoto(user, file);
+      onUpdateUser({ ...user, fotoUrl: url });
+    } catch (error) {
+      setFotoErro(error?.message?.startsWith("Não foi") || error?.message?.startsWith("Escolha") ? error.message : "Não foi possível trocar a foto. Tente de novo.");
+    } finally {
+      setFotoBusy(false);
+    }
+  };
+  const tirarFoto = async () => {
+    setFotoMenu(false); setFotoBusy(true); setFotoErro("");
+    try {
+      await removerMinhaFoto(user);
+      onUpdateUser({ ...user, fotoUrl: null });
+    } catch {
+      setFotoErro("Não foi possível remover a foto. Tente de novo.");
+    } finally {
+      setFotoBusy(false);
+    }
+  };
 
   // ── contact: phone and city are the person's own to change; e-mail is the login
   const [contato, setContato] = useState(() => contatoDe(user));
@@ -132,7 +176,22 @@ export function Profile({ user, onClose, onLogout, onUpdateUser }) {
           <button ref={closeRef} type="button" className="aef-prof__close" onClick={onClose} aria-label="Fechar perfil">
             <span aria-hidden="true">×</span>
           </button>
-          <span className="aef-prof__avatar" aria-hidden="true">{user.initials}</span>
+          <div className="aef-prof__photo" ref={fotoRef}>
+            <button type="button" className="aef-prof__avatar" disabled={fotoBusy}
+              aria-label={user.fotoUrl ? "Trocar ou remover a foto de perfil" : "Adicionar foto de perfil"}
+              aria-expanded={user.fotoUrl ? fotoMenu : undefined}
+              onClick={() => (user.fotoUrl ? setFotoMenu(v => !v) : escolherFoto())}>
+              {user.fotoUrl ? <img src={user.fotoUrl} alt="" /> : user.initials}
+              <span className="aef-prof__photo-badge" aria-hidden="true">{fotoBusy ? "…" : <Icon name="camera" size={14} />}</span>
+            </button>
+            {fotoMenu && (
+              <div className="aef-prof__photo-menu">
+                <button type="button" onClick={escolherFoto}>Trocar foto</button>
+                <button type="button" onClick={tirarFoto}>Remover foto</button>
+              </div>
+            )}
+            <input ref={fotoInput} type="file" accept="image/*" hidden onChange={aoEscolherFoto} />
+          </div>
           <div className="aef-prof__who">
             <h2 id="prof-name" className="aef-prof__name">{user.name}</h2>
             {subtitulo && <p className="aef-prof__role">{subtitulo}</p>}
@@ -150,6 +209,7 @@ export function Profile({ user, onClose, onLogout, onUpdateUser }) {
         </header>
 
         <div className="aef-prof__body">
+          {fotoErro && <p className="aef-prof__error aef-prof__card" role="alert">{fotoErro}</p>}
           {editDesde && (
             <section className="aef-prof__card aef-prof__card--focus" aria-labelledby="prof-casa">
               <h3 id="prof-casa" className="aef-prof__h3">Tempo de casa</h3>
@@ -249,20 +309,6 @@ export function Profile({ user, onClose, onLogout, onUpdateUser }) {
                 <div><dt>Cidade</dt><dd>{contato.cidade || <span className="aef-prof__missing">Não informada</span>}</dd></div>
               </dl>
             )}
-          </section>
-
-          {/* ── Acesso */}
-          <section className="aef-prof__card" aria-labelledby="prof-acesso">
-            <div className="aef-prof__card-head">
-              <h3 id="prof-acesso" className="aef-prof__h3">Acesso</h3>
-              <span className="aef-prof__pill" data-tom="acesso">{user.profileLabel}</span>
-            </div>
-            <ul className="aef-prof__modules" aria-label="Módulos que você vê">
-              {user.allowedModules.map(moduleId => (
-                <li key={moduleId} className="aef-prof__module">{getModuleLabel(moduleId)}</li>
-              ))}
-            </ul>
-            <p className="aef-prof__hint">Precisa de outro módulo? Peça ao RH ou ao Super Admin.</p>
           </section>
         </div>
 

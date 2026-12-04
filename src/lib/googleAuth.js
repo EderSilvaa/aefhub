@@ -48,5 +48,6 @@ export async function loadMember(session) {
     active: data.ativo,
     allowedModules: data.modulos,
     noAmorDesde: data.no_amor_desde,
+    fotoUrl: data.foto_url || null,
   });
 }

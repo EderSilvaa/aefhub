@@ -16,6 +16,7 @@ function fromRow(row) {
     allowedModules: row.modulos,
     createdAt: row.criado_em,
     noAmorDesde: row.no_amor_desde,
+    fotoUrl: row.foto_url || null,
   });
 }
 
@@ -85,6 +86,56 @@ export function desdeLabel(dataISO) {
   if (!dataISO) return "";
   const [y, m] = dataISO.split("-").map(Number);
   return `${MESES[m - 1]}/${y}`;
+}
+
+// ─── Profile photo ───────────────────────────────────────────────────────────
+// a centered square, small enough for an avatar, as JPEG
+async function fotoQuadrada(file, lado = 320) {
+  if (!file.type.startsWith("image/")) throw new Error("Escolha um arquivo de imagem.");
+  const bitmap = await createImageBitmap(file).catch(() => { throw new Error("Não foi possível ler a imagem."); });
+  const corte = Math.min(bitmap.width, bitmap.height);
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = Math.min(lado, corte);
+  canvas.getContext("2d").drawImage(bitmap, (bitmap.width - corte) / 2, (bitmap.height - corte) / 2, corte, corte, 0, 0, canvas.width, canvas.height);
+  return new Promise((resolve, reject) => {
+    canvas.toBlob(blob => (blob ? resolve(blob) : reject(new Error("Não foi possível ler a imagem."))), "image/jpeg", 0.85);
+  });
+}
+
+const FOTOS = "membros-fotos";
+const caminhoDaUrl = url => (url && url.includes(`/${FOTOS}/`) ? decodeURIComponent(url.split(`/${FOTOS}/`)[1].split("?")[0]) : null);
+
+// Sends the signed-in member's new photo and returns its address (a data URL in demo mode).
+export async function trocarMinhaFoto(user, file) {
+  const blob = await fotoQuadrada(file);
+  if (!supabase) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result);
+      reader.onerror = () => reject(new Error("Não foi possível ler a imagem."));
+      reader.readAsDataURL(blob);
+    });
+  }
+  const path = `${user.id}/${Date.now()}.jpg`;
+  const { error } = await supabase.storage.from(FOTOS).upload(path, blob, { contentType: "image/jpeg" });
+  if (error) throw error;
+  const url = supabase.storage.from(FOTOS).getPublicUrl(path).data.publicUrl;
+  const { error: rpcError } = await supabase.rpc("definir_minha_foto", { p_url: url });
+  if (rpcError) {
+    await supabase.storage.from(FOTOS).remove([path]);
+    throw rpcError;
+  }
+  const antiga = caminhoDaUrl(user.fotoUrl);
+  if (antiga) await supabase.storage.from(FOTOS).remove([antiga]);
+  return url;
+}
+
+export async function removerMinhaFoto(user) {
+  if (!supabase) return;
+  const { error } = await supabase.rpc("definir_minha_foto", { p_url: null });
+  if (error) throw error;
+  const antiga = caminhoDaUrl(user.fotoUrl);
+  if (antiga) await supabase.storage.from(FOTOS).remove([antiga]);
 }
 
 // The signed-in member updates their own phone and city (the e-mail stays with the admins).
