@@ -1,5 +1,6 @@
 import { supabase } from "@/lib/supabase";
 import { enviarDocumento } from "@/data/juridico";
+import { criarPdf } from "@/lib/pdf";
 
 // Plano de Ação (Regimento Interno, arts. 57 to 60) and Relatório Final:
 // the organizer answers a few questions and the app writes the document, in the AEF letterhead,
@@ -80,11 +81,7 @@ export async function avaliarPlano(acao, status, parecer, user, updateAcao, getA
 }
 
 // ─── The document (AEF letterhead, like the Regimento) ───────────────────────
-const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-const para = s => esc(s).replace(/\n/g, "<br>");
-
-// The logo goes inside the file (small PNG), so the document shows it when downloaded or
-// opened in the private viewer, where links to the app's own files do not load.
+// The logo goes inside the PDF, so the document shows it when downloaded or opened in the private viewer.
 let logoCache = null;
 async function logoEmbutida() {
   if (logoCache) return logoCache;
@@ -95,53 +92,29 @@ async function logoEmbutida() {
     canvas.width = 320;
     canvas.height = Math.round((img.height / img.width) * 320);
     canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
-    return canvas.toDataURL("image/png");
+    return { dataUrl: canvas.toDataURL("image/png"), ratio: canvas.width / canvas.height };
   };
   try {
     // never hold the document back for the logo: a text header is fine after 4 seconds
     logoCache = await Promise.race([carregar(), new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), 4000))]);
   } catch {
-    return "";
+    return null;
   }
   return logoCache;
 }
 
-export async function gerarHtml({ titulo, subtitulo, secoes, rodape }) {
-  const logo = await logoEmbutida();
-  const blocos = secoes.map(sec => `
-    <h2>${esc(sec.titulo)}</h2>
-    <table>${sec.linhas.map(([rotulo, valor]) => `<tr><th>${esc(rotulo)}</th><td>${para(valor)}</td></tr>`).join("")}</table>`).join("");
-  return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>${esc(titulo)}</title>
-<style>
-  @page { size: A4; margin: 18mm 16mm; }
-  body { font-family: Arial, Helvetica, sans-serif; color: #222; max-width: 760px; margin: 24px auto; padding: 0 20px; line-height: 1.5; }
-  header { text-align: center; border-bottom: 3px solid #b5121b; padding-bottom: 12px; margin-bottom: 20px; }
-  header img { height: 64px; }
-  h1 { color: #8a1c1c; font-size: 20px; text-align: center; margin: 18px 0 2px; }
-  .sub { text-align: center; color: #555; margin: 0 0 18px; }
-  h2 { color: #8a1c1c; font-size: 15px; margin: 22px 0 8px; border-bottom: 1px solid #eee; padding-bottom: 4px; }
-  table { width: 100%; border-collapse: collapse; font-size: 14px; }
-  th { text-align: left; vertical-align: top; width: 34%; padding: 6px 10px 6px 0; color: #444; font-weight: 600; }
-  td { padding: 6px 0; }
-  tr + tr th, tr + tr td { border-top: 1px solid #f1f1f1; }
-  footer { margin-top: 32px; padding-top: 10px; border-top: 3px solid #b5121b; font-size: 12px; color: #666; display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
-</style></head><body>
-<header>${logo ? `<img src="${logo}" alt="Amor em Foco">` : "<strong>AMOR EM FOCO</strong>"}</header>
-<h1>${esc(titulo)}</h1>
-<p class="sub">${esc(subtitulo)}</p>
-${blocos}
-<footer><span><b>ASSOCIAÇÃO AMOR EM FOCO</b> · CNPJ 53.757.788/0001-41</span><span>${esc(rodape)}</span></footer>
-</body></html>`;
+export async function gerarDocumentoPdf({ titulo, subtitulo, secoes, rodape }) {
+  return criarPdf({ titulo, subtitulo, secoes, rodape, logo: await logoEmbutida() });
 }
 
-const arquivo = (html, nome) => new File([html], nome, { type: "text/html" });
+const arquivo = (pdf, nome) => new File([pdf], nome, { type: "application/pdf" });
 const hoje = () => new Date().toLocaleDateString("pt-BR");
 
 // Archived when the Financeiro gives the review, so the plan and the review stay together.
 export async function arquivarPlano(acao, user) {
   const respostas = acao.plano || {};
   const status = PLANO_STATUS[acao.planoStatus]?.label || acao.planoStatus;
-  const html = await gerarHtml({
+  const pdf = await gerarDocumentoPdf({
     titulo: "Plano de Ação",
     subtitulo: `${acao.nome} · ${acao.data}${acao.local ? ` · ${acao.local}` : ""}`,
     secoes: [
@@ -154,7 +127,7 @@ export async function arquivarPlano(acao, user) {
     ],
     rodape: `Gerado pelo AEF Hub em ${hoje()}`,
   });
-  return enviarDocumento(arquivo(html, `Plano de Ação — ${acao.nome} (${acao.data}).html`), {
+  return enviarDocumento(arquivo(pdf, `Plano de Ação — ${acao.nome} (${acao.data}).pdf`), {
     categoria: "acoes", origem: "plano_acao", acaoId: acao.id, responsavel: acao.responsavel || "", dados: { plano: respostas, status: acao.planoStatus },
   });
 }
@@ -163,7 +136,7 @@ export async function arquivarPlano(acao, user) {
 export async function gerarRelatorioFinal(acao, { presentes, ausentes, respostas, user }) {
   const rel = acao.relatorio || {};
   const orcado = acao.plano?.orcamento;
-  const html = await gerarHtml({
+  const pdf = await gerarDocumentoPdf({
     titulo: "Relatório Final",
     subtitulo: `${acao.nome} · ${acao.data}${acao.local ? ` · ${acao.local}` : ""}`,
     secoes: [
@@ -186,7 +159,7 @@ export async function gerarRelatorioFinal(acao, { presentes, ausentes, respostas
     ],
     rodape: `Entregue por ${user?.name || "—"} em ${hoje()} · AEF Hub`,
   });
-  return enviarDocumento(arquivo(html, `Relatório Final — ${acao.nome} (${acao.data}).html`), {
+  return enviarDocumento(arquivo(pdf, `Relatório Final — ${acao.nome} (${acao.data}).pdf`), {
     categoria: "acoes", origem: "relatorio_final", acaoId: acao.id, responsavel: user?.name || "", dados: { relatorio: respostas },
   });
 }
