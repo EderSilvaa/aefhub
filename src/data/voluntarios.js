@@ -41,6 +41,16 @@ export async function listVoluntarios() {
   return data.map(fromRow);
 }
 
+// RH adds someone by hand (not through the site form): starts as "novo", origin "hub".
+export async function createVoluntario({ nome, whatsapp, email, area, formacao }) {
+  const { data, error } = await supabase.from("voluntarios").insert({
+    nome: nome.trim(), whatsapp: whatsapp || null, email: email?.trim().toLowerCase() || null,
+    area: area || null, formacao: formacao?.trim() || null, status: "novo", origem: "hub",
+  }).select().single();
+  if (error) throw error;
+  return fromRow(data);
+}
+
 // RH edits: area, formacao, status, observacoes, whatsapp, foto_path.
 export async function updateVoluntario(id, fields) {
   const { data, error } = await supabase.from("voluntarios").update(fields).eq("id", id).select().single();

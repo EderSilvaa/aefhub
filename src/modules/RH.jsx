@@ -2,17 +2,17 @@ import { useEffect, useState } from "react";
 import { Icon } from "@/components/Icon";
 import { marketingDateLabel } from "@/data/marketing";
 import { RH_PARTNERS } from "@/data/rh";
-import { useRefreshResumo, useVoluntarios, useVoluntariosActions } from "@/data/VoluntariosContext";
+import { useAdicionarVoluntario, useRefreshResumo, useVoluntarios, useVoluntariosActions } from "@/data/VoluntariosContext";
 import {
   acaoErrorMessage, addOcorrencias, FEEDBACK_DIAS, feedbackAberto, listAcoes, listEquipe, listFeedbacks, listOcorrencias,
   TIPOS_REGISTRO, tipoRegistro, updateOcorrencia, volId,
 } from "@/data/acoes";
-import { SEM_AREA } from "@/data/voluntarios";
+import { createVoluntario, SEM_AREA, voluntarioErrorMessage } from "@/data/voluntarios";
 import { motivoAviso, sugerePenalidade, VolAvatar, VoluntarioFicha } from "@/modules/VoluntarioFicha";
 import { RHPerfil } from "@/modules/RHPerfil";
 import { RHReconhecimento } from "@/modules/RHReconhecimento";
 import { ACCESS_PROFILES } from "@/lib/access";
-import { formatarTelefone } from "@/lib/format";
+import { formatarTelefone, soDigitos } from "@/lib/format";
 import { Acessos } from "@/modules/Acessos";
 import "../rh.css";
 
@@ -106,6 +106,57 @@ const novoDoSite = person => person.origem === "site" && statusDoVoluntario(pers
 const statusDoVoluntario = person => person.status || (person.penalizado ? "penalizado" : person.novato ? "novo" : person.verified ? "ativo" : "inativo");
 
 const AREAS_PADRAO = ["Operações", "Logística", "Alimentação", "Saúde", "Jurídico", "Marketing"];
+const semAcento = value => String(value).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+
+// RH registers someone by hand (who came by WhatsApp, an event, a referral).
+function NovoVoluntario({ areas, volunteers, onCreated, onCancel }) {
+  const adicionar = useAdicionarVoluntario();
+  const real = !!useVoluntariosActions();
+  const [draft, setDraft] = useState({ nome: "", whatsapp: "", email: "", area: "", formacao: "" });
+  const [erro, setErro] = useState("");
+  const [busy, setBusy] = useState(false);
+  const campo = key => event => setDraft(prev => ({ ...prev, [key]: event.target.value }));
+  const submit = async event => {
+    event.preventDefault();
+    const nome = draft.nome.trim().replace(/\s+/g, " ");
+    let whatsapp = soDigitos(draft.whatsapp);
+    if (whatsapp.length > 11 && whatsapp.startsWith("55")) whatsapp = whatsapp.slice(2);
+    if (nome.length < 3) { setErro("Escreva o nome completo."); return; }
+    if (whatsapp.length < 10 || whatsapp.length > 11) { setErro("WhatsApp com DDD, ex.: (91) 98123-4567."); return; }
+    const repetido = volunteers.find(person => soDigitos(person.whatsapp || person.telefone).endsWith(whatsapp));
+    if (repetido) { setErro(`Esse WhatsApp já é de ${repetido.name}.`); return; }
+    setBusy(true); setErro("");
+    try {
+      const fields = { nome, whatsapp, email: draft.email, area: draft.area, formacao: draft.formacao };
+      const novo = real
+        ? await createVoluntario(fields)
+        : { id: `demo-${Date.now()}`, name: nome, area: draft.area || SEM_AREA, rawArea: draft.area, formation: draft.formacao.trim(), actions: 0, initials: nome.split(" ").map(p => p[0]).slice(0, 2).join("").toUpperCase(), verified: false, novato: true, penalizado: false, status: "novo", origem: "hub", whatsapp, email: draft.email.trim(), telefone: "", cadastradoEm: new Date().toISOString() };
+      adicionar(novo);
+      onCreated(novo);
+    } catch (error) {
+      setErro(voluntarioErrorMessage(error));
+      setBusy(false);
+    }
+  };
+  return (
+    <form onSubmit={submit} className="aef-rh__panel aef-rh__panel--pad aef-rh__form" aria-labelledby="rh-novo-titulo">
+      <h2 id="rh-novo-titulo" className="aef-rh__h2">Novo voluntário</h2>
+      <p className="aef-rh__hint" style={{ marginBottom: "var(--space-sm)" }}>Para quem chegou fora do site. Entra como Novo; depois de conversar, mude para Ativo na ficha.</p>
+      <div className="aef-rh__form-grid aef-rh__form-grid--3">
+        <div className="aef-rh__field"><label className="aef-rh__label" htmlFor="rh-novo-nome">Nome completo</label><input id="rh-novo-nome" className="aef-rh__input" autoComplete="off" value={draft.nome} onChange={campo("nome")} required /></div>
+        <div className="aef-rh__field"><label className="aef-rh__label" htmlFor="rh-novo-whats">WhatsApp</label><input id="rh-novo-whats" className="aef-rh__input" inputMode="tel" placeholder="(91) 98123-4567" value={draft.whatsapp} onChange={campo("whatsapp")} required /></div>
+        <div className="aef-rh__field"><label className="aef-rh__label" htmlFor="rh-novo-email">E-mail (opcional)</label><input id="rh-novo-email" className="aef-rh__input" type="email" value={draft.email} onChange={campo("email")} /></div>
+        <div className="aef-rh__field"><label className="aef-rh__label" htmlFor="rh-novo-area">Área</label><select id="rh-novo-area" className="aef-rh__select" value={draft.area} onChange={campo("area")}><option value="">Definir depois</option>{areas.map(area => <option key={area}>{area}</option>)}</select></div>
+        <div className="aef-rh__field"><label className="aef-rh__label" htmlFor="rh-novo-formacao">Formação ou profissão (opcional)</label><input id="rh-novo-formacao" className="aef-rh__input" value={draft.formacao} onChange={campo("formacao")} /></div>
+      </div>
+      {erro && <p className="aef-rh__row-alert" role="alert" style={{ marginTop: "var(--space-sm)" }}>{erro}</p>}
+      <div className="aef-rh__form-actions">
+        <button type="button" className="aef-rh__btn aef-rh__btn--outline" onClick={onCancel} disabled={busy}>Cancelar</button>
+        <button type="submit" className="aef-rh__btn aef-rh__btn--primary" disabled={busy}>{busy ? "Salvando…" : "Cadastrar"}</button>
+      </div>
+    </form>
+  );
+}
 
 export function RHNetwork({ mobile, members = [], user }) {
   const volunteers = useVoluntarios();
@@ -117,8 +168,11 @@ export function RHNetwork({ mobile, members = [], user }) {
   const [statusFilter, setStatusFilter] = useState("todos");
   const [search, setSearch] = useState("");
   const [limit, setLimit] = useState(REDE_PAGE);
-  const normalizedSearch = search.trim().toLowerCase();
-  const matches = values => !normalizedSearch || values.filter(Boolean).some(value => String(value).toLowerCase().includes(normalizedSearch));
+  const [criando, setCriando] = useState(false);
+  const normalizedSearch = semAcento(search.trim());
+  const matches = values => !normalizedSearch || values.filter(Boolean).some(value => semAcento(value).includes(normalizedSearch));
+  // the companies list is still sample data: show it only in demo mode
+  const tipos = Object.entries(REDE_TIPOS).filter(([value]) => value !== "parceiros" || !voluntariosActions);
 
   const lists = {
     voluntarios: {
@@ -157,7 +211,7 @@ export function RHNetwork({ mobile, members = [], user }) {
   const novosDoSite = volunteers.filter(novoDoSite).length;
   const filtered = filter !== "Todos" || statusFilter !== "todos" || normalizedSearch;
 
-  const changeType = value => { setEntityType(value); setFilter("Todos"); setStatusFilter("todos"); setSearch(""); setLimit(REDE_PAGE); };
+  const changeType = value => { setCriando(false); setEntityType(value); setFilter("Todos"); setStatusFilter("todos"); setSearch(""); setLimit(REDE_PAGE); };
   const changeFilter = value => { setFilter(value); setLimit(REDE_PAGE); };
   const clearFilters = () => { setFilter("Todos"); setStatusFilter("todos"); setSearch(""); setLimit(REDE_PAGE); };
 
@@ -168,11 +222,18 @@ export function RHNetwork({ mobile, members = [], user }) {
           <h1 className="aef-rh__title">Rede Amor em Foco</h1>
           <p className="aef-rh__desc">Voluntários, membros, empresas e instituições que constroem a história da organização.</p>
         </div>
-        <button type="button" aria-label="Novo cadastro" className="aef-rh__btn aef-rh__btn--primary"><span aria-hidden="true"><Icon name="plus" size={15} /></span>{!mobile && "Novo cadastro"}</button>
+        {canEditVolunteers && entityType === "voluntarios" && (
+          <button type="button" aria-label="Novo voluntário" aria-expanded={criando} className="aef-rh__btn aef-rh__btn--primary" onClick={() => setCriando(value => !value)}><span aria-hidden="true"><Icon name="plus" size={15} /></span>{!mobile && "Novo voluntário"}</button>
+        )}
       </div>
 
+      {criando && entityType === "voluntarios" && (
+        <NovoVoluntario areas={knownAreas} volunteers={volunteers} onCancel={() => setCriando(false)}
+          onCreated={novo => { setCriando(false); clearFilters(); setOpenId(novo.id); }} />
+      )}
+
       <nav className="aef-rh__segments aef-rh__segments--wide" aria-label="Tipo de vínculo">
-        {Object.entries(REDE_TIPOS).map(([value, cfg]) => (
+        {tipos.map(([value, cfg]) => (
           <button key={value} type="button" className="aef-rh__segment" aria-pressed={entityType === value} onClick={() => changeType(value)}>
             {cfg.label}<span className="aef-rh__segment-count">{lists[value].all.length}</span>
           </button>
@@ -298,7 +359,7 @@ export function RHOverview({ attendance, feedbackPending, openOccurrences, onNav
         { label: "Ativos", value: active, detail: "Participaram ao menos uma vez" },
         { label: "Novos cadastros", value: newVolunteers, detail: "Aguardando integração" },
         { label: "Inativos", value: inactive, detail: "Sem participação registrada" },
-        { label: "Frequência", value: `${attendanceRate}%`, detail: `${absences} faltas registradas` },
+        { label: "Frequência", value: confirmed ? `${attendanceRate}%` : "—", detail: confirmed ? `${absences} ${absences === 1 ? "falta registrada" : "faltas registradas"}` : "Nenhuma ação finalizada ainda" },
       ]} />
 
       <div className="aef-rh__grid aef-rh__grid--wide">

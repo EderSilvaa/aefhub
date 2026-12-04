@@ -7,6 +7,7 @@ const VoluntariosContext = createContext(demoVolunteers);
 const VoluntariosActionsContext = createContext(null);
 const ResumoRefreshContext = createContext(() => {});
 const FaltandoContext = createContext(() => {});
+const AdicionarContext = createContext(() => {});
 
 // Demo mode: people who signed up on the public page (localStorage) join the sample list,
 // so the team, attendance and the final report show their names.
@@ -52,6 +53,7 @@ export function VoluntariosProvider({ enabled, children }) {
   const [resumo, setResumo] = useState({});
   const [registros, setRegistros] = useState({});
   const [demoExtras, setDemoExtras] = useState(() => (enabled ? [] : demoInscritos()));
+  const [demoNovos, setDemoNovos] = useState([]);
 
   const refreshResumo = useCallback(() => {
     listResumoVoluntarios().then(setResumo).catch(() => {});
@@ -89,6 +91,12 @@ export function VoluntariosProvider({ enabled, children }) {
     setList(prev => prev.map(item => (item.id === updated.id ? updated : item)));
   }, []);
 
+  // a volunteer the RH just registered by hand (demo mode keeps it only until reload)
+  const adicionar = useCallback(person => {
+    if (enabled) setList(prev => [...prev, person].sort((a, b) => a.name.localeCompare(b.name)));
+    else setDemoNovos(prev => [...prev, person]);
+  }, [enabled]);
+
   // fetch signed links only for photos on screen, once each
   const requestFotos = useCallback(paths => {
     const missing = paths.filter(path => path && !requested.current.has(path));
@@ -101,7 +109,7 @@ export function VoluntariosProvider({ enabled, children }) {
 
   const actions = useMemo(() => (enabled ? { replace, requestFotos, fotoUrls } : null), [enabled, replace, requestFotos, fotoUrls]);
 
-  const base = useMemo(() => (enabled ? list : [...demoVolunteers, ...demoExtras]), [enabled, list, demoExtras]);
+  const base = useMemo(() => (enabled ? list : [...demoVolunteers, ...demoExtras, ...demoNovos]), [enabled, list, demoExtras, demoNovos]);
   const value = useMemo(() => base.map(person => comResumo(person, resumo, registros)), [base, resumo, registros]);
 
   return (
@@ -109,7 +117,9 @@ export function VoluntariosProvider({ enabled, children }) {
       <VoluntariosActionsContext.Provider value={actions}>
         <ResumoRefreshContext.Provider value={refreshResumo}>
           <FaltandoContext.Provider value={faltando}>
-            {children}
+            <AdicionarContext.Provider value={adicionar}>
+              {children}
+            </AdicionarContext.Provider>
           </FaltandoContext.Provider>
         </ResumoRefreshContext.Provider>
       </VoluntariosActionsContext.Provider>
@@ -129,6 +139,11 @@ export function useVoluntariosActions() {
 // call after finishing an action so lists and fichas show the new history
 export function useRefreshResumo() {
   return useContext(ResumoRefreshContext);
+}
+
+// call with a volunteer just created so every screen lists it
+export function useAdicionarVoluntario() {
+  return useContext(AdicionarContext);
 }
 
 // call with volunteer ids a screen could not find: the list is reloaded once for them

@@ -113,12 +113,12 @@ export function Acessos({ currentUser, users, onSaveUser, onToggleUserStatus, on
       return;
     }
     if (!draft.allowedModules.length) {
-      setFeedback("Selecione pelo menos um modulo liberado.");
+      setFeedback("Selecione pelo menos um módulo liberado.");
       return;
     }
     const duplicate = users.find(item => normalizeEmail(item.email) === normalizeEmail(draft.email) && item.id !== draft.id);
     if (duplicate) {
-      setFeedback("Ja existe um usuario com este e-mail.");
+      setFeedback("Já existe um usuário com este e-mail.");
       return;
     }
     const wasCreating = creating;
@@ -155,27 +155,27 @@ export function Acessos({ currentUser, users, onSaveUser, onToggleUserStatus, on
           <div style={{ color: C.textSecondary, fontSize: 14, maxWidth: 760, lineHeight: 1.6 }}>
             {remote
               ? "Quem está nesta lista e ativo entra no AEF Hub com a conta Google do e-mail cadastrado, vendo só os módulos liberados."
-              : "Gestao front-first de usuarios, perfis e modulos liberados. Ideal para desenhar a operacao antes da integracao com backend."}
+              : "Modo de demonstração: as mudanças aqui ficam só neste navegador."}
           </div>
         </div>
         <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
           <button onClick={startCreate} style={{ background: C.red, color: C.white, border: "none", borderRadius: 10, padding: "12px 16px", fontSize: 13, fontWeight: 600, cursor: "pointer" }}>
-            Novo usuario
+            Novo usuário
           </button>
           {!remote && (
-          <button onClick={() => { onResetUsers(); setFeedback("Diretorio restaurado para o padrao."); }} style={{ background: C.white, color: C.text, border: `1px solid ${C.border}`, borderRadius: 10, padding: "12px 16px", fontSize: 13, fontWeight: 600, cursor: "pointer" }}>
-            Restaurar padrao
+          <button onClick={() => { onResetUsers(); setFeedback("Lista restaurada para o padrão."); }} style={{ background: C.white, color: C.text, border: `1px solid ${C.border}`, borderRadius: 10, padding: "12px 16px", fontSize: 13, fontWeight: 600, cursor: "pointer" }}>
+            Restaurar padrão
           </button>
           )}
         </div>
       </div>
 
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 14, marginBottom: 20 }}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))", gap: 14, marginBottom: 20 }}>
         {[
-          { label: "Usuarios cadastrados", value: String(users.length) },
-          { label: "Usuarios ativos", value: String(activeUsers) },
+          { label: "Usuários cadastrados", value: String(users.length) },
+          { label: "Usuários ativos", value: String(activeUsers) },
           { label: "Perfis em uso", value: String(new Set(users.map(item => item.profileId)).size) },
-          { label: "Acessos customizados", value: String(customAccessCount) },
+          { label: "Acessos personalizados", value: String(customAccessCount) },
         ].map(card => (
           <div key={card.label} style={{ background: C.surface, border: `1px solid ${C.border}`, borderRadius: 16, padding: "16px 18px" }}>
             <div style={{ color: C.textTertiary, fontSize: 11, letterSpacing: 1.2, textTransform: "uppercase", marginBottom: 10 }}>{card.label}</div>
@@ -190,14 +190,14 @@ export function Acessos({ currentUser, users, onSaveUser, onToggleUserStatus, on
         </div>
       )}
 
-      <div style={{ display: "grid", gridTemplateColumns: "minmax(300px, 420px) minmax(0, 1fr)", gap: 20, alignItems: "start" }}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 340px), 1fr))", gap: 20, alignItems: "start" }}>
         <div style={{ background: C.surface, border: `1px solid ${C.border}`, borderRadius: 18, overflow: "hidden" }}>
           <div style={{ padding: "16px 18px", borderBottom: `1px solid ${C.borderLight}` }}>
-            <div style={{ fontSize: 12, fontWeight: 700, color: C.textTertiary, letterSpacing: 1.2, textTransform: "uppercase", marginBottom: 10 }}>Diretorio de usuarios</div>
+            <div style={{ fontSize: 12, fontWeight: 700, color: C.textTertiary, letterSpacing: 1.2, textTransform: "uppercase", marginBottom: 10 }}>Diretório de usuários</div>
             <input
               value={search}
               onChange={e => setSearch(e.target.value)}
-              placeholder="Buscar por nome, e-mail ou perfil..."
+              placeholder="Buscar por nome, e-mail ou perfil…"
               style={{ width: "100%", padding: "12px 14px", borderRadius: 10, border: `1px solid ${C.border}`, background: C.bg, fontSize: 13, fontFamily: FONT_BODY, boxSizing: "border-box" }}
             />
           </div>
@@ -239,7 +239,7 @@ export function Acessos({ currentUser, users, onSaveUser, onToggleUserStatus, on
               );
             })}
             {!filteredUsers.length && (
-              <div style={{ padding: 18, color: C.textSecondary, fontSize: 13 }}>Nenhum usuario encontrado para esse filtro.</div>
+              <div style={{ padding: 18, color: C.textSecondary, fontSize: 13 }}>Nenhum usuário encontrado para essa busca.</div>
             )}
           </div>
         </div>
@@ -248,10 +248,10 @@ export function Acessos({ currentUser, users, onSaveUser, onToggleUserStatus, on
           <div style={{ display: "flex", justifyContent: "space-between", gap: 12, alignItems: "flex-start", marginBottom: 18, flexWrap: "wrap" }}>
             <div>
               <div style={{ fontFamily: FONT_DISPLAY, fontSize: 24, color: C.text, marginBottom: 4 }}>
-                {creating ? "Novo usuario" : selectedUser ? selectedUser.name : "Configurar acesso"}
+                {creating ? "Novo usuário" : selectedUser ? selectedUser.name : "Configurar acesso"}
               </div>
               <div style={{ color: C.textSecondary, fontSize: 13 }}>
-                {creating ? "Defina o perfil inicial e os modulos liberados." : "Ajuste perfil, area, status e modulos disponiveis para esse usuario."}
+                {creating ? "Defina o perfil inicial e os módulos liberados." : "Ajuste perfil, área, status e módulos liberados para esse usuário."}
               </div>
             </div>
             {!creating && selectedUser && (
@@ -264,20 +264,20 @@ export function Acessos({ currentUser, users, onSaveUser, onToggleUserStatus, on
                   border: "none", borderRadius: 10, padding: "11px 14px", fontSize: 12, fontWeight: 700, cursor: "pointer",
                 }}
               >
-                {selectedUser.active ? "Desativar usuario" : "Reativar usuario"}
+                {selectedUser.active ? "Desativar usuário" : "Reativar usuário"}
               </button>
             )}
           </div>
 
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 14 }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 220px), 1fr))", gap: 14 }}>
             {[
-              { label: "Nome completo", key: "name", type: "text", placeholder: "Ex: Julia Souza" },
+              { label: "Nome completo", key: "name", type: "text", placeholder: "Ex.: Júlia Souza" },
               { label: "E-mail", key: "email", type: "email", placeholder: "julia@amoremfoco.org" },
-              { label: "Senha temporaria", key: "password", type: "text", placeholder: "amor123" },
+              { label: "Senha temporária", key: "password", type: "text", placeholder: "amor123" },
               { label: "Cargo", key: "position", type: "text", placeholder: "Coordenadora Financeira" },
-              { label: "Area", key: "department", type: "text", placeholder: "Financeiro" },
+              { label: "Área", key: "department", type: "text", placeholder: "Financeiro" },
               { label: "Telefone", key: "phone", type: "text", placeholder: "(91) 9 0000-0000" },
-              { label: "Cidade", key: "city", type: "text", placeholder: "Belem, PA" },
+              { label: "Cidade", key: "city", type: "text", placeholder: "Belém, PA" },
             ].filter(field => !(remote && field.key === "password")).map(field => (
               <div key={field.key}>
                 <div style={{ fontSize: 12, fontWeight: 600, color: C.textSecondary, marginBottom: 8 }}>{field.label}</div>
@@ -292,7 +292,7 @@ export function Acessos({ currentUser, users, onSaveUser, onToggleUserStatus, on
             ))}
           </div>
 
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 14, marginTop: 16 }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 220px), 1fr))", gap: 14, marginTop: 16 }}>
             <div>
               <div style={{ fontSize: 12, fontWeight: 600, color: C.textSecondary, marginBottom: 8 }}>Perfil</div>
               <select
@@ -313,7 +313,7 @@ export function Acessos({ currentUser, users, onSaveUser, onToggleUserStatus, on
                   checked={draft.active}
                   onChange={e => setDraft(prev => ({ ...prev, active: e.target.checked }))}
                 />
-                <span style={{ fontSize: 13, color: C.text }}>{draft.active ? "Usuario ativo" : "Usuario inativo"}</span>
+                <span style={{ fontSize: 13, color: C.text }}>{draft.active ? "Usuário ativo" : "Usuário inativo"}</span>
               </div>
             </div>
           </div>
@@ -321,17 +321,17 @@ export function Acessos({ currentUser, users, onSaveUser, onToggleUserStatus, on
           <div style={{ marginTop: 20 }}>
             <div style={{ display: "flex", justifyContent: "space-between", gap: 10, alignItems: "center", marginBottom: 10, flexWrap: "wrap" }}>
               <div>
-                <div style={{ fontSize: 12, fontWeight: 700, color: C.textSecondary }}>Modulos liberados</div>
-                <div style={{ fontSize: 12, color: C.textTertiary }}>Voce pode manter o perfil padrao ou customizar o acesso por usuario.</div>
+                <div style={{ fontSize: 12, fontWeight: 700, color: C.textSecondary }}>Módulos liberados</div>
+                <div style={{ fontSize: 12, color: C.textTertiary }}>Mantenha o padrão do perfil ou personalize o acesso de cada usuário.</div>
               </div>
               <button
                 onClick={() => setDraft(prev => ({ ...prev, allowedModules: [...(ACCESS_PROFILES[prev.profileId]?.modules || ["dashboard"])] }))}
                 style={{ background: C.white, color: C.text, border: `1px solid ${C.border}`, borderRadius: 10, padding: "9px 12px", fontSize: 12, fontWeight: 600, cursor: "pointer" }}
               >
-                Usar padrao do perfil
+                Usar padrão do perfil
               </button>
             </div>
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 10 }}>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 160px), 1fr))", gap: 10 }}>
               {NAV_ITEMS.map(item => (
                 <label key={item.id} style={{ display: "flex", alignItems: "center", gap: 10, padding: "11px 12px", borderRadius: 12, border: `1px solid ${C.border}`, background: draft.allowedModules.includes(item.id) ? "#FFF5F5" : C.bg, cursor: "pointer" }}>
                   <input
@@ -348,7 +348,7 @@ export function Acessos({ currentUser, users, onSaveUser, onToggleUserStatus, on
 
           <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: 22 }}>
             <button onClick={handleSave} disabled={saving} aria-busy={saving} style={{ background: C.red, color: C.white, border: "none", borderRadius: 10, padding: "12px 16px", fontSize: 13, fontWeight: 700, cursor: saving ? "wait" : "pointer", opacity: saving ? 0.6 : 1 }}>
-              {saving ? "Salvando…" : creating ? "Criar usuario" : "Salvar alteracoes"}
+              {saving ? "Salvando…" : creating ? "Criar usuário" : "Salvar alterações"}
             </button>
             <button
               onClick={() => {
