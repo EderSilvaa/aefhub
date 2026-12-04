@@ -1,10 +1,10 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { getModuleLabel } from "@/lib/access";
 import { acaoErrorMessage, feedbackAberto, historicoMembro, listFeedbacks } from "@/data/acoes";
 import { atualizarMeuContato, definirEntrada, desdeLabel, tempoDeCasa } from "@/data/membros";
 import { supabase } from "@/lib/supabase";
 import { FeedbackDialog } from "@/modules/AcaoEquipe";
-import { C, FONT_BODY } from "@/lib/theme";
+import { Icon } from "@/components/Icon";
 import "../profile.css";
 
 // ─── PROFILE DRAWER ──────────────────────────────────────────────────────────
@@ -14,51 +14,81 @@ export const CARGOS_OPCOES = [
   "Saúde", "Jurídico", "Educação", "Voluntário(a)", "Outro",
 ];
 
-export function Profile({ user, onClose, onLogout, onUpdateUser }) {
-  const [editing, setEditing] = useState(false);
-  const [form, setForm] = useState({
-    email: user.email || "",
-    telefone: user.telefone || user.phone || "",
-    cidade: user.cidade || user.city || "",
-  });
-  const [draft, setDraft] = useState({ ...form });
+const contatoDe = user => ({
+  telefone: user.telefone || user.phone || "",
+  cidade: user.cidade || user.city || "",
+});
 
+// what this person did in one action, in a word
+const hojeISO = () => new Date().toLocaleDateString("sv-SE");
+const ehProxima = h => h.status !== "concluída" && h.dataISO >= hojeISO();
+const situacao = h => {
+  if (ehProxima(h)) return { texto: "Vai participar", tom: "proxima" };
+  if (h.status !== "concluída") return { texto: "Falta finalizar", tom: "neutra" };
+  if (h.presenca === "presente") return { texto: h.papel === "organizador" ? "Organizou" : "Participou", tom: "feita" };
+  if (h.presenca === "justificada") return { texto: "Justificou", tom: "neutra" };
+  if (h.presenca === "falta") return { texto: "Faltou", tom: "neutra" };
+  return { texto: "Sem presença", tom: "neutra" };
+};
+
+export function Profile({ user, onClose, onLogout, onUpdateUser }) {
+  const closeRef = useRef(null);
+  const [feedbackDe, setFeedbackDe] = useState(null);
+
+  // Esc closes the drawer (unless the feedback window is open on top of it)
   useEffect(() => {
-    const nextForm = {
-      email: user.email || "",
-      telefone: user.telefone || user.phone || "",
-      cidade: user.cidade || user.city || "",
-    };
-    setForm(nextForm);
-    setDraft(nextForm);
-    setEditing(false);
+    closeRef.current?.focus();
+    const onKey = e => { if (e.key === "Escape" && !feedbackDe) onClose(); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose, feedbackDe]);
+
+  // ── contact: phone and city are the person's own to change; e-mail is the login
+  const [contato, setContato] = useState(() => contatoDe(user));
+  const [editando, setEditando] = useState(false);
+  const [rascunho, setRascunho] = useState(contato);
+  const [contatoErro, setContatoErro] = useState("");
+  const [salvandoContato, setSalvandoContato] = useState(false);
+  useEffect(() => {
+    const novo = contatoDe(user);
+    setContato(novo);
+    setRascunho(novo);
+    setEditando(false);
   }, [user]);
 
-  // the member's own actions, from Operações (organized, took part, coming up)
-  const [historico, setHistorico] = useState(null);
-  const [meusFeedbacks, setMeusFeedbacks] = useState([]);
-  const [feedbackDe, setFeedbackDe] = useState(null);
-  useEffect(() => {
-    let alive = true;
-    historicoMembro(user.id).then(rows => { if (alive) setHistorico(rows); }).catch(() => { if (alive) setHistorico([]); });
-    listFeedbacks().then(rows => { if (alive) setMeusFeedbacks(rows.filter(f => f.membroId === user.id)); }).catch(() => {});
-    return () => { alive = false; };
-  }, [user.id]);
-  const feedbackDoUsuario = acaoId => meusFeedbacks.find(f => f.acaoId === acaoId);
+  const salvarContato = async e => {
+    e.preventDefault();
+    const novo = { email: user.email || "", telefone: rascunho.telefone.trim(), cidade: rascunho.cidade.trim() };
+    setSalvandoContato(true); setContatoErro("");
+    try {
+      if (supabase) await atualizarMeuContato(novo);
+    } catch (error) {
+      setContatoErro(acaoErrorMessage(error));
+      setSalvandoContato(false);
+      return;
+    }
+    setSalvandoContato(false);
+    setContato({ telefone: novo.telefone, cidade: novo.cidade });
+    onUpdateUser({ ...user, telefone: novo.telefone, phone: novo.telefone, cidade: novo.cidade, city: novo.cidade });
+    setEditando(false);
+  };
+  const cancelarContato = () => { setContatoErro(""); setRascunho(contato); setEditando(false); };
 
-  // the day this person joined Amor em Foco, which the time-in-the-org badge counts from
+  // ── the day this person joined Amor em Foco, which the time-in-the-org badge counts from
   const desde = user.noAmorDesde || null;
   const tempo = tempoDeCasa(desde);
-  const hojeISO = new Date().toLocaleDateString("sv-SE");
+  const hoje = hojeISO();
   const [editDesde, setEditDesde] = useState(false);
   const [draftDesde, setDraftDesde] = useState(desde || "");
   const [desdeErro, setDesdeErro] = useState("");
   const [salvandoDesde, setSalvandoDesde] = useState(false);
-  const salvarDesde = async () => {
-    if (draftDesde && (draftDesde > hojeISO || draftDesde < "2000-01-01")) { setDesdeErro("Informe uma data entre 2000 e hoje."); return; }
+  const salvarDesde = async e => {
+    e.preventDefault();
+    if (!draftDesde) { setDesdeErro("Escolha a data."); return; }
+    if (draftDesde > hoje || draftDesde < "2000-01-01") { setDesdeErro("Informe uma data entre 2000 e hoje."); return; }
     setSalvandoDesde(true); setDesdeErro("");
     try {
-      const salvo = supabase ? await definirEntrada(draftDesde) : (draftDesde || null);
+      const salvo = supabase ? await definirEntrada(draftDesde) : draftDesde;
       onUpdateUser({ ...user, noAmorDesde: salvo });
       setEditDesde(false);
     } catch (error) {
@@ -67,52 +97,31 @@ export function Profile({ user, onClose, onLogout, onUpdateUser }) {
       setSalvandoDesde(false);
     }
   };
+  const abrirDesde = () => { setDraftDesde(desde || ""); setDesdeErro(""); setEditDesde(true); };
 
-  const feitas = (historico || []).filter(h => h.status === "concluída" && h.presenca === "presente");
-  const profileStats = [
-    { label: "Ações organizadas", value: historico ? feitas.filter(h => h.papel === "organizador").length : "…" },
-    { label: "Ações como voluntário", value: historico ? feitas.filter(h => h.papel === "voluntario").length : "…" },
-    { label: "Próximas ações", value: historico ? historico.filter(h => h.status !== "concluída").length : "…" },
-    { label: "Última ação", value: feitas[0]?.data || "Nenhuma" },
+  // ── the member's own actions, from Operações (organized, took part, coming up)
+  const [historico, setHistorico] = useState(null);
+  const [meusFeedbacks, setMeusFeedbacks] = useState([]);
+  useEffect(() => {
+    let alive = true;
+    historicoMembro(user.id).then(rows => { if (alive) setHistorico(rows); }).catch(() => { if (alive) setHistorico([]); });
+    listFeedbacks().then(rows => { if (alive) setMeusFeedbacks(rows.filter(f => f.membroId === user.id)); }).catch(() => {});
+    return () => { alive = false; };
+  }, [user.id]);
+  const feedbackDoUsuario = acaoId => meusFeedbacks.find(f => f.acaoId === acaoId);
+
+  const lista = historico || [];
+  const feitas = lista.filter(h => h.status === "concluída" && h.presenca === "presente");
+  const numeros = [
+    { label: "organizou", value: feitas.filter(h => h.papel === "organizador").length },
+    { label: "participou", value: feitas.filter(h => h.papel !== "organizador").length },
+    { label: lista.filter(ehProxima).length === 1 ? "próxima" : "próximas", value: lista.filter(ehProxima).length },
   ];
+  const [verTodas, setVerTodas] = useState(false);
+  const LIMITE = 5;
+  const visiveis = verTodas ? lista : lista.slice(0, LIMITE);
 
-  const inputStyle = {
-    width: "100%", padding: "9px 12px",
-    border: `1.5px solid ${C.red}`, borderRadius: 8,
-    fontSize: 13, color: C.text, background: "#FEF2F2",
-    outline: "none", fontFamily: FONT_BODY, boxSizing: "border-box",
-  };
-
-  const [contatoErro, setContatoErro] = useState("");
-  const [salvandoContato, setSalvandoContato] = useState(false);
-  const handleSave = async () => {
-    const novoForm = { ...draft, telefone: draft.telefone.trim(), cidade: draft.cidade.trim() };
-    setSalvandoContato(true); setContatoErro("");
-    try {
-      if (supabase) await atualizarMeuContato(novoForm);
-    } catch (error) {
-      setContatoErro(acaoErrorMessage(error));
-      setSalvandoContato(false);
-      return;
-    }
-    setSalvandoContato(false);
-    setForm(novoForm);
-    onUpdateUser({
-      ...user,
-      email: novoForm.email,
-      telefone: novoForm.telefone,
-      phone: novoForm.telefone,
-      cidade: novoForm.cidade,
-      city: novoForm.cidade,
-    });
-    setEditing(false);
-  };
-
-  const handleCancel = () => {
-    setContatoErro("");
-    setDraft({ ...form });
-    setEditing(false);
-  };
+  const subtitulo = [user.position, user.department].filter(Boolean).join(" · ");
 
   return (
     <>
@@ -120,150 +129,154 @@ export function Profile({ user, onClose, onLogout, onUpdateUser }) {
 
       <aside className="aef-prof" role="dialog" aria-modal="true" aria-labelledby="prof-name">
         <header className="aef-prof__head">
-          <div className="aef-prof__head-top">
-            <span className="aef-prof__avatar" aria-hidden="true">{user.initials}</span>
-            <button type="button" className="aef-prof__close" onClick={onClose}>Fechar</button>
-          </div>
-          <h2 id="prof-name" className="aef-prof__name">{user.name}</h2>
-          <div className="aef-prof__tags">
-            <span className="aef-prof__tag">{user.profileLabel}</span>
-            <span className="aef-prof__tag">{user.department}</span>
-            {tempo
-              ? <span className="aef-prof__tag aef-prof__tag--casa" title={`No Amor em Foco desde ${desdeLabel(desde)}`}>{tempo} de Amor em Foco</span>
-              : <span className="aef-prof__org">Amor em Foco</span>}
+          <button ref={closeRef} type="button" className="aef-prof__close" onClick={onClose} aria-label="Fechar perfil">
+            <span aria-hidden="true">×</span>
+          </button>
+          <span className="aef-prof__avatar" aria-hidden="true">{user.initials}</span>
+          <div className="aef-prof__who">
+            <h2 id="prof-name" className="aef-prof__name">{user.name}</h2>
+            {subtitulo && <p className="aef-prof__role">{subtitulo}</p>}
+            {tempo ? (
+              <button type="button" className="aef-prof__casa" onClick={abrirDesde} aria-expanded={editDesde}
+                title={`No Amor em Foco desde ${desdeLabel(desde)}. Clique para corrigir.`}>
+                <Icon name="heart" size={14} /> {tempo} de Amor em Foco
+              </button>
+            ) : (
+              <button type="button" className="aef-prof__casa aef-prof__casa--vazio" onClick={abrirDesde} aria-expanded={editDesde}>
+                <Icon name="plus" size={14} /> Quando você entrou no Amor em Foco?
+              </button>
+            )}
           </div>
         </header>
 
-        <ul className="aef-prof__figures">
-          {profileStats.map((s, i) => (
-            <li key={i} className="aef-prof__figure">
-              <span className="aef-prof__figure-value">{s.value}</span>
-              <span className="aef-prof__figure-label">{s.label}</span>
-            </li>
-          ))}
-        </ul>
-
         <div className="aef-prof__body">
-          <section className="aef-prof__section" aria-labelledby="prof-info">
-            <div className="aef-prof__section-head">
-              <h3 id="prof-info" className="aef-prof__h3">Informações</h3>
-              {!editing && (
-                <button type="button" className="aef-prof__link" onClick={() => setEditing(true)}>Editar</button>
-              )}
-            </div>
-
-            <dl className="aef-prof__info">
-              <div className="aef-prof__row"><dt>Nome completo</dt><dd>{user.name}</dd></div>
-              <div className="aef-prof__row"><dt>Perfil de acesso</dt><dd>{user.profileLabel}</dd></div>
-              <div className="aef-prof__row"><dt>Cargo</dt><dd>{user.position}</dd></div>
-              <div className="aef-prof__row"><dt>Área principal</dt><dd>{user.department}</dd></div>
-              <div className="aef-prof__row"><dt>E-mail</dt><dd>{form.email}</dd></div>
-              {[
-                { key: "telefone", label: "Telefone" },
-                { key: "cidade", label: "Cidade" },
-              ].map((f) => (
-                editing ? (
-                  <div key={f.key} className="aef-prof__row aef-prof__row--edit">
-                    <label htmlFor={`prof-${f.key}`}>{f.label}</label>
-                    <input
-                      id={`prof-${f.key}`}
-                      className="aef-prof__input"
-                      type={f.key === "telefone" ? "tel" : "text"}
-                      value={draft[f.key]}
-                      onChange={e => setDraft(d => ({ ...d, [f.key]: e.target.value }))}
-                    />
-                  </div>
-                ) : (
-                  <div key={f.key} className="aef-prof__row"><dt>{f.label}</dt><dd>{form[f.key]}</dd></div>
-                )
-              ))}
-            </dl>
-            {editing && <p className="aef-prof__muted">O e-mail é o do login: para trocar, fale com o RH ou o Super Admin.</p>}
-            {contatoErro && <p className="aef-prof__error" role="alert">{contatoErro}</p>}
-          </section>
-
-          <section className="aef-prof__section" aria-labelledby="prof-casa">
-            <div className="aef-prof__section-head">
-              <h3 id="prof-casa" className="aef-prof__h3">No Amor em Foco</h3>
-              {!editDesde && (
-                <button type="button" className="aef-prof__link" onClick={() => { setDraftDesde(desde || ""); setDesdeErro(""); setEditDesde(true); }}>
-                  {desde ? "Corrigir" : "Informar"}
-                </button>
-              )}
-            </div>
-            {editDesde ? (
-              <div className="aef-prof__info">
-                <div className="aef-prof__row aef-prof__row--edit">
-                  <label htmlFor="prof-desde">Quando você entrou no Amor em Foco?</label>
-                  <input id="prof-desde" className="aef-prof__input" type="date" min="2000-01-01" max={hojeISO}
+          {editDesde && (
+            <section className="aef-prof__card aef-prof__card--focus" aria-labelledby="prof-casa">
+              <h3 id="prof-casa" className="aef-prof__h3">Tempo de casa</h3>
+              <form className="aef-prof__form" onSubmit={salvarDesde}>
+                <label className="aef-prof__field">
+                  <span className="aef-prof__label">Quando você entrou no Amor em Foco?</span>
+                  <input className="aef-prof__input" type="date" min="2000-01-01" max={hoje} autoFocus
                     value={draftDesde} onChange={e => setDraftDesde(e.target.value)} />
-                  {desdeErro && <p className="aef-prof__error" role="alert">{desdeErro}</p>}
-                  <div className="aef-prof__inline-actions">
-                    <button type="button" className="aef-prof__btn aef-prof__btn--primary" onClick={salvarDesde} disabled={salvandoDesde}>{salvandoDesde ? "Salvando…" : "Salvar"}</button>
-                    <button type="button" className="aef-prof__btn aef-prof__btn--outline" onClick={() => setEditDesde(false)} disabled={salvandoDesde}>Cancelar</button>
-                  </div>
+                  <span className="aef-prof__hint">Se não lembrar o dia, pode ser aproximado.</span>
+                </label>
+                {desdeErro && <p className="aef-prof__error" role="alert">{desdeErro}</p>}
+                <div className="aef-prof__form-actions">
+                  <button type="button" className="aef-prof__btn aef-prof__btn--outline" onClick={() => setEditDesde(false)} disabled={salvandoDesde}>Cancelar</button>
+                  <button type="submit" className="aef-prof__btn aef-prof__btn--primary" disabled={salvandoDesde}>{salvandoDesde ? "Salvando…" : "Salvar"}</button>
                 </div>
-              </div>
-            ) : desde ? (
-              <dl className="aef-prof__info">
-                <div className="aef-prof__row"><dt>Entrou em</dt><dd>{desdeLabel(desde)}</dd></div>
-                <div className="aef-prof__row"><dt>Tempo de casa</dt><dd>{tempo}</dd></div>
-              </dl>
-            ) : (
-              <p className="aef-prof__muted">Informe quando você entrou no Amor em Foco para ganhar o selo de tempo de casa.</p>
-            )}
-          </section>
-
-          <section className="aef-prof__section" aria-labelledby="prof-acoes">
-            <h3 id="prof-acoes" className="aef-prof__h3">Minhas ações</h3>
-            {historico === null ? <p className="aef-prof__muted">Carregando…</p> : historico.length === 0 ? (
-              <p className="aef-prof__muted">Quando você for escalado numa ação em Operações, ela aparece aqui.</p>
-            ) : (
-              <ul className="aef-prof__info aef-prof__hist">
-                {historico.map(h => (
-                  <li key={h.acaoId} className="aef-prof__row">
-                    <span><strong>{h.nome}</strong><span className="aef-prof__muted"> {h.data}</span></span>
-                    {h.papel === "organizador" && h.presenca === "presente" && feedbackAberto(h) ? (
-                      <button type="button" className="aef-prof__link" onClick={() => setFeedbackDe(h)}>
-                        {feedbackDoUsuario(h.acaoId) ? "Editar feedback" : "Dar feedback"}
-                      </button>
-                    ) : (
-                      <span className="aef-prof__muted">
-                        {h.status !== "concluída" ? "Escalado" : h.presenca === "presente" ? (h.papel === "organizador" ? "Organizou" : "Participou") : h.presenca === "justificada" ? "Justificou" : "Faltou"}
-                      </span>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
-
-          {feedbackDe && (
-            <FeedbackDialog acao={{ id: feedbackDe.acaoId, nome: feedbackDe.nome }} user={user} atual={feedbackDoUsuario(feedbackDe.acaoId)}
-              onClose={() => setFeedbackDe(null)}
-              onSaved={fb => { setMeusFeedbacks(prev => [fb, ...prev.filter(f => f.id !== fb.id)]); setFeedbackDe(null); }} />
+              </form>
+            </section>
           )}
 
-          <section className="aef-prof__section" aria-labelledby="prof-modules">
-            <h3 id="prof-modules" className="aef-prof__h3">Módulos liberados</h3>
-            <ul className="aef-prof__modules">
+          {/* ── Minhas ações */}
+          <section className="aef-prof__card" aria-labelledby="prof-acoes">
+            <h3 id="prof-acoes" className="aef-prof__h3">Minhas ações</h3>
+            {historico === null ? (
+              <p className="aef-prof__muted">Carregando…</p>
+            ) : lista.length === 0 ? (
+              <p className="aef-prof__empty">Você ainda não foi escalado em nenhuma ação. Quando for, ela aparece aqui, e depois de finalizada você pode deixar seu feedback.</p>
+            ) : (
+              <>
+                <ul className="aef-prof__nums">
+                  {numeros.map(n => (
+                    <li key={n.label}><strong>{n.value}</strong> {n.label}</li>
+                  ))}
+                </ul>
+                <ul className="aef-prof__hist">
+                  {visiveis.map(h => {
+                    const s = situacao(h);
+                    const podeFeedback = h.papel === "organizador" && h.presenca === "presente" && feedbackAberto(h);
+                    return (
+                      <li key={h.acaoId} className="aef-prof__hist-row">
+                        <div className="aef-prof__hist-main">
+                          <span className="aef-prof__hist-name">{h.nome}</span>
+                          <span className="aef-prof__hist-date">{h.data}</span>
+                        </div>
+                        {podeFeedback ? (
+                          <button type="button" className="aef-prof__link" onClick={() => setFeedbackDe(h)}>
+                            {feedbackDoUsuario(h.acaoId) ? "Editar feedback" : "Dar feedback"}
+                          </button>
+                        ) : (
+                          <span className="aef-prof__pill" data-tom={s.tom}>{s.texto}</span>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+                {lista.length > LIMITE && (
+                  <button type="button" className="aef-prof__link aef-prof__more" onClick={() => setVerTodas(v => !v)}>
+                    {verTodas ? "Mostrar menos" : `Ver todas (${lista.length})`}
+                  </button>
+                )}
+              </>
+            )}
+          </section>
+
+          {/* ── Contato */}
+          <section className="aef-prof__card" aria-labelledby="prof-contato">
+            <div className="aef-prof__card-head">
+              <h3 id="prof-contato" className="aef-prof__h3">Contato</h3>
+              {!editando && <button type="button" className="aef-prof__link" onClick={() => setEditando(true)}>Editar</button>}
+            </div>
+            {editando ? (
+              <form className="aef-prof__form" onSubmit={salvarContato}>
+                <div className="aef-prof__field">
+                  <span className="aef-prof__label">E-mail</span>
+                  <span className="aef-prof__value">{user.email || "—"}</span>
+                  <span className="aef-prof__hint">É o e-mail do login. Para trocar, fale com o RH.</span>
+                </div>
+                <label className="aef-prof__field">
+                  <span className="aef-prof__label">Telefone</span>
+                  <input className="aef-prof__input" type="tel" inputMode="tel" autoComplete="tel" placeholder="(91) 9 9999-9999"
+                    value={rascunho.telefone} onChange={e => setRascunho(d => ({ ...d, telefone: e.target.value }))} autoFocus />
+                </label>
+                <label className="aef-prof__field">
+                  <span className="aef-prof__label">Cidade</span>
+                  <input className="aef-prof__input" type="text" autoComplete="address-level2" placeholder="Belém, PA"
+                    value={rascunho.cidade} onChange={e => setRascunho(d => ({ ...d, cidade: e.target.value }))} />
+                </label>
+                {contatoErro && <p className="aef-prof__error" role="alert">{contatoErro}</p>}
+                <div className="aef-prof__form-actions">
+                  <button type="button" className="aef-prof__btn aef-prof__btn--outline" onClick={cancelarContato} disabled={salvandoContato}>Cancelar</button>
+                  <button type="submit" className="aef-prof__btn aef-prof__btn--primary" disabled={salvandoContato}>{salvandoContato ? "Salvando…" : "Salvar"}</button>
+                </div>
+              </form>
+            ) : (
+              <dl className="aef-prof__list">
+                <div><dt>E-mail</dt><dd>{user.email || "—"}</dd></div>
+                <div><dt>Telefone</dt><dd>{contato.telefone || <span className="aef-prof__missing">Não informado</span>}</dd></div>
+                <div><dt>Cidade</dt><dd>{contato.cidade || <span className="aef-prof__missing">Não informada</span>}</dd></div>
+              </dl>
+            )}
+          </section>
+
+          {/* ── Acesso */}
+          <section className="aef-prof__card" aria-labelledby="prof-acesso">
+            <div className="aef-prof__card-head">
+              <h3 id="prof-acesso" className="aef-prof__h3">Acesso</h3>
+              <span className="aef-prof__pill" data-tom="acesso">{user.profileLabel}</span>
+            </div>
+            <ul className="aef-prof__modules" aria-label="Módulos que você vê">
               {user.allowedModules.map(moduleId => (
                 <li key={moduleId} className="aef-prof__module">{getModuleLabel(moduleId)}</li>
               ))}
             </ul>
+            <p className="aef-prof__hint">Precisa de outro módulo? Peça ao RH ou ao Super Admin.</p>
           </section>
         </div>
 
-        <div className="aef-prof__actions">
-          {editing ? (
-            <>
-              <button type="button" className="aef-prof__btn aef-prof__btn--primary" onClick={handleSave} disabled={salvandoContato}>{salvandoContato ? "Salvando…" : "Salvar alterações"}</button>
-              <button type="button" className="aef-prof__btn aef-prof__btn--outline" onClick={handleCancel} disabled={salvandoContato}>Cancelar</button>
-            </>
-          ) : (
-            <button type="button" className="aef-prof__btn aef-prof__btn--danger" onClick={onLogout}>Sair da conta</button>
-          )}
-        </div>
+        <footer className="aef-prof__foot">
+          <button type="button" className="aef-prof__logout" onClick={onLogout}>
+            <Icon name="logout" size={16} /> Sair da conta
+          </button>
+        </footer>
+
+        {feedbackDe && (
+          <FeedbackDialog acao={{ id: feedbackDe.acaoId, nome: feedbackDe.nome }} user={user} atual={feedbackDoUsuario(feedbackDe.acaoId)}
+            onClose={() => setFeedbackDe(null)}
+            onSaved={fb => { setMeusFeedbacks(prev => [fb, ...prev.filter(f => f.id !== fb.id)]); setFeedbackDe(null); }} />
+        )}
       </aside>
     </>
   );
