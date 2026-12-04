@@ -105,6 +105,7 @@ export function AcaoEquipe({ acao, parts, setParts, equipe, editable }) {
     setBusy(false);
   };
   const remover = async part => {
+    if (!confirm(`Tirar ${nomeDe(part).nome} da ação?`)) return;
     setBusy(true); setErro("");
     try {
       await removeParticipacao(part.id);
@@ -135,10 +136,14 @@ export function AcaoEquipe({ acao, parts, setParts, equipe, editable }) {
                     <div className="aef-ops__hint" style={{ marginTop: 0 }}>{sub}</div>
                   </div>
                   {papel === "organizador" && (editable && !concluida ? (
-                    <button type="button" className="aef-ops__coord" aria-pressed={part.coordena} disabled={busy} onClick={() => alternarCoordena(part)}
-                      title={part.coordena ? "Coordena a ação: decide e finaliza" : "Apoio: ajuda e dá feedback depois"}>
-                      {part.coordena ? "Coordenação" : "Apoio"}
-                    </button>
+                    <div className="aef-ops__seg" role="radiogroup" aria-label={`Papel de ${nome} na ação`}>
+                      {[[false, "Apoio", "Ajuda e dá feedback depois", "neutral"], [true, "Coordenação", "Decide e finaliza a ação", "red"]].map(([valor, label, dica, tone]) => (
+                        <button key={label} type="button" role="radio" aria-checked={!!part.coordena === valor} data-tone={tone} className="aef-ops__seg-btn" title={dica} aria-label={`${label}: ${dica.toLowerCase()}`}
+                          disabled={busy} onClick={() => { if (!!part.coordena !== valor) alternarCoordena(part); }}>
+                          {label}
+                        </button>
+                      ))}
+                    </div>
                   ) : (
                     <span className="aef-ops__tag" data-tone={part.coordena ? "red" : "neutral"}>{part.coordena ? "Coordenação" : "Apoio"}</span>
                   ))}

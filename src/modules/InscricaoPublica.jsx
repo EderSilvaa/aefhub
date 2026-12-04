@@ -1,19 +1,27 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Icon } from "@/components/Icon";
 import { EXPERIENCIA_OPCOES, GENERO_OPCOES, getAcaoPublica, inscrever, inscricaoErrorMessage } from "@/data/inscricoes";
 import "../operacoes.css";
 
 const vazia = v => v == null || v === "" || (Array.isArray(v) && v.length === 0);
 
+// The message shown right under the field that needs fixing.
+function ErroCampo({ id, msg }) {
+  if (!msg) return null;
+  return <p id={id} className="aef-ops__error" role="alert" style={{ marginTop: 4 }}>{msg}</p>;
+}
+
 // One extra question of the action's form.
-function Pergunta({ q, value, onChange }) {
+function Pergunta({ q, value, onChange, erro }) {
   const id = `pub-q-${q.id}`;
   const rotulo = `${q.texto}${q.obrigatoria ? " *" : ""}`;
   if (q.tipo === "texto") {
     return (
-      <div className="aef-ops__field">
+      <div className="aef-ops__field" data-campo={`q-${q.id}`}>
         <label className="aef-ops__label" htmlFor={id}>{rotulo}</label>
-        <textarea id={id} className="aef-ops__textarea" rows={3} maxLength={500} value={value || ""} onChange={e => onChange(e.target.value)} />
+        <textarea id={id} className="aef-ops__textarea" rows={3} maxLength={500} value={value || ""} onChange={e => onChange(e.target.value)}
+          aria-invalid={erro ? true : undefined} aria-describedby={erro ? `${id}-erro` : undefined} />
+        <ErroCampo id={`${id}-erro`} msg={erro} />
       </div>
     );
   }
@@ -22,7 +30,7 @@ function Pergunta({ q, value, onChange }) {
   const marcado = o => (varias ? (value || []).includes(o) : value === o);
   const escolher = o => onChange(varias ? (marcado(o) ? value.filter(x => x !== o) : [...(value || []), o]) : o);
   return (
-    <div className="aef-ops__field">
+    <div className="aef-ops__field" data-campo={`q-${q.id}`}>
       <span className="aef-ops__label" id={id}>{rotulo}</span>
       {varias && <span className="aef-ops__hint" style={{ marginTop: 0 }}>Pode marcar mais de uma.</span>}
       <div className="aef-ops__choices" role={varias ? "group" : "radiogroup"} aria-labelledby={id}>
@@ -33,6 +41,7 @@ function Pergunta({ q, value, onChange }) {
           </button>
         ))}
       </div>
+      <ErroCampo id={`${id}-erro`} msg={erro} />
     </div>
   );
 }
@@ -45,7 +54,9 @@ export function InscricaoPublica({ acaoId }) {
   const [respostas, setRespostas] = useState({});
   const [enviando, setEnviando] = useState(false);
   const [resultado, setResultado] = useState(""); // "ok" | "ja_inscrito"
-  const [erro, setErro] = useState("");
+  const [erro, setErro] = useState(""); // server error, shown above the button
+  const [campoErro, setCampoErro] = useState(null); // { campo, msg }: shown under the field
+  const formRef = useRef(null);
 
   useEffect(() => {
     let alive = true;
@@ -60,20 +71,36 @@ export function InscricaoPublica({ acaoId }) {
   }, [acao]);
 
   const hojeISO = new Date().toLocaleDateString("sv-SE");
-  const set = campo => e => setForm(p => ({ ...p, [campo]: e.target.value }));
+  const limparErro = campo => setCampoErro(c => (c?.campo === campo ? null : c));
+  const set = campo => e => { limparErro(campo); setForm(p => ({ ...p, [campo]: e.target.value })); };
+  const erroDe = campo => (campoErro?.campo === campo ? campoErro.msg : "");
+  const invalido = campo => (campoErro?.campo === campo ? { "aria-invalid": true, "aria-describedby": `pub-erro-${campo}` } : {});
+
+  // takes the person to the field: scroll it into view and put the cursor there
+  useEffect(() => {
+    if (!campoErro) return;
+    const alvo = formRef.current?.querySelector(`[data-campo="${campoErro.campo}"]`);
+    if (!alvo) return;
+    alvo.scrollIntoView({ behavior: "smooth", block: "center" });
+    alvo.querySelector("input, select, textarea, button")?.focus({ preventScroll: true });
+  }, [campoErro]);
 
   const submeter = async event => {
     event.preventDefault();
     setErro("");
-    if (form.nome.trim().length < 3) return setErro("Digite seu nome completo.");
-    if (form.telefone.replace(/\D/g, "").length < 10) return setErro("Digite um WhatsApp válido, com DDD.");
-    if (!form.nascimento) return setErro("Informe sua data de nascimento.");
-    if (!form.genero) return setErro("Escolha uma opção de gênero.");
-    if (!form.experiencia) return setErro("Conta pra gente se você já participou de alguma ação.");
-    if (!form.emergencia.trim()) return setErro("Digite um contato de emergência.");
     const faltando = acao.perguntas.find(q => q.obrigatoria && vazia(respostas[q.id]));
-    if (faltando) return setErro(`Responda: ${faltando.texto}`);
-    if (!form.termo) return setErro("É necessário concordar com o termo de compromisso.");
+    const problema =
+      form.nome.trim().length < 3 ? ["nome", "Digite seu nome completo."]
+      : form.telefone.replace(/\D/g, "").length < 10 ? ["telefone", "Digite um WhatsApp válido, com DDD."]
+      : !form.nascimento ? ["nascimento", "Informe sua data de nascimento."]
+      : !form.genero ? ["genero", "Escolha uma opção de gênero."]
+      : !form.experiencia ? ["experiencia", "Conta pra gente se você já participou de alguma ação."]
+      : !form.emergencia.trim() ? ["emergencia", "Digite um contato de emergência."]
+      : faltando ? [`q-${faltando.id}`, "Responda esta pergunta."]
+      : !form.termo ? ["termo", "É necessário concordar com o termo de compromisso."]
+      : null;
+    if (problema) { setCampoErro({ campo: problema[0], msg: problema[1] }); return; }
+    setCampoErro(null);
     setEnviando(true);
     try {
       const limpas = Object.fromEntries(Object.entries(respostas).filter(([, v]) => !vazia(v)));
@@ -131,46 +158,52 @@ export function InscricaoPublica({ acaoId }) {
               ) : (
                 <>
                   {acao.descricao && <div className="aef-ops__public-desc">{acao.descricao}</div>}
-                  <form className="aef-ops__form" onSubmit={submeter} noValidate>
-                    <div className="aef-ops__field">
+                  <form ref={formRef} className="aef-ops__form" onSubmit={submeter} noValidate>
+                    <div className="aef-ops__field" data-campo="nome">
                       <label className="aef-ops__label" htmlFor="pub-nome">Nome completo *</label>
-                      <input id="pub-nome" className="aef-ops__input" type="text" autoComplete="name" value={form.nome} onChange={set("nome")} placeholder="Seu nome" />
+                      <input id="pub-nome" className="aef-ops__input" type="text" autoComplete="name" value={form.nome} onChange={set("nome")} placeholder="Seu nome" {...invalido("nome")} />
+                      <ErroCampo id="pub-erro-nome" msg={erroDe("nome")} />
                     </div>
-                    <div className="aef-ops__field">
+                    <div className="aef-ops__field" data-campo="telefone">
                       <label className="aef-ops__label" htmlFor="pub-tel">Seu WhatsApp *</label>
-                      <input id="pub-tel" className="aef-ops__input" type="tel" autoComplete="tel" value={form.telefone} onChange={set("telefone")} placeholder="(91) 9XXXX-XXXX" />
+                      <input id="pub-tel" className="aef-ops__input" type="tel" autoComplete="tel" value={form.telefone} onChange={set("telefone")} placeholder="(91) 9XXXX-XXXX" {...invalido("telefone")} />
+                      <ErroCampo id="pub-erro-telefone" msg={erroDe("telefone")} />
                     </div>
                     <div className="aef-ops__row2">
-                      <div className="aef-ops__field">
+                      <div className="aef-ops__field" data-campo="nascimento">
                         <label className="aef-ops__label" htmlFor="pub-nasc">Data de nascimento *</label>
-                        <input id="pub-nasc" className="aef-ops__input" type="date" autoComplete="bday" min="1920-01-01" max={hojeISO} value={form.nascimento} onChange={set("nascimento")} />
+                        <input id="pub-nasc" className="aef-ops__input" type="date" autoComplete="bday" min="1920-01-01" max={hojeISO} value={form.nascimento} onChange={set("nascimento")} {...invalido("nascimento")} />
+                        <ErroCampo id="pub-erro-nascimento" msg={erroDe("nascimento")} />
                       </div>
-                      <div className="aef-ops__field">
+                      <div className="aef-ops__field" data-campo="genero">
                         <label className="aef-ops__label" htmlFor="pub-genero">Gênero *</label>
-                        <select id="pub-genero" className="aef-ops__input" value={form.genero} onChange={set("genero")}>
+                        <select id="pub-genero" className="aef-ops__input" value={form.genero} onChange={set("genero")} {...invalido("genero")}>
                           <option value="">Escolha</option>
                           {GENERO_OPCOES.map(([id, texto]) => <option key={id} value={id}>{texto}</option>)}
                         </select>
+                        <ErroCampo id="pub-erro-genero" msg={erroDe("genero")} />
                       </div>
                     </div>
-                    <div className="aef-ops__field">
+                    <div className="aef-ops__field" data-campo="experiencia">
                       <span className="aef-ops__label" id="pub-exp">Você já participou de alguma ação do Amor em Foco? *</span>
                       <div className="aef-ops__choices" role="radiogroup" aria-labelledby="pub-exp">
                         {EXPERIENCIA_OPCOES.map(opt => (
-                          <button key={opt.id} type="button" role="radio" aria-checked={form.experiencia === opt.id} className="aef-ops__choice" onClick={() => setForm(p => ({ ...p, experiencia: opt.id }))}>
+                          <button key={opt.id} type="button" role="radio" aria-checked={form.experiencia === opt.id} className="aef-ops__choice" onClick={() => { limparErro("experiencia"); setForm(p => ({ ...p, experiencia: opt.id })); }}>
                             <span className="aef-ops__radio" aria-hidden="true" />
                             {opt.label}
                           </button>
                         ))}
                       </div>
+                      <ErroCampo id="pub-erro-experiencia" msg={erroDe("experiencia")} />
                     </div>
-                    <div className="aef-ops__field">
+                    <div className="aef-ops__field" data-campo="emergencia">
                       <label className="aef-ops__label" htmlFor="pub-emerg">Contato de emergência *</label>
-                      <input id="pub-emerg" className="aef-ops__input" type="text" maxLength={120} value={form.emergencia} onChange={set("emergencia")} placeholder="Nome e telefone de um familiar ou pessoa próxima" />
+                      <input id="pub-emerg" className="aef-ops__input" type="text" maxLength={120} value={form.emergencia} onChange={set("emergencia")} placeholder="Nome e telefone de um familiar ou pessoa próxima" {...invalido("emergencia")} />
+                      <ErroCampo id="pub-erro-emergencia" msg={erroDe("emergencia")} />
                     </div>
 
                     {acao.perguntas.map(q => (
-                      <Pergunta key={q.id} q={q} value={respostas[q.id]} onChange={v => setRespostas(r => ({ ...r, [q.id]: v }))} />
+                      <Pergunta key={q.id} q={q} value={respostas[q.id]} erro={erroDe(`q-${q.id}`)} onChange={v => { limparErro(`q-${q.id}`); setRespostas(r => ({ ...r, [q.id]: v })); }} />
                     ))}
 
                     <label className="aef-ops__checkline">
@@ -178,15 +211,16 @@ export function InscricaoPublica({ acaoId }) {
                       Autorizo o uso da minha imagem (fotos e vídeos da ação) nas redes do Amor em Foco.
                     </label>
 
-                    <div className="aef-ops__note aef-ops__stack" style={{ gap: "var(--space-xs)" }}>
+                    <div className="aef-ops__note aef-ops__stack" style={{ gap: "var(--space-xs)" }} data-campo="termo">
                       <span className="aef-ops__label">Termo de compromisso</span>
                       <p>
                         Declaro que participarei do treinamento online obrigatório, comparecerei à ação no horário marcado, seguirei as orientações da diretoria e estou ciente de que minha inscrição não garante a vaga (será definida por sorteio).
                       </p>
                       <label className="aef-ops__checkline">
-                        <input type="checkbox" checked={form.termo} onChange={e => setForm(p => ({ ...p, termo: e.target.checked }))} />
+                        <input type="checkbox" checked={form.termo} onChange={e => { limparErro("termo"); setForm(p => ({ ...p, termo: e.target.checked })); }} {...invalido("termo")} />
                         Sim, concordo. *
                       </label>
+                      <ErroCampo id="pub-erro-termo" msg={erroDe("termo")} />
                     </div>
                     {erro && <p className="aef-ops__error" role="alert">{erro}</p>}
                     <button type="submit" className="aef-ops__btn aef-ops__btn--primary aef-ops__btn--block" disabled={enviando}>

@@ -259,6 +259,7 @@
 .aef-ops__input::placeholder, .aef-ops__textarea::placeholder { color: var(--color-muted); }
 .aef-ops__input:hover, .aef-ops__select:hover, .aef-ops__textarea:hover { border-color: var(--color-ink-2); }
 .aef-ops__input:focus-visible, .aef-ops__select:focus-visible, .aef-ops__textarea:focus-visible { border-color: var(--color-accent); outline: 2px solid var(--color-focus); outline-offset: 1px; transition: none; }
+.aef-ops__input[aria-invalid="true"], .aef-ops__select[aria-invalid="true"], .aef-ops__textarea[aria-invalid="true"] { border-color: var(--color-accent); background: var(--color-accent-wash); }
 .aef-ops__input:disabled, .aef-ops__select:disabled, .aef-ops__textarea:disabled { opacity: 0.6; cursor: not-allowed; }
 .aef-ops__choices { display: grid; gap: var(--space-2xs); }
 .aef-ops__choice { display: flex; align-items: center; gap: var(--space-sm); min-height: 44px; padding: 0 var(--space-md); border: 1.5px solid var(--color-rule-strong); border-radius: var(--radius-control); background: var(--color-surface); color: var(--color-ink-2); font: inherit; font-size: var(--text-sm); font-weight: 500; text-align: left; cursor: pointer; transition: border-color var(--dur-micro) var(--ease-out), background-color var(--dur-micro) var(--ease-out); }

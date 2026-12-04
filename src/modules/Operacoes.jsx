@@ -8,7 +8,8 @@ import { EditorPerguntas } from "@/modules/EditorPerguntas";
 import { AcaoPlano } from "@/modules/PlanoAcao";
 import { PLANO_STATUS, RELATORIO_FINAL_DESDE } from "@/data/planos";
 import { listDocumentos } from "@/data/juridico";
-import { AcaoEquipe, AcaoRelatorio, FinalizarAcao } from "@/modules/AcaoEquipe";
+import { AcaoEquipe, AcaoRelatorio, FinalizarAcao, useNomeParticipante } from "@/modules/AcaoEquipe";
+import { POP_SECOES, POPEditor, popModelo } from "@/modules/POPEditor";
 import { Inventario } from "@/modules/Inventario";
 import "../operacoes.css";
 
@@ -55,6 +56,30 @@ export function POPSection({ title, tasks, onToggle }) {
 
 const podeOperar = user => !!user && (["super_admin", "rh"].includes(user.profileId) || (user.allowedModules || []).includes("operacoes"));
 
+// Clipboard with a fallback for browsers that block it (some phones, pages without https).
+// Resolves true when the text was copied.
+async function copiarTexto(texto) {
+  try {
+    if (navigator.clipboard?.writeText) { await navigator.clipboard.writeText(texto); return true; }
+  } catch { /* try the fallback below */ }
+  try {
+    const area = document.createElement("textarea");
+    area.value = texto;
+    area.setAttribute("readonly", "");
+    area.style.position = "fixed";
+    area.style.opacity = "0";
+    document.body.appendChild(area);
+    area.select();
+    const ok = document.execCommand("copy");
+    area.remove();
+    return ok;
+  } catch {
+    return false;
+  }
+}
+
+const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
+
 // Where the action happens: shown in the header and in the documents (plan, final report).
 function LocalDaAcao({ local, podeEditar, onSalvar }) {
   const [editando, setEditando] = useState(false);
@@ -95,7 +120,9 @@ export function AcaoDetail({ acao, onBack, onChange, equipe, mobile, user, relat
   const concluida = acao.status === "concluída";
   const editable = podeOperar(user);
   const [pop, setPop] = useState(acao.pop ? JSON.parse(JSON.stringify(acao.pop)) : null);
-  const [tab, setTab] = useState(concluida ? "relatorio" : "pop");
+  const [tab, setTab] = useState(concluida ? "relatorio" : "plano");
+  const [popRascunho, setPopRascunho] = useState(null); // the POP being written or edited
+  const nomeDe = useNomeParticipante(equipe);
   const [parts, setParts] = useState([]);
   const [showFinalizar, setShowFinalizar] = useState(false);
   const [acaoErro, setAcaoErro] = useState("");
@@ -113,7 +140,7 @@ export function AcaoDetail({ acao, onBack, onChange, equipe, mobile, user, relat
   const reabrir = async () => {
     if (!confirm("Reabrir esta ação? O relatório continua salvo, mas a equipe e a presença voltam a poder ser alteradas.")) return;
     setAcaoBusy(true); setAcaoErro("");
-    try { onChange(await reabrirAcao(acao.id)); setTab("pop"); refreshResumo(); } catch (error) { setAcaoErro(acaoErrorMessage(error)); }
+    try { onChange(await reabrirAcao(acao.id)); setTab("plano"); refreshResumo(); } catch (error) { setAcaoErro(acaoErrorMessage(error)); }
     setAcaoBusy(false);
   };
   const [showSorteio, setShowSorteio] = useState(false);
@@ -144,7 +171,8 @@ export function AcaoDetail({ acao, onBack, onChange, equipe, mobile, user, relat
 
   const linkInscricao = linkDeInscricao(acao.id);
   const copiarLink = () => {
-    navigator.clipboard.writeText(linkInscricao).then(() => {
+    copiarTexto(linkInscricao).then(ok => {
+      if (!ok) { setInscErro("Não deu para copiar automaticamente. Selecione o link e copie à mão."); return; }
       setCopiadoLink(true);
       setTimeout(() => setCopiadoLink(false), 1800);
     });
@@ -199,7 +227,10 @@ export function AcaoDetail({ acao, onBack, onChange, equipe, mobile, user, relat
       for (const v of novos) adicionados.push(await addParticipacao(acao.id, { voluntarioId: v.voluntarioId }));
       setParts(prev => [...prev, ...adicionados]);
       const semCadastro = sorteados.length - comCadastro.length;
-      setEquipeMsg(`${adicionados.length} ${adicionados.length === 1 ? "voluntário adicionado" : "voluntários adicionados"} à equipe.`
+      const resumo = adicionados.length
+        ? `${adicionados.length} ${adicionados.length === 1 ? "voluntário adicionado" : "voluntários adicionados"} à equipe.`
+        : comCadastro.length ? "Todos os sorteados já estão na equipe." : "Nenhum sorteado com cadastro para adicionar.";
+      setEquipeMsg(resumo
         + (semCadastro ? ` ${semCadastro} sem cadastro ${semCadastro === 1 ? "ficou" : "ficaram"} de fora: adicione pela aba Equipe.` : ""));
     } catch (error) {
       setEquipeMsg(acaoErrorMessage(error));
@@ -219,14 +250,16 @@ export function AcaoDetail({ acao, onBack, onChange, equipe, mobile, user, relat
   const doneTasks = pop ? Object.values(pop).flat().filter(t => t.status === "concluído").length : 0;
   const progress = totalTasks > 0 ? Math.round((doneTasks / totalTasks) * 100) : 0;
 
-  const sections = pop ? [
-    { key: "cardapio", label: "Cardápio" },
-    { key: "afazeres", label: "Afazeres Gerais" },
-    { key: "procedimentos", label: "Procedimentos Pré e Pós Ação" },
-    { key: "acao", label: "Durante a Ação" },
-    { key: "financeiro", label: "Financeiro" },
-    { key: "marketing", label: "Marketing" },
-  ] : [];
+  const sections = pop ? POP_SECOES.filter(s => (pop[s.key] || []).length > 0) : [];
+  const podeEditarPop = editable && !concluida;
+  // names for the "Responsável" suggestions: the action's team first, then the organization
+  const pessoasPop = [...new Set([...parts.map(p => nomeDe(p).nome), ...equipe.map(m => m.nome)].filter(n => n && !/removid/.test(n)))];
+  const salvarPop = async next => {
+    const updated = await updateAcao(acao.id, { pop: next });
+    setPop(next);
+    onChange(updated);
+    setPopRascunho(null);
+  };
 
   const detailTabs = [...(concluida ? [["relatorio", "Relatório final"]] : []), ["plano", "Plano de Ação"], ["pop", "POP"], ["equipe", `Equipe (${parts.length})`], ["inscricoes", `Inscrições${inscritos.length > 0 ? ` (${inscritos.length})` : ""}`], ["sorteio", "Sorteio"]];
   const renderDrawList = (titulo, lista, tom, vazio) => (
@@ -271,7 +304,7 @@ export function AcaoDetail({ acao, onBack, onChange, equipe, mobile, user, relat
               <LocalDaAcao local={acao.local} podeEditar={editable && !concluida}
                 onSalvar={local => updateAcao(acao.id, { local: local || null }).then(onChange)} />
             )}
-            <span>{parts.filter(p => p.papel === "voluntario").length} voluntários</span>
+            <span>{plural(parts.filter(p => p.papel === "voluntario").length, "voluntário", "voluntários")}</span>
             {acao.responsavel && <span>{acao.responsavel}</span>}
           </div>
         </div>
@@ -310,7 +343,18 @@ export function AcaoDetail({ acao, onBack, onChange, equipe, mobile, user, relat
         ))}
       </nav>
 
-      {tab === "pop" && pop && (
+      {tab === "pop" && popRascunho && (
+        <POPEditor inicial={popRascunho} pessoas={pessoasPop} onCancelar={() => setPopRascunho(null)}
+          onSalvar={next => salvarPop(next).catch(error => { throw new Error(acaoErrorMessage(error)); })} />
+      )}
+
+      {tab === "pop" && !popRascunho && pop && podeEditarPop && (
+        <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: "var(--space-xs)" }}>
+          <button type="button" className="aef-ops__btn aef-ops__btn--outline" onClick={() => setPopRascunho(pop)}>Editar POP</button>
+        </div>
+      )}
+
+      {tab === "pop" && !popRascunho && pop && (
         <div className="aef-ops__panel aef-ops__pop">
           {sections.map(s => (
             <POPSection
@@ -341,9 +385,15 @@ export function AcaoDetail({ acao, onBack, onChange, equipe, mobile, user, relat
         />
       )}
 
-      {tab === "pop" && !pop && (
-        <div className="aef-ops__panel aef-ops__empty">
+      {tab === "pop" && !pop && !popRascunho && (
+        <div className="aef-ops__panel aef-ops__empty aef-ops__stack" style={{ alignItems: "center" }}>
           <p className="aef-ops__hint">POP ainda não cadastrado para esta ação.</p>
+          {podeEditarPop && (
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap", justifyContent: "center" }}>
+              <button type="button" className="aef-ops__btn aef-ops__btn--primary" onClick={() => setPopRascunho(popModelo(acao.tipo))}>Criar POP a partir do modelo</button>
+              <button type="button" className="aef-ops__btn aef-ops__btn--outline" onClick={() => setPopRascunho(Object.fromEntries(POP_SECOES.map(s => [s.key, []])))}>Começar em branco</button>
+            </div>
+          )}
         </div>
       )}
 
@@ -597,7 +647,9 @@ export function ModalSorteio({ acao, user, onClose, mobile, sorteio: stored, onS
   const elegiveis = pool.filter(v => inscritos[v.key] && !v.penalizado);
   const totalNovatos = elegiveis.filter(v => v.novato).length;
   const totalVeteranos = elegiveis.filter(v => !v.novato).length;
-  const podeSortear = elegiveis.length >= vagas && vagas > 0;
+  const podeSortear = elegiveis.length > 0 && vagas > 0;
+  // fewer people than spots: no draw needed, everyone is in
+  const todosEntram = podeSortear && elegiveis.length <= vagas;
 
   const realizar = () => {
     const novatos = elegiveis.filter(v => v.novato);
@@ -643,7 +695,9 @@ export function ModalSorteio({ acao, user, onClose, mobile, sorteio: stored, onS
       const resLines = resultado.reserva.map(linhaTexto).join("\n");
       texto = `${header}\nSorteio gerado em ${resultado.geradaEm}${resultado.geradoPor ? ` por ${resultado.geradoPor}` : ""}\n\n*SORTEADOS (${resultado.sorteados.length}):*\n${sortLines}\n\n*RESERVA (${resultado.reserva.length}):*\n${resLines}`;
     }
-    navigator.clipboard.writeText(texto).then(() => {
+    copiarTexto(texto).then(ok => {
+      if (!ok) { setSaveErro("Não deu para copiar automaticamente neste aparelho. Tente de novo ou copie a lista à mão."); return; }
+      setSaveErro("");
       setCopiado(tipo);
       setTimeout(() => setCopiado(""), 1800);
     });
@@ -756,7 +810,7 @@ export function ModalSorteio({ acao, user, onClose, mobile, sorteio: stored, onS
             <>
               <button type="button" className="aef-ops__btn aef-ops__btn--outline aef-ops__btn--grow" onClick={onClose}>Cancelar</button>
               <button type="button" className="aef-ops__btn aef-ops__btn--primary aef-ops__btn--grow2" disabled={!podeSortear} onClick={realizar}>
-                {!podeSortear ? `Selecione ao menos ${vagas} voluntários` : "Realizar sorteio"}
+                {!podeSortear ? "Marque quem participa do sorteio" : todosEntram ? `Chamar ${elegiveis.length === 1 ? "o inscrito" : `todos os ${elegiveis.length}`}${elegiveis.length < vagas ? ` (sobram ${vagas - elegiveis.length} vagas)` : ""}` : "Realizar sorteio"}
               </button>
             </>
           )}
@@ -953,7 +1007,7 @@ export function Operacoes({ mobile, user }) {
                 </div>
                 <div className="aef-ops__meta">
                   <span className="aef-ops__meta-item"><span aria-hidden="true"><Icon name="clock" size={13} /></span>{a.data}</span>
-                  <span className="aef-ops__meta-item"><span aria-hidden="true"><Icon name="users" size={13} /></span>{a.voluntarios} voluntários</span>
+                  <span className="aef-ops__meta-item"><span aria-hidden="true"><Icon name="users" size={13} /></span>{plural(a.voluntarios, "voluntário", "voluntários")}</span>
                   {a.relatorio?.publico != null && <span>{a.relatorio.publico} atendidos</span>}
                   {a.responsavel && <span>{a.responsavel}</span>}
                 </div>

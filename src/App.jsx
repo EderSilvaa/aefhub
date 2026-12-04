@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Icon } from "@/components/Icon";
 import { AccessNotice, BottomNav, Sidebar } from "@/components/Navigation";
@@ -84,6 +84,8 @@ export default function App() {
   const [members, setMembers] = useState([]);
   const [loginError, setLoginError] = useState("");
   const [active, setActive] = useState("dashboard");
+  // clicking the module already open takes it back to its first screen (e.g. Operações back to the list)
+  const [navKey, setNavKey] = useState(0);
   const [showProfile, setShowProfile] = useState(false);
   const [accessNotice, setAccessNotice] = useState("");
   const mobile = useIsMobile();
@@ -257,6 +259,7 @@ export default function App() {
   const handleSetActive = moduleId => {
     if (!user) return;
     if (canAccessModule(user, moduleId)) {
+      if (moduleId === active) { setNavKey(k => k + 1); window.scrollTo({ top: 0 }); }
       setActive(moduleId);
       setAccessNotice("");
       return;
@@ -314,7 +317,7 @@ export default function App() {
           </header>
         )}
         <AccessNotice message={accessNotice} />
-        {renderModule()}
+        <Fragment key={`${active}-${navKey}`}>{renderModule()}</Fragment>
       </main>
       {mobile && <BottomNav active={active} setActive={handleSetActive} navItems={allowedNavItems} />}
     </div>
