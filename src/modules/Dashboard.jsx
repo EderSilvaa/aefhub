@@ -455,7 +455,10 @@ function PlanosAguardando({ user }) {
             <li key={a.id}>
               <div>
                 <strong>{a.nome}</strong>
-                <span className="aef-dash__hint">{a.data}{a.responsavel ? ` · ${a.responsavel}` : ""} · enviado há {dias} {dias === 1 ? "dia" : "dias"}{dias >= 5 ? " (passou do prazo de 5 dias)" : ""}</span>
+                <span className="aef-dash__hint">
+                  {a.data}{a.responsavel ? ` · ${a.responsavel}` : ""} · enviado {dias <= 0 ? "hoje" : dias === 1 ? "ontem" : `há ${dias} dias`}
+                  {dias >= 5 && <span className="aef-dash__atrasado"> · prazo de 5 dias vencido</span>}
+                </span>
               </div>
               <button type="button" className="aef-dash__btn aef-dash__btn--primary" onClick={() => { setAviso(""); setAvaliando(a); }}>Dar parecer</button>
             </li>
