@@ -26,16 +26,6 @@ export const volunteers = [
   { name: "Thiago Rocha", area: "Operações", formation: "Administração", actions: 8, initials: "TR", verified: true, novato: false, penalizado: false, telefone: "(91) 98123-4523" },
   { name: "Vivian Aguiar", area: "Marketing", formation: "Jornalismo", actions: 2, initials: "VA", verified: false, novato: true, penalizado: false, telefone: "(91) 98123-4524" },
 ];
-
-export const RH_PARTNERS = [
-  { id: 1, name: "Instituto Horizonte", segment: "Instituto", contribution: "Apoio institucional", partnerships: 6, since: "2022", lastAction: "Inverno Solidário", contact: "Marina Alves", phone: "(91) 98410-2201", initials: "IH", status: "recorrente" },
-  { id: 2, name: "Mercado São Lucas", segment: "Alimentação", contribution: "Doação de alimentos", partnerships: 14, since: "2021", lastAction: "Sopão da Noite", contact: "Rafael Lima", phone: "(91) 3254-1180", initials: "MS", status: "recorrente" },
-  { id: 3, name: "Clínica Vida Plena", segment: "Saúde", contribution: "Atendimento voluntário", partnerships: 8, since: "2023", lastAction: "Ação de Saúde Guamá", contact: "Dra. Luiza Melo", phone: "(91) 98165-4430", initials: "CV", status: "ativo" },
-  { id: 4, name: "NorteLog Transportes", segment: "Logística", contribution: "Transporte e distribuição", partnerships: 5, since: "2024", lastAction: "Café de Rua", contact: "André Pires", phone: "(91) 3344-9200", initials: "NT", status: "ativo" },
-  { id: 5, name: "Estúdio Guará", segment: "Comunicação", contribution: "Design e cobertura", partnerships: 4, since: "2024", lastAction: "Campanha de voluntariado", contact: "Bianca Tavares", phone: "(91) 98240-7712", initials: "EG", status: "ativo" },
-  { id: 6, name: "Faculdade Semente", segment: "Educação", contribution: "Voluntariado acadêmico", partnerships: 3, since: "2023", lastAction: "Visita Orfanato", contact: "Prof. Caio Nunes", phone: "(91) 3201-6008", initials: "FS", status: "historico" },
-];
-
 export const RH_ATTENDANCE_SEED = [
   { id: 1, action: "Café de Rua", date: "2026-08-30", sector: "Operações", organizer: "Flávia Souza", confirmed: 28, present: 24, absent: 3, justified: 1, organizerPresent: true },
   { id: 2, action: "Ação de Saúde Guamá", date: "2026-08-23", sector: "Saúde", organizer: "Dr. Marcos Farias", confirmed: 18, present: 16, absent: 1, justified: 1, organizerPresent: true },

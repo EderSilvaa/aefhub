@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Icon } from "@/components/Icon";
 import { marketingDateLabel } from "@/data/marketing";
-import { RH_PARTNERS } from "@/data/rh";
+import { listParceiros, PARCEIRO_STATUS, parceiroErrorMessage, salvarParceiro } from "@/data/parceiros";
 import { useAdicionarVoluntario, useRefreshResumo, useVoluntarios, useVoluntariosActions } from "@/data/VoluntariosContext";
 import {
   acaoErrorMessage, addOcorrencias, FEEDBACK_DIAS, feedbackAberto, listAcoes, listEquipe, listFeedbacks, listOcorrencias,
@@ -48,30 +48,70 @@ export function RHPersonRow({ person, fotoUrl, onOpen }) {
   );
 }
 
-export function RHPartnerRow({ partner }) {
-  const statusCfg = {
-    recorrente: { label: "Parceiro recorrente", tone: "green" },
-    ativo: { label: "Parceria ativa", tone: "blue" },
-    historico: { label: "Histórico", tone: "neutral" },
-  }[partner.status];
+export function RHPartnerRow({ partner, onOpen }) {
+  const status = PARCEIRO_STATUS[partner.status] || PARCEIRO_STATUS.ativa;
+  const abrir = onOpen ? { role: "button", tabIndex: 0, "aria-label": "Editar " + partner.nome, onClick: () => onOpen(partner), onKeyDown: event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onOpen(partner); } } } : {};
   return (
-    <li className="aef-rh__row">
+    <li className={onOpen ? "aef-rh__row aef-rh__row--open" : "aef-rh__row"} {...abrir}>
       <div className="min-w-0">
-        <div className="aef-rh__row-name">{partner.name}</div>
-        <div className="aef-rh__row-sub">{partner.contribution}</div>
+        <div className="aef-rh__row-name">{partner.nome}</div>
+        <div className="aef-rh__row-sub">{partner.contribuicao || (partner.status === "historico" ? "Já apoiou a AEF" : "")}</div>
       </div>
       <div className="min-w-0">
-        <div className="aef-rh__status" data-tone={statusCfg.tone}>{statusCfg.label}</div>
-        <div className="aef-rh__row-sub">desde {partner.since}</div>
+        <div className="aef-rh__status" data-tone={status.tone}>{status.label}</div>
+        {partner.desde && <div className="aef-rh__row-sub">desde {partner.desde}</div>}
       </div>
-      <span className="aef-rh__sector" data-tone={rhTone(partner.segment)}>{partner.segment}</span>
+      {partner.segmento ? <span className="aef-rh__sector" data-tone={rhTone(partner.segmento)}>{partner.segmento}</span> : <span className="aef-rh__row-sub">Sem segmento</span>}
       <div className="min-w-0">
-        <div className="aef-rh__row-cell">{partner.contact}</div>
-        <div className="aef-rh__row-sub">{partner.phone}</div>
+        <div className="aef-rh__row-cell">{partner.contato || "Sem contato"}</div>
+        {partner.telefone && <div className="aef-rh__row-sub">{partner.telefone}</div>}
       </div>
-      <span className="aef-rh__row-count"><strong>{partner.partnerships}</strong><span>parcerias</span></span>
-      <p className="aef-rh__row-extra">Última ação: {partner.lastAction}</p>
+      {partner.link
+        ? <a className="aef-rh__btn aef-rh__btn--link" href={partner.link} target="_blank" rel="noopener noreferrer" onClick={event => event.stopPropagation()} onKeyDown={event => event.stopPropagation()}>Ver perfil</a>
+        : <span />}
     </li>
+  );
+}
+
+const PARCEIRO_VAZIO = { nome: "", segmento: "", status: "ativa", contribuicao: "", desde: String(new Date().getFullYear()), contato: "", telefone: "", email: "", link: "", observacoes: "" };
+
+// RH adds or edits a company of the Rede.
+function ParceiroForm({ inicial, segmentos, onSaved, onCancel }) {
+  const [draft, setDraft] = useState(() => ({ ...PARCEIRO_VAZIO, ...inicial, desde: inicial?.id ? String(inicial.desde || "") : PARCEIRO_VAZIO.desde }));
+  const [erro, setErro] = useState("");
+  const [busy, setBusy] = useState(false);
+  const campo = key => event => setDraft(prev => ({ ...prev, [key]: event.target.value }));
+  const submit = async event => {
+    event.preventDefault();
+    if (draft.nome.trim().length < 2) { setErro("Escreva o nome da empresa."); return; }
+    if (draft.link.trim() && !/^https?:\/\//i.test(draft.link.trim())) { setErro("O link precisa começar com https://"); return; }
+    setBusy(true); setErro("");
+    try { onSaved(await salvarParceiro(draft)); }
+    catch (error) { setErro(parceiroErrorMessage(error)); setBusy(false); }
+  };
+  const id = key => `rh-parc-${key}`;
+  return (
+    <form onSubmit={submit} className="aef-rh__panel aef-rh__panel--pad aef-rh__form" aria-labelledby="rh-parc-titulo">
+      <h2 id="rh-parc-titulo" className="aef-rh__h2" style={{ marginBottom: "var(--space-sm)" }}>{draft.id ? `Editar ${inicial.nome}` : "Nova empresa"}</h2>
+      <datalist id="rh-parc-segmentos">{segmentos.map(item => <option key={item} value={item} />)}</datalist>
+      <div className="aef-rh__form-grid aef-rh__form-grid--3">
+        <div className="aef-rh__field"><label className="aef-rh__label" htmlFor={id("nome")}>Nome da empresa</label><input id={id("nome")} className="aef-rh__input" value={draft.nome} onChange={campo("nome")} required /></div>
+        <div className="aef-rh__field"><label className="aef-rh__label" htmlFor={id("segmento")}>Segmento</label><input id={id("segmento")} className="aef-rh__input" list="rh-parc-segmentos" autoComplete="off" placeholder="Ex.: Alimentação" value={draft.segmento} onChange={campo("segmento")} /></div>
+        <div className="aef-rh__field"><label className="aef-rh__label" htmlFor={id("status")}>Vínculo</label><select id={id("status")} className="aef-rh__select" value={draft.status} onChange={campo("status")}>{Object.entries(PARCEIRO_STATUS).map(([value, cfg]) => <option key={value} value={value}>{cfg.label}</option>)}</select></div>
+        <div className="aef-rh__field"><label className="aef-rh__label" htmlFor={id("contato")}>Pessoa de contato</label><input id={id("contato")} className="aef-rh__input" value={draft.contato} onChange={campo("contato")} /></div>
+        <div className="aef-rh__field"><label className="aef-rh__label" htmlFor={id("telefone")}>Telefone</label><input id={id("telefone")} className="aef-rh__input" inputMode="tel" placeholder="(91) 98123-4567" value={draft.telefone} onChange={campo("telefone")} /></div>
+        <div className="aef-rh__field"><label className="aef-rh__label" htmlFor={id("email")}>E-mail</label><input id={id("email")} className="aef-rh__input" type="email" value={draft.email} onChange={campo("email")} /></div>
+        <div className="aef-rh__field"><label className="aef-rh__label" htmlFor={id("link")}>Site ou Instagram</label><input id={id("link")} className="aef-rh__input" type="url" placeholder="https://www.instagram.com/…" value={draft.link} onChange={campo("link")} /></div>
+        <div className="aef-rh__field"><label className="aef-rh__label" htmlFor={id("desde")}>Desde (ano)</label><input id={id("desde")} className="aef-rh__input" inputMode="numeric" maxLength={4} value={draft.desde} onChange={campo("desde")} /></div>
+      </div>
+      <div className="aef-rh__field aef-rh__form-section"><label className="aef-rh__label" htmlFor={id("contribuicao")}>O que fez pela AEF</label><input id={id("contribuicao")} className="aef-rh__input" placeholder="Ex.: Doou toda a água da Corrida em Foco" value={draft.contribuicao} onChange={campo("contribuicao")} /></div>
+      <div className="aef-rh__field aef-rh__form-section"><label className="aef-rh__label" htmlFor={id("obs")}>Observações internas</label><textarea id={id("obs")} className="aef-rh__textarea" value={draft.observacoes} onChange={campo("observacoes")} /></div>
+      {erro && <p className="aef-rh__row-alert" role="alert" style={{ marginTop: "var(--space-sm)" }}>{erro}</p>}
+      <div className="aef-rh__form-actions">
+        <button type="button" className="aef-rh__btn aef-rh__btn--outline" onClick={onCancel} disabled={busy}>Cancelar</button>
+        <button type="submit" className="aef-rh__btn aef-rh__btn--primary" disabled={busy}>{busy ? "Salvando…" : draft.id ? "Salvar" : "Cadastrar"}</button>
+      </div>
+    </form>
   );
 }
 
@@ -106,7 +146,8 @@ const novoDoSite = person => person.origem === "site" && statusDoVoluntario(pers
 const statusDoVoluntario = person => person.status || (person.penalizado ? "penalizado" : person.novato ? "novo" : person.verified ? "ativo" : "inativo");
 
 const AREAS_PADRAO = ["Operações", "Logística", "Alimentação", "Saúde", "Jurídico", "Marketing"];
-const semAcento = value => String(value).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+// for search: no accents, no case, no punctuation ("estrela dalva" finds "Estrela D'Alva")
+const semAcento = value => String(value).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9@ ]+/g, "").replace(/ +/g, " ").trim();
 
 // RH registers someone by hand (who came by WhatsApp, an event, a referral).
 function NovoVoluntario({ areas, volunteers, onCreated, onCancel }) {
@@ -169,10 +210,16 @@ export function RHNetwork({ mobile, members = [], user }) {
   const [search, setSearch] = useState("");
   const [limit, setLimit] = useState(REDE_PAGE);
   const [criando, setCriando] = useState(false);
+  const [parceiros, setParceiros] = useState([]);
+  const [parceirosErro, setParceirosErro] = useState("");
+  const [parceiroAberto, setParceiroAberto] = useState(null); // {} for a new company
+  useEffect(() => {
+    let alive = true;
+    listParceiros().then(rows => { if (alive) setParceiros(rows); }).catch(error => { if (alive) setParceirosErro(parceiroErrorMessage(error)); });
+    return () => { alive = false; };
+  }, []);
   const normalizedSearch = semAcento(search.trim());
   const matches = values => !normalizedSearch || values.filter(Boolean).some(value => semAcento(value).includes(normalizedSearch));
-  // the companies list is still sample data: show it only in demo mode
-  const tipos = Object.entries(REDE_TIPOS).filter(([value]) => value !== "parceiros" || !voluntariosActions);
 
   const lists = {
     voluntarios: {
@@ -191,11 +238,12 @@ export function RHNetwork({ mobile, members = [], user }) {
         matches([member.name, member.email, member.position, member.department, ACCESS_PROFILES[member.profileId]?.label])),
     },
     parceiros: {
-      all: RH_PARTNERS,
-      groupOf: partner => partner.segment,
-      rows: RH_PARTNERS.filter(partner =>
-        (filter === "Todos" || partner.segment === filter) &&
-        matches([partner.name, partner.segment, partner.contribution, partner.contact])),
+      all: parceiros,
+      groupOf: partner => partner.segmento,
+      rows: parceiros.filter(partner =>
+        (filter === "Todos" || partner.segmento === filter) &&
+        (statusFilter === "todos" || partner.status === statusFilter) &&
+        matches([partner.nome, partner.segmento, partner.contribuicao, partner.contato, PARCEIRO_STATUS[partner.status]?.label])),
     },
   };
   const current = lists[entityType];
@@ -207,11 +255,15 @@ export function RHNetwork({ mobile, members = [], user }) {
   }, [fotoPaths, voluntariosActions]);
   const openPerson = openId ? volunteers.find(person => (person.id || person.telefone) === openId) : null;
   const knownAreas = [...new Set([...AREAS_PADRAO, ...volunteers.map(person => person.area).filter(area => area && area !== SEM_AREA)])].sort();
-  const totalPartnerships = RH_PARTNERS.reduce((sum, partner) => sum + partner.partnerships, 0);
+  const referencias = parceiros.filter(partner => partner.status === "referencia").length;
+  const salvouParceiro = salvo => {
+    setParceiros(prev => [...prev.filter(item => item.id !== salvo.id), salvo].sort((a, b) => a.nome.localeCompare(b.nome)));
+    setParceiroAberto(null);
+  };
   const novosDoSite = volunteers.filter(novoDoSite).length;
   const filtered = filter !== "Todos" || statusFilter !== "todos" || normalizedSearch;
 
-  const changeType = value => { setCriando(false); setEntityType(value); setFilter("Todos"); setStatusFilter("todos"); setSearch(""); setLimit(REDE_PAGE); };
+  const changeType = value => { setCriando(false); setParceiroAberto(null); setEntityType(value); setFilter("Todos"); setStatusFilter("todos"); setSearch(""); setLimit(REDE_PAGE); };
   const changeFilter = value => { setFilter(value); setLimit(REDE_PAGE); };
   const clearFilters = () => { setFilter("Todos"); setStatusFilter("todos"); setSearch(""); setLimit(REDE_PAGE); };
 
@@ -222,10 +274,19 @@ export function RHNetwork({ mobile, members = [], user }) {
           <h1 className="aef-rh__title">Rede Amor em Foco</h1>
           <p className="aef-rh__desc">Voluntários, membros, empresas e instituições que constroem a história da organização.</p>
         </div>
+        {canEditVolunteers && entityType === "parceiros" && (
+          <button type="button" aria-label="Nova empresa" aria-expanded={!!parceiroAberto && !parceiroAberto.id} className="aef-rh__btn aef-rh__btn--primary" onClick={() => setParceiroAberto(prev => (prev && !prev.id ? null : {}))}><span aria-hidden="true"><Icon name="plus" size={15} /></span>{!mobile && "Nova empresa"}</button>
+        )}
         {canEditVolunteers && entityType === "voluntarios" && (
           <button type="button" aria-label="Novo voluntário" aria-expanded={criando} className="aef-rh__btn aef-rh__btn--primary" onClick={() => setCriando(value => !value)}><span aria-hidden="true"><Icon name="plus" size={15} /></span>{!mobile && "Novo voluntário"}</button>
         )}
       </div>
+
+      {parceiroAberto && entityType === "parceiros" && (
+        <ParceiroForm key={parceiroAberto.id || "nova"} inicial={parceiroAberto} segmentos={[...new Set(parceiros.map(item => item.segmento).filter(Boolean))].sort()}
+          onSaved={salvouParceiro} onCancel={() => setParceiroAberto(null)} />
+      )}
+      {entityType === "parceiros" && parceirosErro && <p className="aef-rh__row-alert" role="alert" style={{ marginBottom: "var(--space-sm)" }}>{parceirosErro}</p>}
 
       {criando && entityType === "voluntarios" && (
         <NovoVoluntario areas={knownAreas} volunteers={volunteers} onCancel={() => setCriando(false)}
@@ -233,7 +294,7 @@ export function RHNetwork({ mobile, members = [], user }) {
       )}
 
       <nav className="aef-rh__segments aef-rh__segments--wide" aria-label="Tipo de vínculo">
-        {tipos.map(([value, cfg]) => (
+        {Object.entries(REDE_TIPOS).map(([value, cfg]) => (
           <button key={value} type="button" className="aef-rh__segment" aria-pressed={entityType === value} onClick={() => changeType(value)}>
             {cfg.label}<span className="aef-rh__segment-count">{lists[value].all.length}</span>
           </button>
@@ -252,6 +313,12 @@ export function RHNetwork({ mobile, members = [], user }) {
           <span className="aef-rh__search-icon" aria-hidden="true"><Icon name="search" size={15} /></span>
           <input className="aef-rh__input" type="search" aria-label={REDE_TIPOS[entityType].busca} value={search} onChange={event => { setSearch(event.target.value); setLimit(REDE_PAGE); }} placeholder={REDE_TIPOS[entityType].busca} />
         </div>
+        {entityType === "parceiros" && (
+          <div className="aef-rh__chips" role="group" aria-label="Filtrar por vínculo">
+            <span className="aef-rh__chips-label" aria-hidden="true">Vínculo</span>
+            {[["todos", "Todos"], ...Object.entries(PARCEIRO_STATUS).map(([value, cfg]) => [value, cfg.label])].map(([value, label]) => <button key={value} type="button" className="aef-rh__chip" aria-pressed={statusFilter === value} onClick={() => { setStatusFilter(value); setLimit(REDE_PAGE); }}>{label}</button>)}
+          </div>
+        )}
         {entityType === "voluntarios" && (
           <div className="aef-rh__chips" role="group" aria-label="Filtrar por status">
             <span className="aef-rh__chips-label" aria-hidden="true">Status</span>
@@ -269,7 +336,7 @@ export function RHNetwork({ mobile, members = [], user }) {
       <div className="aef-rh__results" aria-live="polite">
         <span>
           {current.rows.length === current.all.length ? `${current.all.length} ${REDE_TIPOS[entityType].label.toLowerCase()}` : `${current.rows.length} de ${current.all.length} ${REDE_TIPOS[entityType].label.toLowerCase()}`}
-          {entityType === "parceiros" && `, ${totalPartnerships} parcerias realizadas`}
+          {entityType === "parceiros" && referencias > 0 && `, ${referencias} ${referencias === 1 ? "Empresa Referência" : "Empresas Referência"}`}
         </span>
         {filtered && <button type="button" className="aef-rh__btn aef-rh__btn--link" onClick={clearFilters}>Limpar filtros</button>}
       </div>
@@ -285,12 +352,12 @@ export function RHNetwork({ mobile, members = [], user }) {
           <div className="aef-rh__cols" aria-hidden="true">
             {entityType === "voluntarios" && <><span>Nome</span><span>Status</span><span>Área</span><span>Contato</span><span>Ações</span></>}
             {entityType === "membros" && <><span>Nome</span><span>Perfil e acesso</span><span>Departamento</span><span>E-mail</span><span>Áreas</span></>}
-            {entityType === "parceiros" && <><span>Empresa</span><span>Vínculo</span><span>Segmento</span><span>Contato</span><span>Parcerias</span></>}
+            {entityType === "parceiros" && <><span>Empresa</span><span>Vínculo</span><span>Segmento</span><span>Contato</span><span>Perfil</span></>}
           </div>
           <ul className="aef-rh__rows">
             {entityType === "voluntarios" && shown.map(person => <RHPersonRow key={person.id || person.telefone} person={person} fotoUrl={voluntariosActions?.fotoUrls[person.fotoPath]} onOpen={p => setOpenId(p.id || p.telefone)} />)}
             {entityType === "membros" && shown.map(member => <RHMemberRow key={member.id} member={member} />)}
-            {entityType === "parceiros" && shown.map(partner => <RHPartnerRow key={partner.id} partner={partner} />)}
+            {entityType === "parceiros" && shown.map(partner => <RHPartnerRow key={partner.id} partner={partner} onOpen={canEditVolunteers ? p => { setParceiroAberto(p); window.scrollTo({ top: 0, behavior: "smooth" }); } : undefined} />)}
           </ul>
         </div>
       )}
