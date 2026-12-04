@@ -104,17 +104,26 @@ export function invProximoCodigo(itens, nome, offset = 0) {
   return `${prefixo}-${String(maior + 1 + offset).padStart(2, "0")}`;
 }
 
+// Names are typed by hand: "duda martins", "Duda  Martins" and "Duda Martins" are the same person.
+export const invChaveNome = nome => (nome || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
+// The name as already written in the Hub (volunteer, member or someone who already holds items), or the typed one tidied up.
+export function invNomeCanonico(nome, pessoas) {
+  const limpo = (nome || "").replace(/\s+/g, " ").trim();
+  const chave = invChaveNome(limpo);
+  return pessoas.find(p => invChaveNome(p) === chave) || limpo;
+}
+
 // Move itens para outra pessoa. Quantidades podem ir em parte; consumível se junta ao lote igual do destino,
 // doação não (cada lote tem doador e validade próprios).
 export function invTransferir(itens, ids, para, { qtd, nota, por, data }) {
   let next = [...itens];
   ids.forEach(id => {
     const item = next.find(i => i.id === id);
-    if (!item || item.responsavel === para) return;
+    if (!item || invChaveNome(item.responsavel) === invChaveNome(para)) return;
     const parcial = invPorQtd(item) && qtd > 0 && qtd < item.qtd;
     const qtdMovida = invPorQtd(item) ? (parcial ? qtd : item.qtd) : undefined;
     const mov = { data, tipo: "transferencia", de: item.responsavel, para, por, nota, qtd: qtdMovida };
-    const destino = item.tipo === "consumivel" && next.find(i => i.id !== item.id && i.tipo === "consumivel" && i.nome === item.nome && i.responsavel === para);
+    const destino = item.tipo === "consumivel" && next.find(i => i.id !== item.id && i.tipo === "consumivel" && i.nome === item.nome && invChaveNome(i.responsavel) === invChaveNome(para));
     if (parcial) next = next.map(i => (i.id === item.id ? { ...i, qtd: i.qtd - qtd, historico: [mov, ...i.historico] } : i));
     else next = next.filter(i => i.id !== item.id);
     if (destino) next = next.map(i => (i.id === destino.id ? { ...i, qtd: i.qtd + qtdMovida, desde: data, historico: [mov, ...i.historico] } : i));
@@ -260,7 +269,7 @@ export function InvTransferir({ alvo, pessoas, onClose, onConfirm }) {
   const [qtd, setQtd] = useState(porQtd ? String(unico.qtd) : "");
   const qtdNum = Number(qtd);
   const qtdOk = !porQtd || (qtdNum > 0 && qtdNum <= unico.qtd);
-  const mesmo = para.trim() === alvo.de;
+  const mesmo = invChaveNome(para) === invChaveNome(alvo.de);
   return (
     <div className="aef-ops__scrim" onClick={onClose}>
       <div className="aef-ops__dialog" role="dialog" aria-modal="true" aria-labelledby="inv-transf-title" onClick={e => e.stopPropagation()}>
@@ -274,7 +283,7 @@ export function InvTransferir({ alvo, pessoas, onClose, onConfirm }) {
         <div className="aef-ops__dialog-body aef-ops__form">
           <div className="aef-ops__field">
             <label className="aef-ops__label" htmlFor="inv-transf-para">Quem recebe</label>
-            <InvPessoaInput id="inv-transf-para" value={para} onChange={setPara} pessoas={pessoas.filter(p => p !== alvo.de)} placeholder="Nome de quem vai ficar com isso" />
+            <InvPessoaInput id="inv-transf-para" value={para} onChange={setPara} pessoas={pessoas.filter(p => invChaveNome(p) !== invChaveNome(alvo.de))} placeholder="Nome de quem vai ficar com isso" />
             {mesmo && <p className="aef-ops__hint">Os itens já estão com {alvo.de}.</p>}
           </div>
           {porQtd && (
@@ -466,12 +475,16 @@ export function Inventario({ user, acoes = [] }) {
 
   const por = user?.name || "Operações";
   const hoje = marketingDateKey(new Date());
-  const pessoas = [...new Set([...itens.map(i => i.responsavel), ...volunteers.map(v => v.name), ...DEMO_USERS.map(u => u.name)])].sort((a, b) => a.localeCompare(b, "pt-BR"));
+  // one entry per person: names from the team and the volunteer base win over hand-typed ones
+  const pessoas = Object.values([...DEMO_USERS.map(u => u.name), ...volunteers.map(v => v.name), ...itens.map(i => i.responsavel)]
+    .reduce((acc, nome) => { const k = invChaveNome(nome); if (k && !acc[k]) acc[k] = nome.replace(/\s+/g, " ").trim(); return acc; }, {}))
+    .sort((a, b) => a.localeCompare(b, "pt-BR"));
+  const nomeDe = nome => invNomeCanonico(nome, pessoas);
 
   const termo = busca.trim().toLowerCase();
   const filtrados = itens.filter(i => (!soAtencao || invAtencao(i)) && (!termo || [i.nome, i.codigo, i.responsavel, i.categoria, i.doador, i.conteudo].some(v => v?.toLowerCase().includes(termo))));
   const visiveis = filtrados.filter(invAtivo);
-  const grupos = Object.entries(visiveis.reduce((acc, i) => ({ ...acc, [i.responsavel]: [...(acc[i.responsavel] || []), i] }), {}))
+  const grupos = Object.entries(visiveis.reduce((acc, i) => { const quem = nomeDe(i.responsavel); return { ...acc, [quem]: [...(acc[quem] || []), i] }; }, {}))
     .sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0], "pt-BR"));
   const ordenados = [...visiveis].sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR") || (a.codigo || "").localeCompare(b.codigo || ""));
   // Doações: o que vence primeiro no topo (é o que deve sair primeiro); esgotadas ficam no fim, para prestação de contas.
@@ -492,7 +505,7 @@ export function Inventario({ user, acoes = [] }) {
   const lista = vista === "doacoes" ? doacoes : visiveis;
 
   const salvarNovo = (d, codigos) => {
-    const responsavel = d.responsavel.trim();
+    const responsavel = nomeDe(d.responsavel);
     const base = { nome: d.nome.trim(), categoria: d.categoria, responsavel, desde: hoje, estado: "ok", nota: "" };
     let novos;
     if (d.tipo === "patrimonio") {
@@ -518,7 +531,7 @@ export function Inventario({ user, acoes = [] }) {
   const atualizar = (fn) => setItens(prev => prev.map(i => (i.id === detalheId ? fn(i) : i)));
 
   const confirmarTransferencia = (para, extra) => {
-    setItens(prev => invTransferir(prev, transferencia.itens.map(i => i.id), para, { ...extra, por, data: hoje }));
+    setItens(prev => invTransferir(prev, transferencia.itens.map(i => i.id), nomeDe(para), { ...extra, por, data: hoje }));
     setTransferencia(null);
     setDetalheId(null);
   };

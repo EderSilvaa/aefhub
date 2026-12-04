@@ -115,8 +115,8 @@ export async function getAcao(id) {
   return fromRow(data);
 }
 
-export async function createAcao({ nome, tipo, data, responsavelId }) {
-  const fields = { nome: nome.trim(), tipo, data, responsavel_id: responsavelId || null };
+export async function createAcao({ nome, tipo, data, local, responsavelId }) {
+  const fields = { nome: nome.trim(), tipo, data, local: local?.trim() || null, responsavel_id: responsavelId || null };
   if (demo) {
     const row = { id: `demo-n${demo.seq++}`, local: null, status: "planejamento", pop: null, publico_atendido: null, servido: null, resumo: null, ocorrencias: null, finalizada_em: null, finalizada_por: null, ...fields };
     demo.acoes.push(row);

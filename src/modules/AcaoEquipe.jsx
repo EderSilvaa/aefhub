@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Icon } from "@/components/Icon";
-import { useVoluntarios } from "@/data/VoluntariosContext";
+import { useVoluntarios, useVoluntariosFaltando } from "@/data/VoluntariosContext";
 import {
   acaoErrorMessage, addOcorrencias, addParticipacao, feedbackAberto, FEEDBACK_DIAS, finalizarAcao, listFeedbacks,
   removeParticipacao, saveFeedback, setCoordena, TIPOS_REGISTRO, voluntariosDaAcao, volId,
@@ -21,7 +21,9 @@ const presencaInfo = id => PRESENCAS.find(([key]) => key === id);
 // Who a participation points to: a volunteer from the base or a member of the organization.
 export function useNomeParticipante(equipe) {
   const volunteers = useVoluntarios();
-  return useMemo(() => {
+  const avisarFaltando = useVoluntariosFaltando();
+  const faltando = useRef(new Set());
+  const nomeDe = useMemo(() => {
     const vols = new Map(volunteers.map(v => [volId(v), v]));
     const membros = new Map(equipe.map(m => [m.id, m]));
     return part => {
@@ -30,9 +32,18 @@ export function useNomeParticipante(equipe) {
         return { nome: m?.nome || "Membro removido", sub: m?.cargo || "Organização" };
       }
       const v = vols.get(part.voluntarioId);
+      // someone who signed up after the list was loaded: ask for a fresh list
+      if (!v && part.voluntarioId != null) faltando.current.add(part.voluntarioId);
       return { nome: v?.name || "Voluntário removido", sub: v?.area && v.area !== "Sem área" ? v.area : "Voluntário" };
     };
   }, [volunteers, equipe]);
+  useEffect(() => {
+    if (!faltando.current.size) return;
+    const ids = [...faltando.current];
+    faltando.current.clear();
+    avisarFaltando(ids);
+  });
+  return nomeDe;
 }
 
 function PessoaPicker({ id, label, options, onPick, disabled }) {

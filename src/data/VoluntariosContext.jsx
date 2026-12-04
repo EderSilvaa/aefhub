@@ -6,6 +6,24 @@ import { listOcorrencias, listResumoVoluntarios, registroNegativo, volId } from 
 const VoluntariosContext = createContext(demoVolunteers);
 const VoluntariosActionsContext = createContext(null);
 const ResumoRefreshContext = createContext(() => {});
+const FaltandoContext = createContext(() => {});
+
+// Demo mode: people who signed up on the public page (localStorage) join the sample list,
+// so the team, attendance and the final report show their names.
+const DEMO_INSCRICOES = "aef_demo_inscricoes";
+function demoInscritos() {
+  let lista = [];
+  try { lista = JSON.parse(localStorage.getItem(DEMO_INSCRICOES) || "[]"); } catch { lista = []; }
+  const vistos = new Set(demoVolunteers.map(volId));
+  const extras = [];
+  for (const i of lista) {
+    if (!i?.voluntario_id || vistos.has(i.voluntario_id)) continue;
+    vistos.add(i.voluntario_id);
+    const v = i.voluntarios || {};
+    extras.push({ id: i.voluntario_id, name: v.nome || "Inscrito", area: "Sem área", actions: 0, initials: (v.nome || "?").split(/\s+/).map(x => x[0]).slice(0, 2).join("").toUpperCase(), verified: false, novato: true, penalizado: false, telefone: v.contato_emergencia || "", whatsapp: v.whatsapp || "" });
+  }
+  return extras;
+}
 
 // Action history on top of each volunteer: done, absences and the last action.
 function comResumo(person, resumo, registros) {
@@ -33,6 +51,7 @@ export function VoluntariosProvider({ enabled, children }) {
   const requested = useRef(new Set());
   const [resumo, setResumo] = useState({});
   const [registros, setRegistros] = useState({});
+  const [demoExtras, setDemoExtras] = useState(() => (enabled ? [] : demoInscritos()));
 
   const refreshResumo = useCallback(() => {
     listResumoVoluntarios().then(setResumo).catch(() => {});
@@ -47,6 +66,22 @@ export function VoluntariosProvider({ enabled, children }) {
       .then(rows => { if (alive) setList(rows); })
       .catch(() => { if (alive) setList([]); });
     return () => { alive = false; };
+  }, [enabled]);
+
+  // The list is loaded at sign-in; people who sign up on the public page afterwards are not in it.
+  // A screen that meets an unknown volunteer id asks once per id, and the list is reloaded.
+  const pedidos = useRef(new Set());
+  const recarregando = useRef(false);
+  const faltando = useCallback(ids => {
+    const novos = ids.filter(id => id != null && !pedidos.current.has(id));
+    if (!novos.length || recarregando.current) return;
+    novos.forEach(id => pedidos.current.add(id));
+    if (!enabled) { setDemoExtras(demoInscritos()); return; }
+    recarregando.current = true;
+    listVoluntarios()
+      .then(setList)
+      .catch(() => novos.forEach(id => pedidos.current.delete(id)))
+      .finally(() => { recarregando.current = false; });
   }, [enabled]);
 
   // after a save, swap the volunteer in place so every screen sees the change
@@ -66,14 +101,16 @@ export function VoluntariosProvider({ enabled, children }) {
 
   const actions = useMemo(() => (enabled ? { replace, requestFotos, fotoUrls } : null), [enabled, replace, requestFotos, fotoUrls]);
 
-  const base = enabled ? list : demoVolunteers;
+  const base = useMemo(() => (enabled ? list : [...demoVolunteers, ...demoExtras]), [enabled, list, demoExtras]);
   const value = useMemo(() => base.map(person => comResumo(person, resumo, registros)), [base, resumo, registros]);
 
   return (
     <VoluntariosContext.Provider value={value}>
       <VoluntariosActionsContext.Provider value={actions}>
         <ResumoRefreshContext.Provider value={refreshResumo}>
-          {children}
+          <FaltandoContext.Provider value={faltando}>
+            {children}
+          </FaltandoContext.Provider>
         </ResumoRefreshContext.Provider>
       </VoluntariosActionsContext.Provider>
     </VoluntariosContext.Provider>
@@ -92,4 +129,9 @@ export function useVoluntariosActions() {
 // call after finishing an action so lists and fichas show the new history
 export function useRefreshResumo() {
   return useContext(ResumoRefreshContext);
+}
+
+// call with volunteer ids a screen could not find: the list is reloaded once for them
+export function useVoluntariosFaltando() {
+  return useContext(FaltandoContext);
 }

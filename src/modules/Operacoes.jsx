@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Icon } from "@/components/Icon";
 import { OPS_STATUS_TONE, OPS_TIPO_TONE, OPS_TEMA } from "@/data/operacoes";
 import { useRefreshResumo, useVoluntarios } from "@/data/VoluntariosContext";
@@ -54,6 +54,41 @@ export function POPSection({ title, tasks, onToggle }) {
 }
 
 const podeOperar = user => !!user && (["super_admin", "rh"].includes(user.profileId) || (user.allowedModules || []).includes("operacoes"));
+
+// Where the action happens: shown in the header and in the documents (plan, final report).
+function LocalDaAcao({ local, podeEditar, onSalvar }) {
+  const [editando, setEditando] = useState(false);
+  const [valor, setValor] = useState(local || "");
+  const [busy, setBusy] = useState(false);
+  const [erro, setErro] = useState("");
+  const linkStyle = { background: "none", border: 0, padding: 0, color: "inherit", font: "inherit", cursor: "pointer", textDecoration: "underline dotted", textUnderlineOffset: 3 };
+
+  if (!editando) {
+    if (!podeEditar) return <span>{local}</span>;
+    return (
+      <button type="button" style={linkStyle} title="Editar local" aria-label={local ? `Local: ${local}. Editar` : "Adicionar local"} onClick={() => { setValor(local || ""); setErro(""); setEditando(true); }}>
+        {local || "+ Adicionar local"}
+      </button>
+    );
+  }
+  const salvar = async () => {
+    setBusy(true); setErro("");
+    try { await onSalvar(valor.trim()); setEditando(false); } catch (error) { setErro(acaoErrorMessage(error)); }
+    setBusy(false);
+  };
+  return (
+    <span style={{ display: "flex", flexDirection: "column", gap: 8, alignItems: "stretch", background: "#fff", color: "#222", padding: 10, borderRadius: 12, boxShadow: "0 6px 20px rgba(0,0,0,.18)", position: "relative", zIndex: 2 }}>
+      <input className="aef-ops__input" style={{ minWidth: 220 }} aria-label="Local da ação" autoFocus placeholder="Ex.: Praça da República" value={valor} maxLength={120}
+        onChange={e => setValor(e.target.value)}
+        onKeyDown={e => { if (e.key === "Enter") salvar(); if (e.key === "Escape") setEditando(false); }} />
+      <span style={{ display: "flex", gap: 6, justifyContent: "flex-end" }}>
+        <button type="button" className="aef-ops__btn aef-ops__btn--outline" disabled={busy} onClick={() => setEditando(false)}>Cancelar</button>
+        <button type="button" className="aef-ops__btn aef-ops__btn--primary" disabled={busy} onClick={salvar}>{busy ? "Salvando…" : "Salvar local"}</button>
+      </span>
+      {erro && <span className="aef-ops__error" role="alert">{erro}</span>}
+    </span>
+  );
+}
 
 export function AcaoDetail({ acao, onBack, onChange, equipe, mobile, user, relatoriosPendentes = [] }) {
   const refreshResumo = useRefreshResumo();
@@ -232,6 +267,10 @@ export function AcaoDetail({ acao, onBack, onChange, equipe, mobile, user, relat
           </div>
           <div className="aef-ops__detail-facts">
             <span>{acao.data}</span>
+            {(acao.local || (editable && !concluida)) && (
+              <LocalDaAcao local={acao.local} podeEditar={editable && !concluida}
+                onSalvar={local => updateAcao(acao.id, { local: local || null }).then(onChange)} />
+            )}
             <span>{parts.filter(p => p.papel === "voluntario").length} voluntários</span>
             {acao.responsavel && <span>{acao.responsavel}</span>}
           </div>
@@ -546,10 +585,10 @@ export function ModalSorteio({ acao, user, onClose, mobile, sorteio: stored, onS
   const [etapa, setEtapa] = useState(stored ? "resultado" : "config");
   const [vagas, setVagas] = useState(stored?.vagas ?? (acao.voluntarios > 0 ? acao.voluntarios : 12));
   const [minNovatos, setMinNovatos] = useState(stored?.minNovatos ?? 3);
+  // keeps the choices of the last draw; people who signed up after it come in checked
   const [inscritos, setInscritos] = useState(() => {
-    if (stored?.inscritos) return stored.inscritos;
     const init = {};
-    pool.forEach(v => { init[v.key] = !v.penalizado; });
+    pool.forEach(v => { init[v.key] = stored?.inscritos && v.key in stored.inscritos ? stored.inscritos[v.key] : !v.penalizado; });
     return init;
   });
   const [resultado, setResultado] = useState(stored?.resultado || null);
@@ -771,7 +810,7 @@ export function Operacoes({ mobile, user }) {
   const [view, setView] = useState("list");
   const [selected, setSelected] = useState(null);
   const [showNovaAcao, setShowNovaAcao] = useState(false);
-  const NOVA = { nome: "", tipo: "Ceia de Natal", data: "", responsavelId: "" };
+  const NOVA = { nome: "", tipo: "Ceia de Natal", data: "", local: "", responsavelId: "" };
   const [novaAcao, setNovaAcao] = useState(NOVA);
   const [acoes, setAcoes] = useState([]);
   const [equipe, setEquipe] = useState([]);
@@ -780,19 +819,24 @@ export function Operacoes({ mobile, user }) {
   const [criando, setCriando] = useState(false);
   const [comRelatorio, setComRelatorio] = useState(null); // ids of actions whose final report is in Documentos
 
-  useEffect(() => {
-    let alive = true;
+  // the actions and which ones have the final report; loaded again when coming back from an action,
+  // so the volunteer counts and the "Relatório final pendente" tag follow what was done inside it
+  const vivo = useRef(true);
+  useEffect(() => { vivo.current = true; return () => { vivo.current = false; }; }, []);
+  const carregarLista = useCallback(() => {
     listDocumentos()
-      .then(docs => { if (alive) setComRelatorio(new Set(docs.filter(d => d.origem === "relatorio_final").map(d => d.acaoId))); })
-      .catch(() => { if (alive) setComRelatorio(null); });
-    // separate loads: the team list must not depend on the actions loading
-    listEquipe().then(membros => { if (alive) setEquipe(membros); }).catch(error => { if (alive) setErro(acaoErrorMessage(error)); });
-    listAcoes()
-      .then(lista => { if (alive) setAcoes(lista); })
-      .catch(error => { if (alive) setErro(acaoErrorMessage(error)); })
-      .finally(() => { if (alive) setCarregando(false); });
-    return () => { alive = false; };
+      .then(docs => { if (vivo.current) setComRelatorio(new Set(docs.filter(d => d.origem === "relatorio_final").map(d => d.acaoId))); })
+      .catch(() => { if (vivo.current) setComRelatorio(null); });
+    return listAcoes()
+      .then(lista => { if (vivo.current) setAcoes(lista); })
+      .catch(error => { if (vivo.current) setErro(acaoErrorMessage(error)); });
   }, []);
+
+  useEffect(() => {
+    // separate loads: the team list must not depend on the actions loading
+    listEquipe().then(membros => { if (vivo.current) setEquipe(membros); }).catch(error => { if (vivo.current) setErro(acaoErrorMessage(error)); });
+    carregarLista().finally(() => { if (vivo.current) setCarregando(false); });
+  }, [carregarLista]);
 
   const trocarAcao = updated => {
     setAcoes(prev => prev.map(a => (a.id === updated.id ? updated : a)));
@@ -820,7 +864,7 @@ export function Operacoes({ mobile, user }) {
 
   if (view === "detail" && selected) {
     const pendentes = acoes.filter(a => a.id !== selected.id && semRelatorio(a) && a.responsavelId && a.responsavelId === selected.responsavelId);
-    return <AcaoDetail key={selected.id} acao={selected} onChange={trocarAcao} equipe={equipe} onBack={() => { setView("list"); setSelected(null); }} mobile={mobile} user={user} relatoriosPendentes={pendentes} />;
+    return <AcaoDetail key={selected.id} acao={selected} onChange={trocarAcao} equipe={equipe} onBack={() => { setView("list"); setSelected(null); carregarLista(); }} mobile={mobile} user={user} relatoriosPendentes={pendentes} />;
   }
 
   return (
@@ -858,6 +902,7 @@ export function Operacoes({ mobile, user }) {
               {[
                 { label: "Nome da ação", key: "nome", type: "text", placeholder: "Ex: Café de Rua, Abril" },
                 { label: "Data", key: "data", type: "date", placeholder: "" },
+                { label: "Local", key: "local", type: "text", placeholder: "Ex.: Praça da República (pode definir depois)" },
               ].map(f => (
                 <div key={f.key} className="aef-ops__field">
                   <label className="aef-ops__label" htmlFor={`ops-nova-${f.key}`}>{f.label}</label>
