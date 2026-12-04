@@ -4,7 +4,7 @@ import { Icon } from "@/components/Icon";
 import { useVoluntarios, useVoluntariosFaltando } from "@/data/VoluntariosContext";
 import {
   acaoErrorMessage, addOcorrencias, addParticipacao, feedbackAberto, FEEDBACK_DIAS, finalizarAcao, listFeedbacks,
-  removeParticipacao, saveFeedback, setCoordena, TIPOS_REGISTRO, voluntariosDaAcao, volId,
+  removeParticipacao, saveFeedback, setCoordena, TIPOS_DA_ACAO, TIPOS_REGISTRO, voluntariosDaAcao, volId,
 } from "@/data/acoes";
 import { RelatorioFinalDoc } from "@/modules/PlanoAcao";
 import "../operacoes.css";
@@ -175,41 +175,60 @@ export function AcaoEquipe({ acao, parts, setParts, equipe, editable }) {
   );
 }
 
-// ─── Notes about volunteers (late, behavior, highlight…) ─────────────────────
+// ─── Occurrences and highlights: everything goes to RH's confidential Ocorrências ──
+const SOBRE_ACAO = "acao";
 export function RegistrosEditor({ voluntarios, value, onChange, idPrefix }) {
-  const set = (i, campo, valor) => onChange(value.map((r, j) => (j === i ? { ...r, [campo]: valor } : r)));
+  const set = (i, campo, valor) => onChange(value.map((r, j) => {
+    if (j !== i) return r;
+    const novo = { ...r, [campo]: valor };
+    // the action as a whole has its own types (no lateness, no highlight)
+    if (campo === "sobre" && valor === SOBRE_ACAO && !TIPOS_DA_ACAO.includes(novo.tipo)) novo.tipo = "problema";
+    return novo;
+  }));
   return (
     <fieldset className="aef-ops__field aef-ops__fieldset">
-      <legend className="aef-ops__label">Registrar sobre um voluntário</legend>
-      <p className="aef-ops__hint" style={{ marginTop: 0 }}>Atraso, comportamento, saiu antes, ou um destaque de quem mandou bem. Vai para o RH e para a ficha da pessoa; o voluntário não vê.</p>
-      {voluntarios.length === 0 && <p className="aef-ops__hint">Nenhum voluntário escalado nesta ação.</p>}
-      {value.map((r, i) => (
-        <div key={i} className="aef-ops__registro">
-          <div className="aef-ops__registro-top">
-            <select className="aef-ops__select" aria-label="Voluntário" value={r.voluntarioId} onChange={e => set(i, "voluntarioId", e.target.value)}>
-              <option value="">Escolha o voluntário</option>
-              {voluntarios.map(v => <option key={v.id} value={v.id}>{v.nome}</option>)}
-            </select>
-            <select className="aef-ops__select aef-ops__select--short" aria-label="Tipo" value={r.tipo} onChange={e => set(i, "tipo", e.target.value)}>
-              {TIPOS_REGISTRO.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
-            </select>
-            <button type="button" className="aef-ops__icon-btn" aria-label="Tirar registro" onClick={() => onChange(value.filter((_, j) => j !== i))}>
-              <Icon name="trash" size={15} />
-            </button>
+      <legend className="aef-ops__label">Ocorrências e destaques</legend>
+      <p className="aef-ops__hint" style={{ marginTop: 0 }}>Atraso, comportamento, acidente, algo que deu errado, ou um destaque de quem mandou bem. Vai só para o RH e, quando é sobre alguém, para a ficha da pessoa. O voluntário e o resto da equipe não veem.</p>
+      {value.map((r, i) => {
+        const tipos = r.sobre === SOBRE_ACAO ? TIPOS_REGISTRO.filter(([id]) => TIPOS_DA_ACAO.includes(id)) : TIPOS_REGISTRO;
+        return (
+          <div key={i} className="aef-ops__registro">
+            <div className="aef-ops__registro-top">
+              <select className="aef-ops__select" aria-label={`Ocorrência ${i + 1}: sobre quem`} value={r.sobre} onChange={e => set(i, "sobre", e.target.value)}>
+                <option value="">Sobre quem?</option>
+                <option value={SOBRE_ACAO}>A ação em geral</option>
+                {voluntarios.length > 0 && (
+                  <optgroup label="Voluntários">
+                    {voluntarios.map(v => <option key={v.id} value={v.id}>{v.nome}</option>)}
+                  </optgroup>
+                )}
+              </select>
+              <select className="aef-ops__select aef-ops__select--short" aria-label={`Ocorrência ${i + 1}: tipo`} value={r.tipo} onChange={e => set(i, "tipo", e.target.value)}>
+                {tipos.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+              </select>
+              <button type="button" className="aef-ops__icon-btn" aria-label={`Tirar ocorrência ${i + 1}`} onClick={() => onChange(value.filter((_, j) => j !== i))}>
+                <Icon name="trash" size={15} />
+              </button>
+            </div>
+            <input id={`${idPrefix}-desc-${i}`} className="aef-ops__input" aria-label={`Ocorrência ${i + 1}: o que aconteceu`} placeholder="O que aconteceu, em uma frase" value={r.descricao} onChange={e => set(i, "descricao", e.target.value)} />
           </div>
-          <input id={`${idPrefix}-desc-${i}`} className="aef-ops__input" aria-label="O que aconteceu" placeholder="O que aconteceu, em uma frase" value={r.descricao} onChange={e => set(i, "descricao", e.target.value)} />
-        </div>
-      ))}
-      {voluntarios.length > 0 && (
-        <button type="button" className="aef-ops__btn aef-ops__btn--quiet aef-ops__btn--start" onClick={() => onChange([...value, { voluntarioId: "", tipo: "atraso", descricao: "" }])}>
-          <span aria-hidden="true"><Icon name="plus" size={15} /></span>Adicionar registro
-        </button>
-      )}
+        );
+      })}
+      <button type="button" className="aef-ops__btn aef-ops__btn--quiet aef-ops__btn--start" onClick={() => onChange([...value, { sobre: "", tipo: "atraso", descricao: "" }])}>
+        <span aria-hidden="true"><Icon name="plus" size={15} /></span>{value.length ? "Adicionar outra" : "Adicionar ocorrência ou destaque"}
+      </button>
     </fieldset>
   );
 }
 
-const registrosValidos = (lista, acaoId) => lista.filter(r => r.voluntarioId).map(r => ({ ...r, acaoId }));
+// rows the person started but left without saying who or what: better to ask than to drop them
+const problemaNosRegistros = lista => {
+  const i = lista.findIndex(r => (r.descricao?.trim() || r.sobre) && !(r.sobre && (r.descricao?.trim() || !["outro", "problema"].includes(r.tipo))));
+  if (i === -1) return "";
+  return lista[i].sobre ? `Conte o que aconteceu na ocorrência ${i + 1}.` : `Diga sobre quem é a ocorrência ${i + 1}, ou tire a linha.`;
+};
+const registrosValidos = (lista, acaoId) => lista.filter(r => r.sobre)
+  .map(r => ({ voluntarioId: r.sobre === SOBRE_ACAO ? null : r.sobre, tipo: r.tipo, descricao: r.descricao, acaoId }));
 
 // Support organizers (and coordination too) tell how it went, up to 7 days after the action.
 export function FeedbackDialog({ acao, user, atual, onClose, onSaved }) {
@@ -227,6 +246,8 @@ export function FeedbackDialog({ acao, user, atual, onClose, onSaved }) {
 
   const salvar = async () => {
     if (!texto.trim()) { setErro("Conte em poucas palavras como foi para você."); return; }
+    const problema = problemaNosRegistros(registros);
+    if (problema) { setErro(problema); return; }
     setBusy(true); setErro("");
     try {
       const fb = await saveFeedback(acao.id, texto, user?.id);
@@ -290,6 +311,8 @@ export function FinalizarAcao({ acao, parts, equipe, user, onClose, onDone }) {
   const setServido = (i, campo, valor) => setRel(r => ({ ...r, servido: r.servido.map((s, j) => (j === i ? { ...s, [campo]: valor } : s)) }));
 
   const finalizar = async () => {
+    const problema = problemaNosRegistros(registros);
+    if (problema) { setErro(problema); return; }
     setBusy(true); setErro("");
     try {
       const updated = await finalizarAcao(
@@ -300,7 +323,7 @@ export function FinalizarAcao({ acao, parts, equipe, user, onClose, onDone }) {
       );
       let aviso = "";
       try { await addOcorrencias(registrosValidos(registros, acao.id), user?.id); }
-      catch { aviso = "A ação foi finalizada, mas os registros sobre voluntários não foram salvos. Peça para o RH registrar."; }
+      catch { aviso = "A ação foi finalizada, mas as ocorrências não foram salvas. Peça para o RH registrar."; }
       onDone(updated, aviso);
     } catch (error) {
       setErro(acaoErrorMessage(error));
@@ -379,10 +402,6 @@ export function FinalizarAcao({ acao, parts, equipe, user, onClose, onDone }) {
                 <label className="aef-ops__label" htmlFor="ops-fin-resumo">Como foi a ação</label>
                 <textarea id="ops-fin-resumo" className="aef-ops__textarea" placeholder="O que aconteceu, o que deu certo, o que dá para melhorar na próxima" value={rel.resumo} onChange={e => setRel(r => ({ ...r, resumo: e.target.value }))} />
               </div>
-              <div className="aef-ops__field">
-                <label className="aef-ops__label" htmlFor="ops-fin-ocorr">Ocorrências</label>
-                <textarea id="ops-fin-ocorr" className="aef-ops__textarea aef-ops__textarea--short" placeholder="Algum problema, acidente ou situação que a diretoria precisa saber (opcional)" value={rel.ocorrencias} onChange={e => setRel(r => ({ ...r, ocorrencias: e.target.value }))} />
-              </div>
               <RegistrosEditor voluntarios={voluntariosAcao} value={registros} onChange={setRegistros} idPrefix="ops-fin" />
               <p className="aef-ops__note">Depois de finalizada, a ação fica travada e entra no histórico de cada pessoa. Só o Super Admin consegue reabrir.</p>
             </>
@@ -454,7 +473,7 @@ export function AcaoRelatorio({ acao, parts, equipe, user }) {
         </section>
       )}
 
-      {rel.ocorrencias && <section><h3 className="aef-ops__h3">Ocorrências</h3><p className="aef-ops__prose aef-ops__note aef-ops__note--amber">{rel.ocorrencias}</p></section>}
+      {rel.ocorrencias && ["rh", "super_admin"].includes(user?.profileId) && <section><h3 className="aef-ops__h3">Ocorrências (registro antigo, só o RH vê)</h3><p className="aef-ops__prose aef-ops__note aef-ops__note--amber">{rel.ocorrencias}</p></section>}
 
       <section>
         <h3 className="aef-ops__h3">Quem foi <span className="aef-ops__count">{presentes.length}</span></h3>

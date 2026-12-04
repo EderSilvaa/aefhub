@@ -38,6 +38,7 @@ function comResumo(person, resumo, registros) {
 function contarRegistros(lista) {
   const limite = Date.now() - 365 * 86400000;
   return lista.reduce((acc, o) => {
+    if (!o.voluntarioId) return acc; // a note about the whole action
     const r = acc[o.voluntarioId] || (acc[o.voluntarioId] = { negativos12m: 0, destaques: 0 });
     if (o.tipo === "destaque") r.destaques += 1;
     else if (registroNegativo(o.tipo) && new Date(o.criadoEm).getTime() >= limite) r.negativos12m += 1;

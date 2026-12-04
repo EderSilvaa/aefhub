@@ -5,7 +5,7 @@ import { listParceiros, PARCEIRO_STATUS, parceiroErrorMessage, salvarParceiro } 
 import { useAdicionarVoluntario, useRefreshResumo, useVoluntarios, useVoluntariosActions } from "@/data/VoluntariosContext";
 import {
   acaoErrorMessage, addOcorrencias, FEEDBACK_DIAS, feedbackAberto, listAcoes, listEquipe, listFeedbacks, listOcorrencias,
-  TIPOS_REGISTRO, tipoRegistro, updateOcorrencia, volId,
+  TIPOS_DA_ACAO, TIPOS_REGISTRO, tipoRegistro, updateOcorrencia, volId,
 } from "@/data/acoes";
 import { createVoluntario, SEM_AREA, voluntarioErrorMessage } from "@/data/voluntarios";
 import { motivoAviso, sugerePenalidade, VolAvatar, VoluntarioFicha } from "@/modules/VoluntarioFicha";
@@ -627,7 +627,7 @@ function RHOccurrenceRecord({ item, nome, reincidencia, onSave }) {
       {item.descricao && <p className="aef-rh__record-text">{item.descricao}</p>}
       <dl className="aef-rh__details">
         <div><dt>Registrado por:</dt><dd>{item.autor || "Organizador"}</dd></div>
-        <div><dt>Reincidência:</dt><dd>{reincidencia} {reincidencia === 1 ? "registro" : "registros"} desta pessoa</dd></div>
+        {item.voluntarioId && <div><dt>Reincidência:</dt><dd>{reincidencia} {reincidencia === 1 ? "registro" : "registros"} desta pessoa</dd></div>}
       </dl>
       <div className="aef-rh__form-grid aef-rh__form-grid--oc aef-rh__form-section">
         <div className="aef-rh__field">
@@ -663,15 +663,20 @@ export function RHOccurrences({ ocorrencias, acoes, canAccess, onAdd, onUpdate }
   );
   const nomeVol = id => volunteers.find(v => volId(v) === id)?.name || "Voluntário";
   const negativas = ocorrencias.filter(o => o.tipo !== "destaque");
-  const porPessoa = negativas.reduce((acc, o) => ({ ...acc, [o.voluntarioId]: (acc[o.voluntarioId] || 0) + 1 }), {});
+  const porPessoa = negativas.reduce((acc, o) => (o.voluntarioId ? { ...acc, [o.voluntarioId]: (acc[o.voluntarioId] || 0) + 1 } : acc), {});
+  const sobreQuem = item => (item.voluntarioId ? nomeVol(item.voluntarioId) : `Ação: ${item.acaoNome || "sem nome"}`);
+  const daAcao = draft.voluntarioId === "acao";
+  const tiposForm = daAcao ? TIPOS_REGISTRO.filter(([id]) => TIPOS_DA_ACAO.includes(id)) : TIPOS_REGISTRO;
   const visiveis = negativas.filter(o => (filtro === "abertas" ? o.status !== "encerrada" : filtro === "encerradas" ? o.status === "encerrada" : true));
   const ordenados = [...volunteers].sort((a, b) => a.name.localeCompare(b.name));
   const submit = async event => {
     event.preventDefault();
-    if (!draft.voluntarioId) { setErro("Escolha o voluntário."); return; }
+    if (!draft.voluntarioId) { setErro("Escolha sobre quem é: um voluntário ou a ação em geral."); return; }
+    if (daAcao && !draft.acaoId) { setErro("Escolha a ação."); return; }
+    if (["outro", "problema"].includes(draft.tipo) && !draft.descricao.trim()) { setErro("Conte o que aconteceu."); return; }
     setBusy(true); setErro("");
     try {
-      await onAdd({ ...draft, acaoId: draft.acaoId || null });
+      await onAdd({ ...draft, voluntarioId: daAcao ? null : draft.voluntarioId, acaoId: draft.acaoId || null });
       setDraft({ voluntarioId: "", acaoId: "", tipo: "atraso", descricao: "" });
       setShowForm(false);
     } catch (error) { setErro(acaoErrorMessage(error)); }
@@ -679,7 +684,7 @@ export function RHOccurrences({ ocorrencias, acoes, canAccess, onAdd, onUpdate }
   };
   return (
     <div>
-      <RHSectionTitle flag="Confidencial" title="Registro de ocorrências" description="O que os organizadores registraram nas ações e o que o RH registrou direto. O voluntário não vê." action={<button type="button" aria-expanded={showForm} onClick={() => setShowForm(value => !value)} className="aef-rh__btn aef-rh__btn--primary"><span aria-hidden="true"><Icon name="plus" size={14} /></span>Registrar</button>} />
+      <RHSectionTitle flag="Confidencial" title="Registro de ocorrências" description="O que a coordenação registrou ao finalizar as ações, o que veio nos feedbacks e o que o RH registrou direto. Só o RH vê." action={<button type="button" aria-expanded={showForm} onClick={() => setShowForm(value => !value)} className="aef-rh__btn aef-rh__btn--primary"><span aria-hidden="true"><Icon name="plus" size={14} /></span>Registrar</button>} />
       <RHFigures items={[
         { label: "Em aberto", value: negativas.filter(item => item.status === "aberta").length, tone: "red" },
         { label: "Acompanhamento", value: negativas.filter(item => item.status === "acompanhamento").length, tone: "amber" },
@@ -688,9 +693,9 @@ export function RHOccurrences({ ocorrencias, acoes, canAccess, onAdd, onUpdate }
       {showForm && (
         <form onSubmit={submit} className="aef-rh__panel aef-rh__panel--pad aef-rh__form">
           <div className="aef-rh__form-grid aef-rh__form-grid--3">
-            <div className="aef-rh__field"><label className="aef-rh__label" htmlFor="rh-oc-voluntario">Voluntário</label><select id="rh-oc-voluntario" value={draft.voluntarioId} onChange={event => setDraft(prev => ({ ...prev, voluntarioId: event.target.value }))} className="aef-rh__select"><option value="">Escolha</option>{ordenados.map(item => <option key={volId(item)} value={volId(item)}>{item.name}</option>)}</select></div>
-            <div className="aef-rh__field"><label className="aef-rh__label" htmlFor="rh-oc-acao">Ação</label><select id="rh-oc-acao" value={draft.acaoId} onChange={event => setDraft(prev => ({ ...prev, acaoId: event.target.value }))} className="aef-rh__select"><option value="">Fora de ação</option>{acoes.map(item => <option key={item.id} value={item.id}>{item.nome}</option>)}</select></div>
-            <div className="aef-rh__field"><label className="aef-rh__label" htmlFor="rh-oc-tipo">Tipo</label><select id="rh-oc-tipo" value={draft.tipo} onChange={event => setDraft(prev => ({ ...prev, tipo: event.target.value }))} className="aef-rh__select">{TIPOS_REGISTRO.map(([id, label]) => <option key={id} value={id}>{label}</option>)}</select></div>
+            <div className="aef-rh__field"><label className="aef-rh__label" htmlFor="rh-oc-voluntario">Sobre quem</label><select id="rh-oc-voluntario" value={draft.voluntarioId} onChange={event => { const value = event.target.value; setDraft(prev => ({ ...prev, voluntarioId: value, tipo: value === "acao" && !TIPOS_DA_ACAO.includes(prev.tipo) ? "problema" : prev.tipo })); }} className="aef-rh__select"><option value="">Escolha</option><option value="acao">A ação em geral</option><optgroup label="Voluntários">{ordenados.map(item => <option key={volId(item)} value={volId(item)}>{item.name}</option>)}</optgroup></select></div>
+            <div className="aef-rh__field"><label className="aef-rh__label" htmlFor="rh-oc-acao">Ação</label><select id="rh-oc-acao" value={draft.acaoId} onChange={event => setDraft(prev => ({ ...prev, acaoId: event.target.value }))} className="aef-rh__select"><option value="">{daAcao ? "Escolha a ação" : "Fora de ação"}</option>{acoes.map(item => <option key={item.id} value={item.id}>{item.nome}</option>)}</select></div>
+            <div className="aef-rh__field"><label className="aef-rh__label" htmlFor="rh-oc-tipo">Tipo</label><select id="rh-oc-tipo" value={draft.tipo} onChange={event => setDraft(prev => ({ ...prev, tipo: event.target.value }))} className="aef-rh__select">{tiposForm.map(([id, label]) => <option key={id} value={id}>{label}</option>)}</select></div>
           </div>
           <div className="aef-rh__field aef-rh__form-section"><label className="aef-rh__label" htmlFor="rh-oc-descricao">O que aconteceu</label><textarea id="rh-oc-descricao" value={draft.descricao} onChange={event => setDraft(prev => ({ ...prev, descricao: event.target.value }))} className="aef-rh__textarea" /></div>
           {erro && <p className="aef-rh__row-alert">{erro}</p>}
@@ -709,7 +714,7 @@ export function RHOccurrences({ ocorrencias, acoes, canAccess, onAdd, onUpdate }
       ) : (
         <ul className="aef-rh__panel aef-rh__records">
           {visiveis.map(item => (
-            <RHOccurrenceRecord key={item.id} item={item} nome={nomeVol(item.voluntarioId)} reincidencia={porPessoa[item.voluntarioId]} onSave={onUpdate} />
+            <RHOccurrenceRecord key={item.id} item={item} nome={sobreQuem(item)} reincidencia={porPessoa[item.voluntarioId]} onSave={onUpdate} />
           ))}
         </ul>
       )}

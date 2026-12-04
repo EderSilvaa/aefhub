@@ -329,10 +329,13 @@ export const TIPOS_REGISTRO = [
   ["atraso", "Atraso", "amber"],
   ["comportamento", "Comportamento", "red"],
   ["saiu_antes", "Saiu antes", "amber"],
+  ["problema", "Problema ou acidente", "red"],
   ["outro", "Outro", "neutral"],
   ["destaque", "Destaque", "green"],
 ];
-export const tipoRegistro = id => TIPOS_REGISTRO.find(([key]) => key === id) || TIPOS_REGISTRO[3];
+export const tipoRegistro = id => TIPOS_REGISTRO.find(([key]) => key === id) || TIPOS_REGISTRO.find(([key]) => key === "outro");
+// a note about the action as a whole (accident, something went wrong) has no volunteer
+export const TIPOS_DA_ACAO = ["problema", "comportamento", "outro"];
 export const registroNegativo = tipo => tipo !== "destaque";
 
 const ocFromRow = o => ({
@@ -353,11 +356,11 @@ export async function listOcorrencias(voluntarioId = null) {
   return data.map(ocFromRow);
 }
 
-// registros: [{ voluntarioId, acaoId, tipo, descricao }]; highlights start closed, the rest open for RH
+// registros: [{ voluntarioId (null = the action as a whole), acaoId, tipo, descricao }]; highlights start closed, the rest open for RH
 export async function addOcorrencias(registros, userId) {
   if (!registros.length) return [];
   const rows = registros.map(r => ({
-    voluntario_id: r.voluntarioId, acao_id: r.acaoId || null, tipo: r.tipo, descricao: r.descricao?.trim() || null,
+    voluntario_id: r.voluntarioId || null, acao_id: r.acaoId || null, tipo: r.tipo, descricao: r.descricao?.trim() || null,
     status: r.tipo === "destaque" ? "encerrada" : "aberta",
   }));
   if (demo) {

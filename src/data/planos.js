@@ -153,7 +153,8 @@ export async function gerarRelatorioFinal(acao, { presentes, ausentes, respostas
         ...PERGUNTAS_RELATORIO.filter(q => ["receitas", "despesas", "despesas_detalhe", "materiais"].includes(q.id)).map(q => [q.texto, respostaTexto(q, respostas[q.id])]),
       ] },
       { titulo: "Ocorrências, registros e lições", linhas: [
-        ["Ocorrências relevantes", rel.ocorrencias || "Nenhuma registrada"],
+        // the report goes to Documentos, which every member reads: occurrences stay in RH's confidential panel
+        ["Ocorrências", "Registradas no painel de Ocorrências do RH (confidencial)."],
         ...PERGUNTAS_RELATORIO.filter(q => ["fotos", "licoes"].includes(q.id)).map(q => [q.texto, respostaTexto(q, respostas[q.id])]),
       ] },
     ],
