@@ -149,12 +149,15 @@ export function AcaoDetail({ acao, onBack, onChange, equipe, mobile, user, relat
   const [config, setConfig] = useState(() => configDe(acao));
   const [descDraft, setDescDraft] = useState(config.descricao);
   const [inscritos, setInscritos] = useState([]);
+  const [inscProntos, setInscProntos] = useState(false);
   const [inscErro, setInscErro] = useState("");
   const [inscBusy, setInscBusy] = useState(false);
   const [showEditor, setShowEditor] = useState(false);
   const [equipeMsg, setEquipeMsg] = useState("");
 
-  const carregarInscritos = () => listInscricoes(acao.id).then(setInscritos).catch(error => setInscErro(acaoErrorMessage(error)));
+  const carregarInscritos = () => listInscricoes(acao.id)
+    .then(lista => { setInscritos(lista); setInscProntos(true); })
+    .catch(error => { setInscErro(acaoErrorMessage(error)); setInscProntos(true); });
   useEffect(() => { carregarInscritos(); }, [acao.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const mudarConfig = async mudancas => {
@@ -430,11 +433,24 @@ export function AcaoDetail({ acao, onBack, onChange, equipe, mobile, user, relat
             <div className="aef-ops__empty">
               <span className="aef-ops__empty-icon" aria-hidden="true"><Icon name="users" size={24} strokeWidth={1.8} /></span>
               <h3 className="aef-ops__h2">Nenhum sorteio realizado</h3>
-              <p className="aef-ops__hint">Sorteie a equipe entre os inscritos pela página pública (ou, sem inscrições, entre os voluntários do RH). Depois, coloque os sorteados na equipe com um clique.</p>
-              <button type="button" className="aef-ops__btn aef-ops__btn--primary" onClick={() => setShowSorteio(true)} style={{ marginTop: "var(--space-xs)" }}>
-                <span aria-hidden="true"><Icon name="users" size={15} strokeWidth={2} /></span>
-                Realizar sorteio
-              </button>
+              {!inscProntos ? (
+                <p className="aef-ops__hint">Carregando os inscritos…</p>
+              ) : inscritos.length === 0 ? (
+                <>
+                  <p className="aef-ops__hint">O sorteio é feito entre quem se inscreveu nesta ação, e ainda não há inscritos. Abra as inscrições e divulgue o link.</p>
+                  <button type="button" className="aef-ops__btn aef-ops__btn--primary" onClick={() => setTab("inscricoes")} style={{ marginTop: "var(--space-xs)" }}>
+                    Ir para Inscrições
+                  </button>
+                </>
+              ) : (
+                <>
+                  <p className="aef-ops__hint">Sorteie a equipe entre os {inscritos.length} inscritos desta ação. Depois, coloque os sorteados na equipe com um clique.</p>
+                  <button type="button" className="aef-ops__btn aef-ops__btn--primary" onClick={() => setShowSorteio(true)} style={{ marginTop: "var(--space-xs)" }}>
+                    <span aria-hidden="true"><Icon name="users" size={15} strokeWidth={2} /></span>
+                    Realizar sorteio
+                  </button>
+                </>
+              )}
             </div>
           )}
         </div>
@@ -598,7 +614,7 @@ export function AcaoDetail({ acao, onBack, onChange, equipe, mobile, user, relat
         </div>
       )}
 
-      {showSorteio && <ModalSorteio acao={acao} user={user} sorteio={sorteioStored} onSave={guardarSorteio} onClose={() => setShowSorteio(false)} mobile={mobile} inscritos={inscritos.length > 0 ? inscritos : null} />}
+      {showSorteio && <ModalSorteio acao={acao} user={user} sorteio={sorteioStored} onSave={guardarSorteio} onClose={() => setShowSorteio(false)} mobile={mobile} inscritos={inscritos} />}
     </div>
   );
 }
@@ -616,9 +632,8 @@ export function ModalSorteio({ acao, user, onClose, mobile, sorteio: stored, onS
   const volunteers = useVoluntarios();
   const [saveErro, setSaveErro] = useState("");
 
-  // Quando há lista de inscritos da página pública, ela vira o pool; senão usa o banco RH inteiro
-  const pool = inscritosFonte && inscritosFonte.length > 0
-    ? inscritosFonte.map(i => ({
+  // Only the people who signed up for this action take part in the draw
+  const pool = (inscritosFonte || []).map(i => ({
         key: `i${i.id}`,
         voluntarioId: i.voluntarioId,
         name: i.nome,
@@ -628,9 +643,7 @@ export function ModalSorteio({ acao, user, onClose, mobile, sorteio: stored, onS
         area: i.ultimaAcao ? "Voluntário(a)" : "Novo cadastro",
         initials: i.nome.split(" ").map(p => p[0]).slice(0, 2).join("").toUpperCase(),
         actions: volunteers.find(v => volId(v) === i.voluntarioId)?.actions ?? (i.novato ? 0 : 1),
-      }))
-    : volunteers.map(v => ({ ...v, key: `v${volId(v)}`, voluntarioId: v.id ? volId(v) : (v.telefone || null), telefone: v.whatsapp || v.telefone }));
-  const origemPool = inscritosFonte && inscritosFonte.length > 0 ? "inscricoes" : "rh";
+      }));
 
   const [etapa, setEtapa] = useState(stored ? "resultado" : "config");
   const [vagas, setVagas] = useState(stored?.vagas ?? (acao.voluntarios > 0 ? acao.voluntarios : 12));
@@ -761,13 +774,16 @@ export function ModalSorteio({ acao, user, onClose, mobile, sorteio: stored, onS
               </ul>
 
               <div className="aef-ops__pool-head">
-                <span className="aef-ops__label">{origemPool === "inscricoes" ? `Inscritos pela página pública (${pool.length})` : "Voluntários do banco"}</span>
+                <span className="aef-ops__label">Inscritos nesta ação ({pool.length})</span>
                 <div style={{ display: "flex", gap: "var(--space-2xs)" }}>
                   <button type="button" className="aef-ops__btn aef-ops__btn--link" onClick={() => setInscritos(Object.fromEntries(pool.map(v => [v.key, !v.penalizado])))}>Marcar todos</button>
                   <button type="button" className="aef-ops__btn aef-ops__btn--quiet" onClick={() => setInscritos({})}>Limpar</button>
                 </div>
               </div>
 
+              {pool.length === 0 && (
+                <p className="aef-ops__hint">Esta ação não tem inscritos. O sorteio é feito só entre quem se inscreveu pela página de inscrição.</p>
+              )}
               <div className="aef-ops__pool">
                 {pool.map((v) => (
                   <label key={v.key} className="aef-ops__pool-row" data-blocked={v.penalizado ? "true" : undefined}>
