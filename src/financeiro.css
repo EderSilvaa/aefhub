@@ -224,3 +224,6 @@
   .aef-fin *, .aef-fin *::before, .aef-fin *::after { transition-duration: 0.01ms !important; }
   .aef-fin__btn:active { transform: none; }
 }
+
+/* Phones: small buttons still big enough for a finger */
+@media (max-width: 599px) { .aef-fin__btn--small { min-height: 40px; } }

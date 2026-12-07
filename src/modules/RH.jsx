@@ -453,13 +453,15 @@ export function RHOverview({ attendance, acoes = [], equipe = [], feedbackPendin
         </div>
         <ul className="aef-rh__followups aef-rh__followups--grid">
           {atencao.map(item => (
-            <li key={item.key} className="aef-rh__followup" data-tone={item.value > 0 && !item.info ? item.tone || "amber" : undefined}>
-              <div className="min-w-0">
-                <p className="aef-rh__figure-label">{item.label}</p>
-                <p className="aef-rh__followup-value">{item.value}</p>
-                <p className="aef-rh__followup-detail">{item.detail}</p>
-              </div>
-              <button type="button" className="aef-rh__btn aef-rh__btn--outline" onClick={() => onNavigate(item.ir)}>{item.acao}</button>
+            <li key={item.key} data-tone={item.value > 0 && !item.info ? item.tone || "amber" : undefined}>
+              <button type="button" className="aef-rh__attention-item" onClick={() => onNavigate(item.ir)} aria-label={`${item.label}: ${item.value}. ${item.acao}`}>
+                <span className="aef-rh__followup-value" data-zero={item.value === 0 || undefined}>{item.value}</span>
+                <span className="min-w-0">
+                  <span className="aef-rh__attention-label">{item.label}</span>
+                  <span className="aef-rh__followup-detail">{item.detail}</span>
+                </span>
+                <span className="aef-rh__attention-go" aria-hidden="true"><span className="aef-rh__attention-go-text">{item.acao}</span><Icon name="chevronRight" size={16} /></span>
+              </button>
             </li>
           ))}
         </ul>

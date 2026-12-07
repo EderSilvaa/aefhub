@@ -67,7 +67,14 @@
   .aef-rel__folha { padding: var(--space-md); border-radius: 0; }
   .aef-rel__figures { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .aef-rel__figures li:last-child { grid-column: 1 / -1; }
-  .aef-rel__table { font-size: var(--text-xs); }
+  /* each member becomes a small card: name, then the five numbers with their labels */
+  .aef-rel__table thead { display: none; }
+  .aef-rel__table, .aef-rel__table tbody { display: block; }
+  .aef-rel__table tr { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--space-2xs); padding: var(--space-sm) 0; border-bottom: var(--rule-hair) solid var(--color-rule); }
+  .aef-rel__table th, .aef-rel__table td { padding: 0; border: 0; text-align: left; }
+  .aef-rel__table th[scope="row"] { grid-column: 1 / -1; margin-bottom: var(--space-2xs); }
+  .aef-rel__table td { display: grid; gap: 1px; font-weight: 600; }
+  .aef-rel__table td::before { content: attr(data-label); font-size: 0.6875rem; font-weight: 400; color: var(--color-muted); }
   .aef-rel__bars li { grid-template-columns: minmax(0, 1fr) 2.5rem; }
   .aef-rel__bars .aef-rel__track { grid-column: 1 / -1; grid-row: 2; }
 }

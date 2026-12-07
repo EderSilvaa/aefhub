@@ -338,3 +338,6 @@
   .aef-mkt__spinner { animation: none; }
 }
 .aef-mkt__notice[data-tone="red"] { background: var(--color-accent-wash); color: var(--color-accent-strong); }
+
+/* Phones: the status picker big enough for a finger */
+@media (max-width: 599px) { .aef-mkt__status-select { min-height: 40px; } }

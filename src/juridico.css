@@ -304,3 +304,6 @@
 .aef-doc__who { display: flex; flex-wrap: wrap; gap: var(--space-md) var(--space-xl); padding: var(--space-sm) var(--space-md); border-top: var(--rule-hair) solid var(--color-rule); background: var(--color-surface); }
 .aef-doc__who > div { display: grid; gap: var(--space-3xs); min-width: 0; }
 .aef-doc__who-label { font-size: var(--text-xs); font-weight: 600; color: var(--color-ink-2); }
+
+/* Phones: chips big enough for a finger */
+@media (max-width: 599px) { .aef-jur__chip { min-height: 40px; } }

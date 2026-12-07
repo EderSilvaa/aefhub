@@ -115,11 +115,11 @@ export function RelatorioSetor({ user, onClose }) {
                       {rel.membros.map(m => (
                         <tr key={m.id}>
                           <th scope="row"><span className="aef-rel__nome">{m.nome}</span>{m.cargo && <span className="aef-rel__cargo">{m.cargo}</span>}</th>
-                          <td>{m.escalas}</td>
-                          <td>{m.presentes}</td>
-                          <td data-alerta={m.faltas > 0 || undefined}>{m.faltas}</td>
-                          <td>{m.justificadas}</td>
-                          <td>{m.presentes ? `${m.feedbacks} de ${m.presentes}` : "—"}</td>
+                          <td data-label="Escalado">{m.escalas}</td>
+                          <td data-label="Presenças">{m.presentes}</td>
+                          <td data-label="Faltas" data-alerta={m.faltas > 0 || undefined}>{m.faltas}</td>
+                          <td data-label="Justificou">{m.justificadas}</td>
+                          <td data-label="Feedbacks">{m.presentes ? `${m.feedbacks} de ${m.presentes}` : "—"}</td>
                         </tr>
                       ))}
                     </tbody>
