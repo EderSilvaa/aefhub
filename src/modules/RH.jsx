@@ -4,8 +4,8 @@ import { marketingDateLabel } from "@/data/marketing";
 import { listParceiros, PARCEIRO_STATUS, parceiroErrorMessage, salvarParceiro } from "@/data/parceiros";
 import { useAdicionarVoluntario, useRefreshResumo, useVoluntarios, useVoluntariosActions } from "@/data/VoluntariosContext";
 import {
-  acaoErrorMessage, addOcorrencias, FEEDBACK_DIAS, feedbackAberto, listAcoes, listEquipe, listFeedbacks, listOcorrencias,
-  TIPOS_DA_ACAO, TIPOS_REGISTRO, tipoRegistro, updateOcorrencia, volId,
+  acaoErrorMessage, addOcorrencias, CRITERIOS_AVALIACAO, FEEDBACK_DIAS, feedbackAberto, listAcoes, listAvaliacoes, listEquipe, listFeedbacks, listOcorrencias,
+  mediaDasNotas, TIPOS_DA_ACAO, TIPOS_REGISTRO, tipoRegistro, updateOcorrencia, volId,
 } from "@/data/acoes";
 import { createVoluntario, SEM_AREA, voluntarioErrorMessage } from "@/data/voluntarios";
 import { motivoAviso, sugerePenalidade, VolAvatar, VoluntarioFicha } from "@/modules/VoluntarioFicha";
@@ -405,16 +405,22 @@ export function RHFigures({ items }) {
   );
 }
 
-export function RHOverview({ attendance, feedbackPending, openOccurrences, onNavigate, mobile }) {
+export function RHOverview({ attendance, acoes = [], equipe = [], feedbackPending, openOccurrences, onNavigate, mobile }) {
   const volunteers = useVoluntarios();
   const active = volunteers.filter(person => person.actions > 0).length;
   const inactive = volunteers.filter(person => person.actions === 0).length;
-  const newVolunteers = volunteers.filter(person => person.novato).length;
+  const mesAtual = new Date().toLocaleDateString("sv-SE").slice(0, 7);
+  const newVolunteers = volunteers.filter(person => person.cadastradoEm && new Date(person.cadastradoEm).toLocaleDateString("sv-SE").slice(0, 7) === mesAtual).length;
   const present = attendance.reduce((sum, item) => sum + item.present, 0);
   const confirmed = attendance.reduce((sum, item) => sum + item.confirmed, 0);
   const absences = attendance.reduce((sum, item) => sum + item.absent, 0);
   const attendanceRate = confirmed ? Math.round((present / confirmed) * 100) : 0;
-  const sectorData = Object.entries(volunteers.reduce((acc, person) => ({ ...acc, [person.area]: (acc[person.area] || 0) + person.actions }), {})).sort((a, b) => b[1] - a[1]);
+  // the team (organizers) in finished actions: presences per sector and who missed
+  const equipeStats = organizadoresNasAcoes(acoes, equipe);
+  const sectorData = Object.entries(equipeStats.reduce((acc, m) => ({ ...acc, [m.area]: (acc[m.area] || 0) + m.presentes }), {}))
+    .filter(([, value]) => value > 0).sort((a, b) => b[1] - a[1]);
+  const faltasEquipe = equipeStats.reduce((sum, m) => sum + m.faltas, 0);
+  const comFaltas = equipeStats.filter(m => m.faltas > 0).sort((a, b) => b.faltas - a.faltas);
   const maxSector = Math.max(...sectorData.map(([, value]) => value), 1);
   const topPeople = [...volunteers].sort((a, b) => b.actions - a.actions).slice(0, 5);
 
@@ -424,9 +430,10 @@ export function RHOverview({ attendance, feedbackPending, openOccurrences, onNav
       <RHPerfil />
       <RHFigures items={[
         { label: "Ativos", value: active, detail: "Participaram ao menos uma vez" },
-        { label: "Novos cadastros", value: newVolunteers, detail: "Aguardando integração" },
+        { label: "Novos no mês", value: newVolunteers, detail: "Cadastros feitos neste mês" },
         { label: "Inativos", value: inactive, detail: "Sem participação registrada" },
-        { label: "Frequência", value: confirmed ? `${attendanceRate}%` : "—", detail: confirmed ? `${absences} ${absences === 1 ? "falta registrada" : "faltas registradas"}` : "Nenhuma ação finalizada ainda" },
+        { label: "Frequência", value: confirmed ? `${attendanceRate}%` : "—", detail: confirmed ? `${absences} ${absences === 1 ? "falta" : "faltas"} de voluntários` : "Nenhuma ação finalizada ainda" },
+        { label: "Faltas da equipe", value: faltasEquipe, detail: "Organizadores escalados que faltaram", tone: faltasEquipe ? "red" : undefined },
       ]} />
 
       <div className="aef-rh__grid aef-rh__grid--wide">
@@ -468,7 +475,9 @@ export function RHOverview({ attendance, feedbackPending, openOccurrences, onNav
 
       <div className="aef-rh__grid aef-rh__grid--half">
         <section className="aef-rh__panel aef-rh__panel--pad">
-          <h2 className="aef-rh__h2" style={{ marginBottom: "var(--space-md)" }}>Participação por setor</h2>
+          <h2 className="aef-rh__h2">Participação por setor</h2>
+          <p className="aef-rh__hint" style={{ marginBottom: "var(--space-md)" }}>Presenças dos organizadores nas ações finalizadas, pela área de cada um.</p>
+          {sectorData.length === 0 && <p className="aef-rh__hint">Aparece quando uma ação for finalizada com a presença da equipe marcada.</p>}
           <ul className="aef-rh__bars">
             {sectorData.slice(0, 6).map(([sector, value]) => (
               <li key={sector} className="aef-rh__bar-row aef-rh__bar-row--sector" data-tone={rhTone(sector)}>
@@ -493,6 +502,22 @@ export function RHOverview({ attendance, feedbackPending, openOccurrences, onNav
           <p className="aef-rh__note">Indicador usado para reconhecimento, nunca para punição ou comparação isolada.</p>
         </section>
       </div>
+
+      {comFaltas.length > 0 && (
+        <section className="aef-rh__panel aef-rh__panel--pad" style={{ marginTop: "var(--space-md)" }}>
+          <h2 className="aef-rh__h2">Faltas da equipe</h2>
+          <p className="aef-rh__hint" style={{ marginBottom: "var(--space-sm)" }}>Organizadores que estavam escalados e faltaram, nas ações finalizadas.</p>
+          <ol className="aef-rh__rank">
+            {comFaltas.slice(0, 6).map(m => (
+              <li key={m.id}>
+                <span className="aef-rh__rank-pos" aria-hidden="true">·</span>
+                <div className="min-w-0"><div className="aef-rh__rank-name">{m.nome}</div><div className="aef-rh__sector" data-tone={rhTone(m.area)}>{m.area}</div></div>
+                <span className="aef-rh__rank-count">{m.faltas} {m.faltas === 1 ? "falta" : "faltas"} · {m.presentes} {m.presentes === 1 ? "presença" : "presenças"}</span>
+              </li>
+            ))}
+          </ol>
+        </section>
+      )}
     </div>
   );
 }
@@ -543,9 +568,97 @@ export function RHParticipation({ attendance }) {
 }
 
 // Feedback is given by organizers inside the action, up to 7 days after; highlights come from the notes.
-export function RHFeedbacks({ feedbacks, acoes, ocorrencias, pendentes }) {
+const fmtNota = n => n.toFixed(1).replace(".", ",");
+
+// Organizers' ratings of each volunteer: the average per criterion and per person.
+function RHAvaliacoes({ avaliacoes, nomeVol, nomeAcao }) {
+  const [verTodos, setVerTodos] = useState(false);
+  if (!avaliacoes.length) {
+    return (
+      <section className="aef-rh__panel aef-rh__panel--pad" style={{ marginBottom: "var(--space-md)" }}>
+        <h2 className="aef-rh__h2">Avaliação dos voluntários</h2>
+        <p className="aef-rh__hint">Nenhuma avaliação ainda. Depois de cada ação, os organizadores dão notas de 1 a 5 em {CRITERIOS_AVALIACAO.length} critérios para cada voluntário, no mesmo lugar do feedback.</p>
+      </section>
+    );
+  }
+  const porCriterio = CRITERIOS_AVALIACAO.map(([key, label]) => {
+    const notas = avaliacoes.map(a => a.notas[key]).filter(n => typeof n === "number");
+    return { key, label, media: notas.length ? notas.reduce((x, y) => x + y, 0) / notas.length : null };
+  });
+  const porPessoa = Object.values(avaliacoes.reduce((acc, a) => {
+    const k = String(a.voluntarioId);
+    const atual = acc[k] || { id: k, nome: nomeVol(a.voluntarioId), avaliacoes: [] };
+    atual.avaliacoes.push(a);
+    acc[k] = atual;
+    return acc;
+  }, {})).map(p => {
+    const criterios = CRITERIOS_AVALIACAO.map(([key, label]) => {
+      const notas = p.avaliacoes.map(a => a.notas[key]).filter(n => typeof n === "number");
+      return { label, media: notas.length ? notas.reduce((x, y) => x + y, 0) / notas.length : null };
+    }).filter(c => c.media !== null);
+    const medias = p.avaliacoes.map(a => mediaDasNotas(a.notas)).filter(n => n !== null);
+    const fraco = [...criterios].sort((a, b) => a.media - b.media)[0];
+    return { ...p, media: medias.reduce((x, y) => x + y, 0) / medias.length, fraco: fraco && fraco.media < 3 ? fraco : null };
+  }).sort((a, b) => a.media - b.media);
+  const observacoes = avaliacoes.filter(a => a.observacao);
+  const lista = verTodos ? porPessoa : porPessoa.slice(0, 8);
+  return (
+    <>
+      <div className="aef-rh__grid aef-rh__grid--half" style={{ marginBottom: "var(--space-md)" }}>
+        <section className="aef-rh__panel aef-rh__panel--pad">
+          <h2 className="aef-rh__h2">Média por critério</h2>
+          <p className="aef-rh__hint" style={{ marginBottom: "var(--space-md)" }}>{avaliacoes.length} {avaliacoes.length === 1 ? "avaliação" : "avaliações"} dos organizadores, de 1 a 5.</p>
+          <ul className="aef-rh__bars">
+            {porCriterio.map(c => (
+              <li key={c.key} className="aef-rh__bar-row" data-tone={c.media !== null && c.media < 3 ? "red" : undefined}>
+                <span className="aef-rh__bar-label">{c.label}</span>
+                <span className="aef-rh__bar-value">{c.media === null ? "—" : fmtNota(c.media)}</span>
+                <span className="aef-rh__track" role="presentation"><span style={{ width: `${((c.media || 0) / 5) * 100}%` }} /></span>
+              </li>
+            ))}
+          </ul>
+        </section>
+        <section className="aef-rh__panel aef-rh__panel--pad">
+          <h2 className="aef-rh__h2">Por voluntário</h2>
+          <p className="aef-rh__hint" style={{ marginBottom: "var(--space-xs)" }}>Das menores médias para as maiores, para o RH ver primeiro quem precisa de apoio.</p>
+          <ol className="aef-rh__rank">
+            {lista.map(p => (
+              <li key={p.id}>
+                <span className="aef-rh__rank-pos" aria-hidden="true">·</span>
+                <div className="min-w-0">
+                  <div className="aef-rh__rank-name">{p.nome}</div>
+                  <div className="aef-rh__table-sub">{p.avaliacoes.length} {p.avaliacoes.length === 1 ? "avaliação" : "avaliações"}{p.fraco ? ` · atenção em ${p.fraco.label.toLowerCase()}` : ""}</div>
+                </div>
+                <span className="aef-rh__status" data-tone={p.media < 3 ? "red" : p.media >= 4 ? "green" : "amber"}>{fmtNota(p.media)}</span>
+              </li>
+            ))}
+          </ol>
+          {porPessoa.length > 8 && (
+            <button type="button" className="aef-rh__btn aef-rh__btn--link" onClick={() => setVerTodos(v => !v)}>{verTodos ? "Mostrar menos" : `Ver todos (${porPessoa.length})`}</button>
+          )}
+        </section>
+      </div>
+      {observacoes.length > 0 && (
+        <section style={{ marginBottom: "var(--space-md)" }}>
+          <h2 className="aef-rh__h2" style={{ marginBottom: "var(--space-sm)" }}>Observações das avaliações</h2>
+          <ul className="aef-rh__panel aef-rh__records">
+            {observacoes.slice(0, 10).map(a => (
+              <li key={a.id} className="aef-rh__record">
+                <div className="aef-rh__record-name">{nomeVol(a.voluntarioId)}</div>
+                <div className="aef-rh__meta"><span>{nomeAcao(a.acaoId)}</span><span>por {a.autor || "Organizador"}</span><span>média {fmtNota(mediaDasNotas(a.notas))}</span></div>
+                <p className="aef-rh__record-text">{a.observacao}</p>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+    </>
+  );
+}
+
+export function RHFeedbacks({ feedbacks, acoes, ocorrencias, pendentes, avaliacoes = [] }) {
   const volunteers = useVoluntarios();
-  const nomeVol = id => volunteers.find(v => volId(v) === id)?.name || "Voluntário";
+  const nomeVol = id => volunteers.find(v => String(volId(v)) === String(id))?.name || "Voluntário";
   const nomeAcao = id => acoes.find(a => a.id === id)?.nome || "Ação";
   const destaques = ocorrencias.filter(o => o.tipo === "destaque");
   return (
@@ -554,8 +667,10 @@ export function RHFeedbacks({ feedbacks, acoes, ocorrencias, pendentes }) {
       <RHFigures items={[
         { label: "Feedbacks recebidos", value: feedbacks.length },
         { label: "Pendentes", value: pendentes, detail: "Organizadores com feedback em aberto", tone: pendentes ? "amber" : undefined },
+        { label: "Avaliações", value: avaliacoes.length, detail: "Notas dadas aos voluntários" },
         { label: "Destaques", value: destaques.length, detail: "Voluntários que mandaram bem", tone: "green" },
       ]} />
+      <RHAvaliacoes avaliacoes={avaliacoes} nomeVol={nomeVol} nomeAcao={nomeAcao} />
       {feedbacks.length === 0 && destaques.length === 0 ? (
         <div className="aef-rh__panel aef-rh__empty">
           <h2 className="aef-rh__h2">Nenhum feedback ainda</h2>
@@ -722,6 +837,21 @@ export function RHOccurrences({ ocorrencias, acoes, canAccess, onAdd, onUpdate }
   );
 }
 
+// Each team member's presences and absences as an organizer in finished actions.
+const organizadoresNasAcoes = (acoes, equipe) => {
+  const porMembro = new Map();
+  acoes.filter(a => a.status === "concluída" && a.relatorio).forEach(a => (a.presencaOrganizadores || []).forEach(p => {
+    const m = equipe.find(x => x.id === p.membroId);
+    if (!m) return;
+    const atual = porMembro.get(m.id) || { id: m.id, nome: m.nome, area: m.area || SEM_AREA, presentes: 0, faltas: 0, justificadas: 0 };
+    if (p.presenca === "presente") atual.presentes++;
+    else if (p.presenca === "falta") atual.faltas++;
+    else if (p.presenca === "justificada") atual.justificadas++;
+    porMembro.set(m.id, atual);
+  }));
+  return [...porMembro.values()];
+};
+
 // Attendance per finished action, from Operações.
 const frequenciaDasAcoes = (acoes, equipe) => acoes.filter(a => a.status === "concluída" && a.relatorio).map(a => {
   const f = a.frequencia;
@@ -741,6 +871,7 @@ export function RH({ mobile, user, users, onSaveUser, onToggleUserStatus, onRese
   const [equipe, setEquipe] = useState([]);
   const [feedbacks, setFeedbacks] = useState([]);
   const [ocorrencias, setOcorrencias] = useState([]);
+  const [avaliacoes, setAvaliacoes] = useState([]);
   const canAccessOccurrences = ["rh", "super_admin"].includes(user?.profileId);
   const canManageAccess = ["rh", "super_admin"].includes(user?.profileId);
 
@@ -749,6 +880,8 @@ export function RH({ mobile, user, users, onSaveUser, onToggleUserStatus, onRese
     Promise.all([listEquipe(), listAcoes(), listFeedbacks(), canAccessOccurrences ? listOcorrencias() : Promise.resolve([])])
       .then(([membros, lista, fbs, ocs]) => { if (alive) { setEquipe(membros); setAcoes(lista); setFeedbacks(fbs); setOcorrencias(ocs); } })
       .catch(() => {});
+    // ratings come apart: before SQL 017 runs the table does not exist and the rest must still load
+    listAvaliacoes().then(rows => { if (alive) setAvaliacoes(rows); }).catch(() => {});
     return () => { alive = false; };
   }, [canAccessOccurrences]);
 
@@ -778,10 +911,10 @@ export function RH({ mobile, user, users, onSaveUser, onToggleUserStatus, onRese
           </button>
         ))}
       </nav>
-      {section === "visao" && <RHOverview attendance={attendance} feedbackPending={feedbackPending} openOccurrences={canAccessOccurrences ? openOccurrences : null} onNavigate={setSection} mobile={mobile} />}
+      {section === "visao" && <RHOverview attendance={attendance} acoes={acoes} equipe={equipe} feedbackPending={feedbackPending} openOccurrences={canAccessOccurrences ? openOccurrences : null} onNavigate={setSection} mobile={mobile} />}
       {section === "rede" && <RHNetwork mobile={mobile} members={users} user={user} />}
       {section === "participacao" && <RHParticipation attendance={attendance} />}
-      {section === "feedbacks" && <RHFeedbacks feedbacks={feedbacks} acoes={acoes} ocorrencias={ocorrencias} pendentes={feedbackPending} />}
+      {section === "feedbacks" && <RHFeedbacks feedbacks={feedbacks} acoes={acoes} ocorrencias={ocorrencias} pendentes={feedbackPending} avaliacoes={avaliacoes} />}
       {section === "ocorrencias" && canAccessOccurrences && <RHOccurrences ocorrencias={ocorrencias} acoes={acoes} canAccess={canAccessOccurrences} onAdd={addOccurrence} onUpdate={updateOccurrence} />}
       {section === "reconhecimento" && canAccessOccurrences && <RHReconhecimento user={user} equipe={equipe} />}
       {section === "acessos" && canManageAccess && <Acessos currentUser={user} users={users} onSaveUser={onSaveUser} onToggleUserStatus={onToggleUserStatus} onResetUsers={onResetUsers} />}

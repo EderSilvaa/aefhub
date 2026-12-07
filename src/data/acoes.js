@@ -1,5 +1,5 @@
 import { supabase } from "@/lib/supabase";
-import { DEMO_USERS } from "@/lib/access";
+import { ACCESS_PROFILES, DEMO_USERS } from "@/lib/access";
 import { ACOES_MOCK } from "@/data/operacoes";
 import { volunteers as demoVolunteers } from "@/data/rh";
 
@@ -21,6 +21,7 @@ const demo = supabase ? null : {
   participacoes: [],
   feedbacks: [],
   ocorrencias: [],
+  avaliacoes: [],
 };
 const PART_RESUMO = ["papel", "presenca", "coordena", "membro_id"];
 const demoRow = a => ({
@@ -34,7 +35,7 @@ let equipeCache = null;
 
 export async function listEquipe() {
   if (demo) {
-    equipeCache = DEMO_USERS.map(u => ({ id: u.id, nome: u.name, cargo: u.position || "", area: "" }));
+    equipeCache = DEMO_USERS.map(u => ({ id: u.id, nome: u.name, cargo: u.position || "", area: ACCESS_PROFILES[u.profileId]?.department || "" }));
     return equipeCache;
   }
   const { data, error } = await supabase.from("equipe").select("id, nome, cargo, area").order("nome");
@@ -81,6 +82,7 @@ function fromRow(row) {
     organizadores: orgs.length,
     coordenacao: orgs.filter(p => p.coordena).map(p => p.membro_id),
     organizadoresIds: orgs.map(p => p.membro_id),
+    presencaOrganizadores: orgs.map(p => ({ membroId: p.membro_id, presenca: p.presenca || null })),
     frequencia: {
       presentes: vols.filter(p => p.presenca === "presente").length,
       faltas: vols.filter(p => p.presenca === "falta").length,
@@ -323,6 +325,58 @@ export async function saveFeedback(acaoId, texto, userId) {
     .upsert({ acao_id: acaoId, membro_id: userId, texto: clean }, { onConflict: "acao_id,membro_id" }).select().single();
   if (error) throw error;
   return fbFromRow(data);
+}
+
+// ─── Organizers rate each volunteer after the action (1 to 5, blank = not observed) ──
+export const CRITERIOS_AVALIACAO = [
+  ["pontualidade", "Pontualidade"],
+  ["comprometimento", "Comprometimento"],
+  ["trabalho_equipe", "Trabalho em equipe"],
+  ["comunicacao", "Comunicação"],
+  ["postura", "Postura"],
+  ["orientacoes", "Cumprimento das orientações"],
+  ["proatividade", "Proatividade"],
+];
+export const mediaDasNotas = notas => {
+  const vals = Object.values(notas || {}).filter(n => typeof n === "number");
+  return vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : null;
+};
+const avFromRow = r => ({
+  id: r.id, acaoId: r.acao_id, voluntarioId: r.voluntario_id, autorId: r.autor_id, autor: nomeMembro(r.autor_id),
+  notas: Object.fromEntries(CRITERIOS_AVALIACAO.map(([k]) => [k, r[k] ?? null])), observacao: r.observacao || "", criadoEm: r.criado_em,
+});
+
+export async function listAvaliacoes({ acaoId = null, autorId = null } = {}) {
+  if (!equipeCache) await listEquipe();
+  if (demo) return demo.avaliacoes.filter(a => (!acaoId || a.acao_id === acaoId) && (!autorId || a.autor_id === autorId)).map(avFromRow);
+  let query = supabase.from("avaliacoes_voluntario").select("*").order("criado_em", { ascending: false });
+  if (acaoId) query = query.eq("acao_id", acaoId);
+  if (autorId) query = query.eq("autor_id", autorId);
+  const { data, error } = await query;
+  if (error) throw error;
+  return data.map(avFromRow);
+}
+
+// lista: [{ voluntarioId, notas: { criterio: 1..5 | null }, observacao }]; one per organizer, action and volunteer
+export async function salvarAvaliacoes(acaoId, lista, userId) {
+  if (!lista.length) return [];
+  const rows = lista.map(a => ({
+    acao_id: acaoId, voluntario_id: a.voluntarioId, autor_id: userId,
+    ...Object.fromEntries(CRITERIOS_AVALIACAO.map(([k]) => [k, a.notas[k] ?? null])),
+    observacao: a.observacao?.trim() || null, atualizado_em: new Date().toISOString(),
+  }));
+  if (demo) {
+    return rows.map(r => {
+      let row = demo.avaliacoes.find(a => a.acao_id === acaoId && a.voluntario_id === r.voluntario_id && a.autor_id === userId);
+      if (!row) { row = { id: demo.seq++, criado_em: new Date().toISOString() }; demo.avaliacoes.unshift(row); }
+      Object.assign(row, r);
+      return avFromRow(row);
+    });
+  }
+  const { data, error } = await supabase.from("avaliacoes_voluntario")
+    .upsert(rows, { onConflict: "acao_id,voluntario_id,autor_id" }).select();
+  if (error) throw error;
+  return data.map(avFromRow);
 }
 
 export const TIPOS_REGISTRO = [

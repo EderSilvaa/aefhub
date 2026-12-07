@@ -3,8 +3,8 @@ import { createPortal } from "react-dom";
 import { Icon } from "@/components/Icon";
 import { useVoluntarios, useVoluntariosFaltando } from "@/data/VoluntariosContext";
 import {
-  acaoErrorMessage, addOcorrencias, addParticipacao, feedbackAberto, FEEDBACK_DIAS, finalizarAcao, listFeedbacks,
-  removeParticipacao, saveFeedback, setCoordena, TIPOS_DA_ACAO, TIPOS_REGISTRO, voluntariosDaAcao, volId,
+  acaoErrorMessage, addOcorrencias, addParticipacao, CRITERIOS_AVALIACAO, feedbackAberto, FEEDBACK_DIAS, finalizarAcao, listAvaliacoes, listFeedbacks,
+  mediaDasNotas, removeParticipacao, salvarAvaliacoes, saveFeedback, setCoordena, TIPOS_DA_ACAO, TIPOS_REGISTRO, voluntariosDaAcao, volId,
 } from "@/data/acoes";
 import { RelatorioFinalDoc } from "@/modules/PlanoAcao";
 import "../operacoes.css";
@@ -231,27 +231,90 @@ const registrosValidos = (lista, acaoId) => lista.filter(r => r.sobre)
   .map(r => ({ voluntarioId: r.sobre === SOBRE_ACAO ? null : r.sobre, tipo: r.tipo, descricao: r.descricao, acaoId }));
 
 // Support organizers (and coordination too) tell how it went, up to 7 days after the action.
+// Rate each volunteer of the action on the criteria (1 to 5; tap again to clear) plus a note.
+const NOTA_LEGENDA = ["", "Precisa melhorar muito", "Abaixo do esperado", "Dentro do esperado", "Acima do esperado", "Excelente"];
+function AvaliacaoVoluntarios({ voluntarios, value, onChange, idPrefix }) {
+  const [aberto, setAberto] = useState(null);
+  if (!voluntarios.length) return null;
+  const mudar = (volId, campo, v) => onChange(prev => ({ ...prev, [volId]: { notas: {}, observacao: "", ...prev[volId], ...(campo === "observacao" ? { observacao: v } : { notas: { ...(prev[volId]?.notas || {}), [campo]: v } }) } }));
+  return (
+    <section className="aef-ops__aval" aria-labelledby={`${idPrefix}-aval`}>
+      <div>
+        <h3 id={`${idPrefix}-aval`} className="aef-ops__h3">Avaliação dos voluntários</h3>
+        <p className="aef-ops__hint">De 1 a 5 em cada critério. Deixe em branco o que você não observou. Só o RH e você veem.</p>
+      </div>
+      <ul className="aef-ops__aval-list">
+        {voluntarios.map(v => {
+          const atual = value[v.id];
+          const media = mediaDasNotas(atual?.notas);
+          const open = aberto === v.id;
+          return (
+            <li key={v.id} className="aef-ops__aval-item" data-open={open ? "true" : undefined}>
+              <button type="button" className="aef-ops__aval-head" aria-expanded={open} onClick={() => setAberto(open ? null : v.id)}>
+                <span className="aef-ops__aval-name">{v.nome}</span>
+                <span className="aef-ops__aval-sum" data-done={media !== null ? "true" : undefined}>
+                  {media !== null ? `Média ${media.toFixed(1).replace(".", ",")}` : "Avaliar"}
+                </span>
+              </button>
+              {open && (
+                <div className="aef-ops__aval-body">
+                  {CRITERIOS_AVALIACAO.map(([key, label]) => (
+                    <div key={key} className="aef-ops__aval-row" role="group" aria-label={`${label} de ${v.nome}`}>
+                      <span className="aef-ops__aval-crit">{label}</span>
+                      <span className="aef-ops__notas">
+                        {[1, 2, 3, 4, 5].map(n => (
+                          <button key={n} type="button" className="aef-ops__nota" aria-pressed={atual?.notas?.[key] === n} title={NOTA_LEGENDA[n]}
+                            aria-label={`${n}: ${NOTA_LEGENDA[n]}`}
+                            onClick={() => mudar(v.id, key, atual?.notas?.[key] === n ? null : n)}>{n}</button>
+                        ))}
+                      </span>
+                    </div>
+                  ))}
+                  <label className="aef-ops__field">
+                    <span className="aef-ops__label">Observação</span>
+                    <textarea className="aef-ops__textarea" rows={2} placeholder="Algo que vale o RH saber sobre essa pessoa nesta ação"
+                      value={atual?.observacao || ""} onChange={e => mudar(v.id, "observacao", e.target.value)} />
+                  </label>
+                </div>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      <p className="aef-ops__hint">1 precisa melhorar muito · 3 dentro do esperado · 5 excelente</p>
+    </section>
+  );
+}
+
 export function FeedbackDialog({ acao, user, atual, onClose, onSaved }) {
   const [texto, setTexto] = useState(atual?.texto || "");
   const [registros, setRegistros] = useState([]);
   const [voluntarios, setVoluntarios] = useState([]);
+  const [avaliacoes, setAvaliacoes] = useState({});
   const [busy, setBusy] = useState(false);
   const [erro, setErro] = useState("");
 
   useEffect(() => {
     let alive = true;
     voluntariosDaAcao(acao.id).then(rows => { if (alive) setVoluntarios(rows); }).catch(() => {});
+    listAvaliacoes({ acaoId: acao.id, autorId: user?.id })
+      .then(rows => { if (alive) setAvaliacoes(Object.fromEntries(rows.map(a => [a.voluntarioId, { notas: a.notas, observacao: a.observacao }]))); })
+      .catch(() => {});
     return () => { alive = false; };
-  }, [acao.id]);
+  }, [acao.id, user?.id]);
 
   const salvar = async () => {
     if (!texto.trim()) { setErro("Conte em poucas palavras como foi para você."); return; }
     const problema = problemaNosRegistros(registros);
     if (problema) { setErro(problema); return; }
+    const avaliadas = Object.entries(avaliacoes).map(([voluntarioId, a]) => ({ voluntarioId, ...a }));
+    const soObservacao = avaliadas.find(a => mediaDasNotas(a.notas) === null && a.observacao?.trim());
+    if (soObservacao) { setErro(`Dê nota em pelo menos um critério para ${voluntarios.find(v => String(v.id) === soObservacao.voluntarioId)?.nome || "o voluntário"}, ou apague a observação.`); return; }
     setBusy(true); setErro("");
     try {
       const fb = await saveFeedback(acao.id, texto, user?.id);
       await addOcorrencias(registrosValidos(registros, acao.id), user?.id);
+      await salvarAvaliacoes(acao.id, avaliadas.filter(a => mediaDasNotas(a.notas) !== null), user?.id);
       onSaved(fb);
     } catch (error) {
       setErro(acaoErrorMessage(error));
@@ -265,7 +328,7 @@ export function FeedbackDialog({ acao, user, atual, onClose, onSaved }) {
         <div className="aef-ops__dialog aef-ops__dialog--wide" role="dialog" aria-modal="true" aria-labelledby="ops-fb-title" onClick={e => e.stopPropagation()}>
           <div className="aef-ops__dialog-head">
             <div>
-              <h2 id="ops-fb-title" className="aef-ops__dialog-title">Feedback: {acao.nome}</h2>
+              <h2 id="ops-fb-title" className="aef-ops__dialog-title">Feedback e avaliação: {acao.nome}</h2>
               <p className="aef-ops__hint">Aberto até {FEEDBACK_DIAS} dias depois da ação. A coordenação e o RH leem.</p>
             </div>
             <button type="button" className="aef-ops__btn aef-ops__btn--outline" onClick={onClose} disabled={busy}>Fechar</button>
@@ -275,6 +338,7 @@ export function FeedbackDialog({ acao, user, atual, onClose, onSaved }) {
               <label className="aef-ops__label" htmlFor="ops-fb-texto">Como foi para você</label>
               <textarea id="ops-fb-texto" className="aef-ops__textarea" placeholder="O que funcionou, o que travou, o que dá para melhorar na próxima" value={texto} onChange={e => setTexto(e.target.value)} />
             </div>
+            <AvaliacaoVoluntarios voluntarios={voluntarios} value={avaliacoes} onChange={setAvaliacoes} idPrefix="ops-fb" />
             <RegistrosEditor voluntarios={voluntarios} value={registros} onChange={setRegistros} idPrefix="ops-fb" />
             {erro && <p className="aef-ops__error" role="alert">{erro}</p>}
           </div>

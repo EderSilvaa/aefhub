@@ -148,7 +148,7 @@
   overflow: hidden;
 }
 .aef-rh__figures--3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-@media (min-width: 900px) { .aef-rh__figures--4 { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@media (min-width: 900px) { .aef-rh__figures--4 { grid-template-columns: repeat(4, minmax(0, 1fr)); } .aef-rh__figures--5 { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
 .aef-rh__figure { display: flex; flex-direction: column; gap: var(--space-3xs); padding: var(--space-md) var(--space-lg); background: var(--color-surface); min-width: 0; }
 .aef-rh__figure-label { font-size: var(--text-sm); font-weight: 500; color: var(--color-ink-2); }
 .aef-rh__figure-value { font-size: var(--text-2xl); font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; color: var(--tone, var(--color-ink)); }
@@ -465,3 +465,4 @@
 .aef-vol__inline-actions, .aef-rec__actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-xs); margin-top: var(--space-sm); }
 .aef-rec__actions a.aef-rh__btn { text-decoration: none; }
 .aef-rec__form { display: grid; gap: var(--space-sm); margin-top: var(--space-sm); padding: var(--space-md); border-radius: var(--radius-control); background: var(--color-paper-2); }
+@media (max-width: 899px) { .aef-rh__figures--5 .aef-rh__figure:last-child { grid-column: 1 / -1; } }

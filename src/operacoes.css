@@ -572,3 +572,23 @@
 .aef-ops__note[data-tone="green"] { background: var(--color-tone-green-wash, var(--color-paper-2)); }
 .aef-ops__note[data-tone="red"] { background: var(--color-accent-wash); color: var(--color-accent-strong); }
 @media (max-width: 40rem) { .aef-plano__lido > div { grid-template-columns: 1fr; gap: var(--space-3xs); } }
+
+/* Avaliação dos voluntários (feedback pós-ação) */
+.aef-ops__aval { display: grid; gap: var(--space-sm); }
+.aef-ops__aval-list { display: grid; gap: var(--space-2xs); margin: 0; padding: 0; list-style: none; }
+.aef-ops__aval-item { border: var(--rule-hair) solid var(--color-rule); border-radius: var(--radius-control); background: var(--color-surface); }
+.aef-ops__aval-item[data-open="true"] { border-color: var(--color-rule-strong); }
+.aef-ops__aval-head { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: var(--space-sm); min-height: 44px; padding: 0 var(--space-sm); border: 0; background: transparent; color: var(--color-ink); font: inherit; font-size: var(--text-sm); text-align: left; cursor: pointer; border-radius: inherit; }
+.aef-ops__aval-head:hover { background: var(--color-paper-2); }
+.aef-ops__aval-head:focus-visible { outline: 2px solid var(--color-focus); outline-offset: -2px; }
+.aef-ops__aval-name { font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
+.aef-ops__aval-sum { flex-shrink: 0; font-size: var(--text-xs); font-weight: 600; color: var(--color-accent-strong); }
+.aef-ops__aval-sum[data-done="true"] { color: var(--color-tone-green); }
+.aef-ops__aval-body { display: grid; gap: var(--space-xs); padding: var(--space-xs) var(--space-sm) var(--space-sm); border-top: var(--rule-hair) solid var(--color-rule); }
+.aef-ops__aval-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2xs) var(--space-sm); }
+.aef-ops__aval-crit { font-size: var(--text-sm); color: var(--color-ink-2); }
+.aef-ops__notas { display: inline-flex; gap: 4px; }
+.aef-ops__nota { width: 36px; height: 36px; border: var(--rule-hair) solid var(--color-rule-strong); border-radius: var(--radius-control); background: var(--color-surface); color: var(--color-ink-2); font: inherit; font-size: var(--text-sm); font-weight: 600; cursor: pointer; transition: background-color var(--dur-micro) var(--ease-out), border-color var(--dur-micro) var(--ease-out); }
+.aef-ops__nota:hover { border-color: var(--color-ink-2); }
+.aef-ops__nota[aria-pressed="true"] { background: var(--color-accent); border-color: var(--color-accent); color: var(--color-accent-ink); }
+.aef-ops__nota:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
