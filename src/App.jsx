@@ -83,7 +83,8 @@ export default function App() {
   const [authReady, setAuthReady] = useState(!googleAuthEnabled);
   const [members, setMembers] = useState([]);
   const [loginError, setLoginError] = useState("");
-  const [active, setActive] = useState("dashboard");
+  // a volta do Google depois de conectar o Drive (?acervo=…) abre direto o Marketing
+  const [active, setActive] = useState(() => (new URLSearchParams(window.location.search).has("acervo") ? "marketing" : "dashboard"));
   // clicking the module already open takes it back to its first screen (e.g. Operações back to the list)
   const [navKey, setNavKey] = useState(0);
   const [showProfile, setShowProfile] = useState(false);

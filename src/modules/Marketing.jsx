@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { Icon } from "@/components/Icon";
 import { ACERVO_MOCK, MARKETING_REQUESTS_SEED, MARKETING_REQUEST_STATUS, MARKETING_STORAGE_KEYS, googleCalendarUrl, marketingDateKey, marketingDateLabel, readMarketingStore } from "@/data/marketing";
 import { atualizarStatusDemanda, criarDemanda as criarDemandaDb, criarPost, excluirPost, listDemandas, listPosts, marcarGoogleAgenda, marketingErrorMessage } from "@/data/marketing";
+import { Acervo } from "@/modules/Acervo";
+import { acervoDemo, salvarProtegidaNoDrive } from "@/data/acervo";
 import "../marketing.css";
 
 export const MARKETING_NAV_ITEMS = [
@@ -12,8 +14,8 @@ export const MARKETING_NAV_ITEMS = [
 ];
 
 export function Marketing({ mobile, user }) {
-  const [tab, setTab] = useState("demandas");
-  const [acervoFilter, setAcervoFilter] = useState("todos");
+  const [tab, setTab] = useState(() => (new URLSearchParams(window.location.search).has("acervo") ? "acervo" : "demandas"));
+  const [salvandoNoDrive, setSalvandoNoDrive] = useState(false);
   const [posts, setPosts] = useState([]);
   const [diaAberto, setDiaAberto] = useState("");
   const [acervo, setAcervo] = useState(() => readMarketingStore(MARKETING_STORAGE_KEYS.acervo, ACERVO_MOCK));
@@ -60,10 +62,6 @@ export function Marketing({ mobile, user }) {
   const faceDetectorRef = useRef(null);
   const manualStartRef = useRef(null);
   const activeMarketingSection = MARKETING_NAV_ITEMS.find(item => item.id === tab) || MARKETING_NAV_ITEMS[0];
-
-  const acervoFiltrado = acervo.filter(f =>
-    acervoFilter === "todos" || f.tipo === acervoFilter
-  );
 
   // requests and posts come from the database (or the demo store); the media library is still local
   useEffect(() => {
@@ -360,10 +358,31 @@ export function Marketing({ mobile, user }) {
 
   const canvasToDataUrl = () => protectionCanvasRef.current?.toDataURL("image/jpeg", 0.9);
 
-  const salvarImagemProtegida = () => {
+  const salvarImagemProtegida = async () => {
     if (!reviewConfirmed || !faceBoxes.length) return;
     const protectedUrl = canvasToDataUrl();
     if (!protectedUrl) return;
+    // foto que veio do Drive: a versão protegida vai para o mesmo álbum, ao lado da original
+    if (!acervoDemo && fotoSelecionada?.driveAlbumId) {
+      setSalvandoNoDrive(true);
+      setProtectionError("");
+      try {
+        await salvarProtegidaNoDrive({
+          albumId: fotoSelecionada.driveAlbumId,
+          nome: `${fotoSelecionada.nome.replace(/\.[^.]+$/, "")} (protegida).jpg`,
+          imagem: protectedUrl,
+        });
+        setProtectionNotice(`Versão protegida salva no álbum ${fotoSelecionada.driveAlbumNome || "do Drive"}. A original continua lá.`);
+      } catch (error) {
+        setProtectionError(error.message);
+      }
+      setSalvandoNoDrive(false);
+      return;
+    }
+    if (!acervoDemo) {
+      setProtectionError("Esta foto não veio do Acervo. Use \"Baixar versão\" para guardar a cópia protegida.");
+      return;
+    }
     const protectedItem = {
       id: Date.now(),
       nome: `${fotoSelecionada.nome.replace(/\.[^.]+$/, "")} — protegida.jpg`,
@@ -512,33 +531,7 @@ export function Marketing({ mobile, user }) {
       )}
 
       {/* ── ACERVO ── */}
-      {tab === "acervo" && (
-        <div>
-          <div className="aef-mkt__chips" role="group" aria-label="Filtrar acervo">
-            {["todos","foto","logo","arte"].map(f => (
-              <button key={f} type="button" className="aef-mkt__chip" aria-pressed={acervoFilter === f} onClick={() => setAcervoFilter(f)}>{f}</button>
-            ))}
-          </div>
-
-          <ul className="aef-mkt__media">
-            {acervoFiltrado.map(f => (
-              <li key={f.id} className="aef-mkt__panel aef-mkt__tile">
-                <div className="aef-mkt__tile-img">
-                  <img src={f.url} alt={f.nome} />
-                </div>
-                <div className="aef-mkt__tile-body">
-                  <div className="aef-mkt__tile-name">{f.nome}</div>
-                  <div className="aef-mkt__tile-foot">
-                    <span className="aef-mkt__meta" style={{ marginTop: 0 }}>{f.acao !== "—" && <span>{f.acao}</span>}{f.data !== "—" && <span>{f.data}</span>}</span>
-                    <button type="button" className="aef-mkt__btn aef-mkt__btn--outline" onClick={() => iniciarMascaramento(f)}>Proteger</button>
-                  </div>
-                </div>
-              </li>
-            ))}
-
-          </ul>
-        </div>
-      )}
+      {tab === "acervo" && <Acervo onProteger={iniciarMascaramento} />}
 
       {/* ── CALENDÁRIO ── */}
       {tab === "calendario" && (
@@ -663,6 +656,7 @@ export function Marketing({ mobile, user }) {
                     <input id="protection-image-upload" type="file" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" onChange={event => { const file = event.target.files?.[0]; event.target.value = ""; handleProtectionUpload(file); }} />
                   </div>
                 </div>
+                {acervoDemo ? (
                 <div className="aef-mkt__thumbs">
                   {acervo.filter(f => f.tipo === "foto" && !f.protected).slice(0, 6).map(f => (
                     <button key={f.id} type="button" className="aef-mkt__thumb" aria-pressed={fotoSelecionada?.id === f.id} onClick={() => iniciarMascaramento(f)} title={f.nome}>
@@ -670,6 +664,9 @@ export function Marketing({ mobile, user }) {
                     </button>
                   ))}
                 </div>
+                ) : (
+                  <button type="button" className="aef-mkt__btn aef-mkt__btn--outline aef-mkt__btn--block" onClick={() => setTab("acervo")}><span aria-hidden="true"><Icon name="camera" size={13} /></span> Escolher uma foto do Acervo</button>
+                )}
                 <div className="aef-mkt__drop-hint" aria-live="polite">
                   {mascarando ? "Processando a foto selecionada…" : fotoSelecionada?.acao === "Upload local" ? `Selecionada: ${fotoSelecionada.nome}` : "Ou arraste aqui uma imagem JPG, PNG ou WebP"}
                 </div>
@@ -740,7 +737,7 @@ export function Marketing({ mobile, user }) {
                       <div className="aef-mkt__final">
                         <button type="button" className="aef-mkt__btn aef-mkt__btn--outline" onClick={() => processProtectionImage(fotoSelecionada)}>Detectar novamente</button>
                         <button type="button" className="aef-mkt__btn aef-mkt__btn--outline" onClick={baixarImagemProtegida} disabled={!reviewConfirmed || !faceBoxes.length}>Baixar versão</button>
-                        <button type="button" className="aef-mkt__btn aef-mkt__btn--primary" onClick={salvarImagemProtegida} disabled={!reviewConfirmed || !faceBoxes.length}>Salvar no Acervo</button>
+                        <button type="button" className="aef-mkt__btn aef-mkt__btn--primary" onClick={salvarImagemProtegida} disabled={!reviewConfirmed || !faceBoxes.length || salvandoNoDrive}>{salvandoNoDrive ? "Salvando…" : "Salvar no Acervo"}</button>
                       </div>
                     </>
                   )}
