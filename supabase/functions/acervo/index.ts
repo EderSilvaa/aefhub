@@ -408,7 +408,9 @@ async function original(id: string) {
 
 // ── Volta do Google depois do "Permitir" ─────────────────────────────────────
 async function callback(url: URL) {
-  const voltar = (resultado: string) => Response.redirect(`${HUB_URL || "/"}?acervo=${resultado}`, 302);
+  const voltar = (resultado: string) => HUB_URL
+    ? Response.redirect(`${HUB_URL}?acervo=${resultado}`, 302)
+    : new Response(`Acervo: ${resultado}. Volte ao AEF Hub. (Falta o segredo HUB_URL no Supabase.)`, { headers: { "Content-Type": "text/plain; charset=utf-8" } });
   const estado = url.searchParams.get("state") || "";
   const code = url.searchParams.get("code") || "";
   if (url.searchParams.get("error") || !code || !estado) return voltar("cancelado");
