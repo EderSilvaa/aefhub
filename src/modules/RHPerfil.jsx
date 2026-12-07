@@ -1,10 +1,13 @@
 import { useVoluntarios } from "@/data/VoluntariosContext";
+import { GENERO_OPCOES, idadeDe } from "@/data/inscricoes";
 
 const ANO_MS = 365.25 * 24 * 60 * 60 * 1000;
 const FAIXAS = [["Até 17", 0, 17], ["18 a 24", 18, 24], ["25 a 34", 25, 34], ["35 a 44", 35, 44], ["45 a 59", 45, 59], ["60 ou mais", 60, 200]];
 
-// The form asks age at sign-up; today's age adds the years since then (can be off by one: no birthday).
+// Exact age from the birth date (asked when signing up for an action). Without it, the site form's
+// age at sign-up plus the years since then (can be off by one: no birthday).
 export function idadeAtual(person, hoje = Date.now()) {
+  if (person.nascimento) return idadeDe(person.nascimento);
   if (!person.idadeCadastro || !person.cadastradoEm) return null;
   return person.idadeCadastro + Math.floor((hoje - new Date(person.cadastradoEm).getTime()) / ANO_MS);
 }
@@ -44,6 +47,8 @@ function Barras({ itens, total, rotulo }) {
   );
 }
 
+// Who the volunteers are: age, gender, how they found AEF and sign-ups over time.
+// Lives on top of Rede, folded: the summary line gives the main numbers and opens the charts.
 export function RHPerfil() {
   const volunteers = useVoluntarios();
   const comCadastro = volunteers.filter(person => person.cadastradoEm);
@@ -52,68 +57,74 @@ export function RHPerfil() {
   const hoje = Date.now();
   const idades = comCadastro.map(person => idadeAtual(person, hoje)).filter(n => n !== null).sort((a, b) => a - b);
   const media = idades.length ? Math.round(idades.reduce((s, n) => s + n, 0) / idades.length) : null;
-  const mediana = idades.length ? idades[Math.floor(idades.length / 2)] : null;
   const ultimos12 = comCadastro.filter(person => hoje - new Date(person.cadastradoEm).getTime() <= ANO_MS).length;
 
   const faixas = FAIXAS.map(([nome, min, max]) => [nome, idades.filter(n => n >= min && n <= max).length]);
+
+  const comGenero = comCadastro.filter(person => person.genero);
+  const generos = GENERO_OPCOES.map(([id, nome]) => [nome, comGenero.filter(person => person.genero === id).length]).filter(([, n]) => n > 0);
+  const semGenero = comCadastro.length - comGenero.length;
+  const maior = [...generos].sort((a, b) => b[1] - a[1])[0];
 
   const porTri = new Map();
   comCadastro.forEach(person => {
     const { key, label } = trimestre(person.cadastradoEm);
     porTri.set(key, { label, n: (porTri.get(key)?.n || 0) + 1 });
   });
-  const tris = [...porTri.entries()].sort(([a], [b]) => (a < b ? -1 : 1)).map(([, v]) => v);
+  const tris = [...porTri.entries()].sort(([a], [b]) => (a < b ? -1 : 1)).map(([, v]) => v).slice(-8);
   const maxTri = Math.max(...tris.map(t => t.n), 1);
 
   const origens = new Map();
   comCadastro.forEach(person => { const o = origemDe(person.comoConheceu); origens.set(o, (origens.get(o) || 0) + 1); });
   const origemItens = [...origens.entries()].sort((a, b) => b[1] - a[1]);
 
+  const resumo = [
+    `${comCadastro.length} na base`,
+    media != null && `idade média ${media} anos`,
+    maior && `${pct(maior[1], comGenero.length)}% ${maior[0].toLowerCase()}`,
+    `${ultimos12} ${ultimos12 === 1 ? "novo" : "novos"} em 12 meses`,
+  ].filter(Boolean).join(" · ");
+
   return (
-    <section className="aef-rhp" aria-labelledby="rhp-title">
-      <div className="aef-rh__panel-head" style={{ padding: 0, border: 0, marginBottom: "var(--space-sm)" }}>
-        <div>
-          <h2 id="rhp-title" className="aef-rh__h2">Quem são os voluntários</h2>
-          <p className="aef-rh__hint">Dos cadastros pelo formulário do site. Idade atual estimada a partir da idade no cadastro.</p>
+    <details className="aef-rh__panel aef-rhp">
+      <summary className="aef-rhp__summary">
+        <span>
+          <span className="aef-rh__h2">Perfil da rede</span>
+          <span className="aef-rhp__resumo">{resumo}</span>
+        </span>
+        <span className="aef-rhp__toggle" aria-hidden="true" />
+      </summary>
+      <div className="aef-rhp__body">
+        <div className="aef-rh__grid aef-rh__grid--half" style={{ marginTop: 0 }}>
+          <section>
+            <h3 className="aef-rhp__h3">Faixa etária hoje</h3>
+            {idades.length ? <Barras itens={faixas} total={idades.length} rotulo="Voluntários por faixa etária" /> : <p className="aef-rh__hint">Ninguém informou a idade ainda.</p>}
+          </section>
+          <section>
+            <h3 className="aef-rhp__h3">Gênero</h3>
+            {generos.length ? <Barras itens={generos} total={comGenero.length} rotulo="Voluntários por gênero" /> : <p className="aef-rh__hint">Ninguém informou ainda.</p>}
+            {semGenero > 0 && <p className="aef-rhp__note" style={{ marginTop: "var(--space-xs)" }}>{semGenero} sem gênero informado. Ele é preenchido quando a pessoa se inscreve numa ação.</p>}
+          </section>
+          <section>
+            <h3 className="aef-rhp__h3">Como conheceram a AEF</h3>
+            <Barras itens={origemItens} total={comCadastro.length} rotulo="Voluntários por origem" />
+          </section>
+          <section>
+            <h3 className="aef-rhp__h3">Cadastros por trimestre</h3>
+            <ol className="aef-rhp__cols" aria-label="Novos cadastros por trimestre">
+              {tris.map(t => (
+                <li key={t.label} className="aef-rhp__col" title={`${t.label}: ${t.n} cadastros`}>
+                  <span className="aef-rhp__col-value">{t.n}</span>
+                  <span className="aef-rhp__col-bar" style={{ height: `${(t.n / maxTri) * 100}%` }} aria-hidden="true" />
+                  <span className="aef-rhp__col-label">{t.label}</span>
+                </li>
+              ))}
+            </ol>
+          </section>
         </div>
+        <p className="aef-rhp__note">Idade pela data de nascimento quando a pessoa já se inscreveu numa ação; senão, estimada pela idade informada no cadastro do site.</p>
       </div>
-
-      <ul className="aef-rh__figures aef-rh__figures--4">
-        <li className="aef-rh__figure"><span className="aef-rh__figure-label">Voluntários</span><span className="aef-rh__figure-value">{comCadastro.length}</span><span className="aef-rh__figure-detail">na base</span></li>
-        <li className="aef-rh__figure"><span className="aef-rh__figure-label">Idade média</span><span className="aef-rh__figure-value">{media ?? "Sem dado"}</span><span className="aef-rh__figure-detail">anos hoje</span></li>
-        <li className="aef-rh__figure"><span className="aef-rh__figure-label">Idade mediana</span><span className="aef-rh__figure-value">{mediana ?? "Sem dado"}</span><span className="aef-rh__figure-detail">metade tem menos que isso</span></li>
-        <li className="aef-rh__figure"><span className="aef-rh__figure-label">Últimos 12 meses</span><span className="aef-rh__figure-value">{ultimos12}</span><span className="aef-rh__figure-detail">novos cadastros</span></li>
-      </ul>
-
-      <div className="aef-rh__grid aef-rh__grid--half" style={{ marginTop: 0 }}>
-        <section className="aef-rh__panel aef-rh__panel--pad">
-          <h3 className="aef-rhp__h3">Faixa etária hoje</h3>
-          <Barras itens={faixas} total={idades.length} rotulo="Voluntários por faixa etária" />
-        </section>
-        <section className="aef-rh__panel aef-rh__panel--pad">
-          <h3 className="aef-rhp__h3">Como conheceram a AEF</h3>
-          <Barras itens={origemItens} total={comCadastro.length} rotulo="Voluntários por origem" />
-        </section>
-      </div>
-
-      <section className="aef-rh__panel aef-rh__panel--pad" style={{ marginTop: "var(--space-md)" }}>
-        <h3 className="aef-rhp__h3">Cadastros por trimestre</h3>
-        <ol className="aef-rhp__cols" aria-label="Novos cadastros por trimestre">
-          {tris.map(t => (
-            <li key={t.label} className="aef-rhp__col" title={`${t.label}: ${t.n} cadastros`}>
-              <span className="aef-rhp__col-value">{t.n}</span>
-              <span className="aef-rhp__col-bar" style={{ height: `${(t.n / maxTri) * 100}%` }} aria-hidden="true" />
-              <span className="aef-rhp__col-label">{t.label}</span>
-            </li>
-          ))}
-        </ol>
-      </section>
-
-      <p className="aef-rhp__note">
-        <strong>Gênero:</strong> o formulário atual não pergunta, então não dá para contar homens e mulheres sem adivinhar pelo nome.
-        No formulário novo, inclua gênero (com "prefiro não dizer") e data de nascimento, que deixa a idade exata.
-      </p>
-    </section>
+    </details>
   );
 }
 

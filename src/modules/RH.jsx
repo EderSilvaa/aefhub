@@ -16,7 +16,7 @@ import { formatarTelefone, soDigitos } from "@/lib/format";
 import { Acessos } from "@/modules/Acessos";
 import { RHFormularios } from "@/modules/RHFormularios";
 import { RelatorioSetor } from "@/modules/RelatorioSetor";
-import { veTodosOsSetores } from "@/data/formularios";
+import { listFormularios, listRespostas, veTodosOsSetores } from "@/data/formularios";
 import "../rh.css";
 
 export const RH_AREA_TONE = { "Saúde": "red", "Jurídico": "blue", "Operações": "green", "Logística": "orange", "Alimentação": "purple" };
@@ -304,6 +304,8 @@ export function RHNetwork({ mobile, members = [], user }) {
         ))}
       </nav>
 
+      {entityType === "voluntarios" && <RHPerfil />}
+
       {entityType === "voluntarios" && novosDoSite > 0 && statusFilter !== "site" && (
         <div className="aef-rh__panel aef-rh__site-alert" role="status">
           <span><strong>{novosDoSite}</strong> {novosDoSite === 1 ? "inscrição nova chegou pelo site" : "inscrições novas chegaram pelo site"}. Entre em contato e mude o status para Ativo ou Inativo.</span>
@@ -408,10 +410,10 @@ export function RHFigures({ items }) {
   );
 }
 
-export function RHOverview({ attendance, acoes = [], equipe = [], feedbackPending, openOccurrences, onNavigate, mobile }) {
+export function RHOverview({ attendance, acoes = [], equipe = [], feedbackPending, openOccurrences, avaliacoesAbertas = null, onNavigate }) {
   const volunteers = useVoluntarios();
   const active = volunteers.filter(person => person.actions > 0).length;
-  const inactive = volunteers.filter(person => person.actions === 0).length;
+  const inactive = volunteers.length - active;
   const mesAtual = new Date().toLocaleDateString("sv-SE").slice(0, 7);
   const newVolunteers = volunteers.filter(person => person.cadastradoEm && new Date(person.cadastradoEm).toLocaleDateString("sv-SE").slice(0, 7) === mesAtual).length;
   const present = attendance.reduce((sum, item) => sum + item.present, 0);
@@ -422,21 +424,52 @@ export function RHOverview({ attendance, acoes = [], equipe = [], feedbackPendin
   const equipeStats = organizadoresNasAcoes(acoes, equipe);
   const sectorData = Object.entries(equipeStats.reduce((acc, m) => ({ ...acc, [m.area]: (acc[m.area] || 0) + m.presentes }), {}))
     .filter(([, value]) => value > 0).sort((a, b) => b[1] - a[1]);
+  const equipePresentes = equipeStats.reduce((sum, m) => sum + m.presentes, 0);
   const faltasEquipe = equipeStats.reduce((sum, m) => sum + m.faltas, 0);
+  const equipeMarcadas = equipePresentes + faltasEquipe + equipeStats.reduce((sum, m) => sum + m.justificadas, 0);
   const comFaltas = equipeStats.filter(m => m.faltas > 0).sort((a, b) => b.faltas - a.faltas);
   const maxSector = Math.max(...sectorData.map(([, value]) => value), 1);
-  const topPeople = [...volunteers].sort((a, b) => b.actions - a.actions).slice(0, 5);
+  const topPeople = [...volunteers].filter(person => person.actions > 0).sort((a, b) => b.actions - a.actions).slice(0, 5);
+
+  // what RH has to act on, first; each item takes to where it gets solved
+  const atencao = [
+    { key: "feedbacks", label: "Feedbacks pendentes", value: feedbackPending, detail: "Organizadores que ainda não deram o feedback das últimas ações", acao: "Ver feedbacks", ir: "feedbacks" },
+    openOccurrences !== null && { key: "ocorrencias", label: "Ocorrências abertas", value: openOccurrences, detail: "Registros sem providência encerrada", acao: "Acompanhar", ir: "ocorrencias", tone: "red" },
+    { key: "faltas", label: "Faltas da equipe", value: faltasEquipe, tone: "red", acao: "Ver participação", ir: "participacao",
+      detail: comFaltas.length ? comFaltas.slice(0, 3).map(m => `${m.nome} (${m.faltas})`).join(", ") + (comFaltas.length > 3 ? ` e mais ${comFaltas.length - 3}` : "") : "Organizadores escalados que faltaram" },
+    avaliacoesAbertas && { key: "avaliacoes", label: "Avaliações recebendo respostas", value: avaliacoesAbertas.abertas, acao: "Ver avaliações", ir: "avaliacoes", info: true,
+      detail: avaliacoesAbertas.abertas ? `${avaliacoesAbertas.respostas} ${avaliacoesAbertas.respostas === 1 ? "resposta" : "respostas"} até agora` : "Nenhuma página de avaliação aberta" },
+  ].filter(Boolean);
+  const pendentes = atencao.filter(item => item.value > 0 && !item.info).length;
 
   return (
     <div>
-      <RHSectionTitle title="Painel do RH" description="Indicadores de vínculo, presença e acompanhamento da rede de voluntários." />
-      <RHPerfil />
+      <RHSectionTitle title="Painel do RH" description="O que precisa de atenção agora e como estão a presença e a participação nas ações." />
+
+      <section className="aef-rh__panel aef-rh__attention" aria-labelledby="rh-atencao">
+        <div className="aef-rh__attention-head">
+          <h2 id="rh-atencao" className="aef-rh__h2">Precisa de atenção</h2>
+          <span className="aef-rh__hint">{pendentes ? `${pendentes} ${pendentes === 1 ? "ponto" : "pontos"} para resolver` : "Tudo em dia"}</span>
+        </div>
+        <ul className="aef-rh__followups aef-rh__followups--grid">
+          {atencao.map(item => (
+            <li key={item.key} className="aef-rh__followup" data-tone={item.value > 0 && !item.info ? item.tone || "amber" : undefined}>
+              <div className="min-w-0">
+                <p className="aef-rh__figure-label">{item.label}</p>
+                <p className="aef-rh__followup-value">{item.value}</p>
+                <p className="aef-rh__followup-detail">{item.detail}</p>
+              </div>
+              <button type="button" className="aef-rh__btn aef-rh__btn--outline" onClick={() => onNavigate(item.ir)}>{item.acao}</button>
+            </li>
+          ))}
+        </ul>
+      </section>
+
       <RHFigures items={[
-        { label: "Ativos", value: active, detail: "Participaram ao menos uma vez" },
+        { label: "Voluntários", value: volunteers.length, detail: `${active} já participaram · ${inactive} ainda não` },
         { label: "Novos no mês", value: newVolunteers, detail: "Cadastros feitos neste mês" },
-        { label: "Inativos", value: inactive, detail: "Sem participação registrada" },
-        { label: "Frequência", value: confirmed ? `${attendanceRate}%` : "—", detail: confirmed ? `${absences} ${absences === 1 ? "falta" : "faltas"} de voluntários` : "Nenhuma ação finalizada ainda" },
-        { label: "Faltas da equipe", value: faltasEquipe, detail: "Organizadores escalados que faltaram", tone: faltasEquipe ? "red" : undefined },
+        { label: "Frequência dos voluntários", value: confirmed ? `${attendanceRate}%` : "—", detail: confirmed ? `${absences} ${absences === 1 ? "falta" : "faltas"} nas ações finalizadas` : "Nenhuma ação finalizada ainda" },
+        { label: "Presença da equipe", value: equipeMarcadas ? `${Math.round((equipePresentes / equipeMarcadas) * 100)}%` : "—", detail: equipeMarcadas ? "Organizadores escalados que foram" : "Nenhuma presença da equipe marcada ainda" },
       ]} />
 
       <div className="aef-rh__grid aef-rh__grid--wide">
@@ -447,7 +480,7 @@ export function RHOverview({ attendance, acoes = [], equipe = [], feedbackPendin
           </div>
           {attendance.length === 0 && <p className="aef-rh__hint">Aparece aqui quando a primeira ação for finalizada em Operações.</p>}
           <ul className="aef-rh__bars">
-            {attendance.slice(0, 4).map(item => {
+            {attendance.slice(0, 5).map(item => {
               const rate = item.confirmed ? Math.round((item.present / item.confirmed) * 100) : 0;
               return (
                 <li key={item.id} className="aef-rh__bar-row">
@@ -459,46 +492,15 @@ export function RHOverview({ attendance, acoes = [], equipe = [], feedbackPendin
             })}
           </ul>
         </section>
-
-        <section className="aef-rh__panel" aria-label="Pendências">
-          <ul className="aef-rh__followups">
-            <li className="aef-rh__followup">
-              <div><p className="aef-rh__figure-label">Feedbacks pendentes</p><p className="aef-rh__followup-value">{feedbackPending}</p></div>
-              <button type="button" className="aef-rh__btn aef-rh__btn--outline" onClick={() => onNavigate("feedbacks")}>Avaliar</button>
-            </li>
-            {openOccurrences !== null && (
-              <li className="aef-rh__followup" data-tone={openOccurrences ? "red" : undefined}>
-                <div><p className="aef-rh__figure-label">Ocorrências abertas</p><p className="aef-rh__followup-value">{openOccurrences}</p></div>
-                <button type="button" className="aef-rh__btn aef-rh__btn--outline" onClick={() => onNavigate("ocorrencias")}>Acompanhar</button>
-              </li>
-            )}
-          </ul>
-        </section>
-      </div>
-
-      <div className="aef-rh__grid aef-rh__grid--half">
-        <section className="aef-rh__panel aef-rh__panel--pad">
-          <h2 className="aef-rh__h2">Participação por setor</h2>
-          <p className="aef-rh__hint" style={{ marginBottom: "var(--space-md)" }}>Presenças dos organizadores nas ações finalizadas, pela área de cada um.</p>
-          {sectorData.length === 0 && <p className="aef-rh__hint">Aparece quando uma ação for finalizada com a presença da equipe marcada.</p>}
-          <ul className="aef-rh__bars">
-            {sectorData.slice(0, 6).map(([sector, value]) => (
-              <li key={sector} className="aef-rh__bar-row aef-rh__bar-row--sector" data-tone={rhTone(sector)}>
-                <span className="aef-rh__bar-label">{sector}</span>
-                <span className="aef-rh__track" role="presentation"><span style={{ width: `${(value / maxSector) * 100}%` }} /></span>
-                <span className="aef-rh__bar-value">{value}</span>
-              </li>
-            ))}
-          </ul>
-        </section>
         <section className="aef-rh__panel aef-rh__panel--pad">
           <h2 className="aef-rh__h2" style={{ marginBottom: "var(--space-xs)" }}>Maior participação</h2>
+          {topPeople.length === 0 && <p className="aef-rh__hint">Aparece quando os voluntários começarem a participar das ações.</p>}
           <ol className="aef-rh__rank">
             {topPeople.map((person, index) => (
               <li key={person.id || person.telefone}>
                 <span className="aef-rh__rank-pos">{index + 1}</span>
                 <div className="min-w-0"><div className="aef-rh__rank-name">{person.name}</div><div className="aef-rh__sector" data-tone={rhTone(person.area)}>{person.area}</div></div>
-                <span className="aef-rh__rank-count">{person.actions} ações</span>
+                <span className="aef-rh__rank-count">{person.actions} {person.actions === 1 ? "ação" : "ações"}</span>
               </li>
             ))}
           </ol>
@@ -506,21 +508,20 @@ export function RHOverview({ attendance, acoes = [], equipe = [], feedbackPendin
         </section>
       </div>
 
-      {comFaltas.length > 0 && (
-        <section className="aef-rh__panel aef-rh__panel--pad" style={{ marginTop: "var(--space-md)" }}>
-          <h2 className="aef-rh__h2">Faltas da equipe</h2>
-          <p className="aef-rh__hint" style={{ marginBottom: "var(--space-sm)" }}>Organizadores que estavam escalados e faltaram, nas ações finalizadas.</p>
-          <ol className="aef-rh__rank">
-            {comFaltas.slice(0, 6).map(m => (
-              <li key={m.id}>
-                <span className="aef-rh__rank-pos" aria-hidden="true">·</span>
-                <div className="min-w-0"><div className="aef-rh__rank-name">{m.nome}</div><div className="aef-rh__sector" data-tone={rhTone(m.area)}>{m.area}</div></div>
-                <span className="aef-rh__rank-count">{m.faltas} {m.faltas === 1 ? "falta" : "faltas"} · {m.presentes} {m.presentes === 1 ? "presença" : "presenças"}</span>
-              </li>
-            ))}
-          </ol>
-        </section>
-      )}
+      <section className="aef-rh__panel aef-rh__panel--pad" style={{ marginTop: "var(--space-md)" }}>
+        <h2 className="aef-rh__h2">Participação por setor</h2>
+        <p className="aef-rh__hint" style={{ marginBottom: "var(--space-md)" }}>Presenças dos organizadores nas ações finalizadas, pela área de cada um.</p>
+        {sectorData.length === 0 && <p className="aef-rh__hint">Aparece quando uma ação for finalizada com a presença da equipe marcada.</p>}
+        <ul className="aef-rh__bars">
+          {sectorData.slice(0, 8).map(([sector, value]) => (
+            <li key={sector} className="aef-rh__bar-row aef-rh__bar-row--sector" data-tone={rhTone(sector)}>
+              <span className="aef-rh__bar-label">{sector}</span>
+              <span className="aef-rh__track" role="presentation"><span style={{ width: `${(value / maxSector) * 100}%` }} /></span>
+              <span className="aef-rh__bar-value">{value}</span>
+            </li>
+          ))}
+        </ul>
+      </section>
     </div>
   );
 }
@@ -879,6 +880,7 @@ export function RH({ mobile, user, users, onSaveUser, onToggleUserStatus, onRese
   const canManageAccess = ["rh", "super_admin"].includes(user?.profileId);
   const canManageForms = veTodosOsSetores(user);
   const [relatorio, setRelatorio] = useState(false);
+  const [avaliacoesAbertas, setAvaliacoesAbertas] = useState(null);
 
   useEffect(() => {
     let alive = true;
@@ -887,8 +889,18 @@ export function RH({ mobile, user, users, onSaveUser, onToggleUserStatus, onRese
       .catch(() => {});
     // ratings come apart: before SQL 017 runs the table does not exist and the rest must still load
     listAvaliacoes().then(rows => { if (alive) setAvaliacoes(rows); }).catch(() => {});
+    // evaluation pages still taking answers, for the attention list (before SQL 018 there are none)
+    if (canManageForms) {
+      listFormularios()
+        .then(async forms => {
+          const abertas = forms.filter(f => f.aberta);
+          const respostas = await listRespostas(abertas.map(f => f.id));
+          if (alive) setAvaliacoesAbertas({ abertas: abertas.length, respostas: respostas.length });
+        })
+        .catch(() => {});
+    }
     return () => { alive = false; };
-  }, [canAccessOccurrences]);
+  }, [canAccessOccurrences, canManageForms]);
 
   const attendance = frequenciaDasAcoes(acoes, equipe);
   const feedbackPending = acoes.filter(feedbackAberto)
@@ -916,7 +928,7 @@ export function RH({ mobile, user, users, onSaveUser, onToggleUserStatus, onRese
           </button>
         ))}
       </nav>
-      {section === "visao" && <RHOverview attendance={attendance} acoes={acoes} equipe={equipe} feedbackPending={feedbackPending} openOccurrences={canAccessOccurrences ? openOccurrences : null} onNavigate={setSection} mobile={mobile} />}
+      {section === "visao" && <RHOverview attendance={attendance} acoes={acoes} equipe={equipe} feedbackPending={feedbackPending} openOccurrences={canAccessOccurrences ? openOccurrences : null} avaliacoesAbertas={avaliacoesAbertas} onNavigate={setSection} />}
       {section === "rede" && <RHNetwork mobile={mobile} members={users} user={user} />}
       {section === "participacao" && <RHParticipation attendance={attendance} />}
       {section === "feedbacks" && <RHFeedbacks feedbacks={feedbacks} acoes={acoes} ocorrencias={ocorrencias} pendentes={feedbackPending} avaliacoes={avaliacoes} />}
