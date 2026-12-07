@@ -195,10 +195,11 @@ async function conferirPasta(id: string) {
   return { pasta, pastas };
 }
 
-// Um arquivo só é entregue se estiver dentro da pasta principal (em qualquer subpasta): o resto do Drive da AEF fica fechado.
+// Um arquivo só é entregue se for foto ou vídeo e estiver dentro da pasta principal (em qualquer subpasta): o resto do Drive da AEF fica fechado.
 async function conferirArquivo(id: string) {
   const arquivo = await driveJson(`/files/${encodeURIComponent(id)}?fields=id,name,mimeType,size,parents,thumbnailLink,webViewLink,trashed`);
   if (arquivo.trashed) throw new Falha("Este arquivo foi apagado no Drive.", 404);
+  if (!/^(image|video)\//.test(String(arquivo.mimeType))) throw new Falha("O acervo só mostra fotos e vídeos.", 403);
   const pais: string[] = arquivo.parents || [];
   let pastas = await arvore();
   if (!pais.some(p => pastas.has(p))) {
@@ -213,51 +214,22 @@ async function conferirAlbum(id: string) {
   return { id: pasta.id, nome: pasta.nome, criadoEm: pasta.criadoEm };
 }
 
-// Capa e resumo de uma pasta: a foto mais recente dela ou de qualquer subpasta.
-// Sem foto nenhuma, diz se tem documentos ou se está vazia.
+// Capa e resumo de uma pasta: a foto mais recente dela ou de qualquer subpasta (ou um vídeo, se só houver vídeos).
+// Pastas sem foto nem vídeo em lugar nenhum ficam fora do acervo.
 async function resumoPasta(pastas: Map<string, Pasta>, id: string) {
   const ids = descendentes(pastas, id).slice(0, 40);
   const filtro = ids.map(p => `'${p}' in parents`).join(" or ");
   const subpastas = filhas(pastas, id).length;
   const foto = await driveJson(`/files?q=${q(`(${filtro}) and mimeType contains 'image/' and trashed=false`)}&fields=files(id)&orderBy=createdTime desc&pageSize=1`).catch(() => null);
-  const capaId = foto?.files?.[0]?.id || null;
-  if (capaId) return { capaId, conteudo: "fotos", subpastas };
-  const outro = await driveJson(`/files?q=${q(`(${filtro}) and mimeType != '${FOLDER}' and trashed=false`)}&fields=files(id)&pageSize=1`).catch(() => null);
-  return { capaId: null, conteudo: outro?.files?.length ? "documentos" : "vazia", subpastas };
+  if (foto?.files?.[0]?.id) return { capaId: foto.files[0].id, temMidia: true, subpastas };
+  const video = await driveJson(`/files?q=${q(`(${filtro}) and mimeType contains 'video/' and trashed=false`)}&fields=files(id)&orderBy=createdTime desc&pageSize=1`).catch(() => null);
+  return { capaId: video?.files?.[0]?.id || null, temMidia: !!video?.files?.length, subpastas };
 }
 
-const comResumo = (pastas: Map<string, Pasta>, lista: Pasta[]) =>
-  Promise.all(lista.map(async p => ({ id: p.id, nome: p.nome, criadoEm: p.criadoEm, ...(await resumoPasta(pastas, p.id)) })));
-
-// Google Docs, Planilhas e Apresentações não têm arquivo: são exportados ao baixar.
-const EXPORTAR: Record<string, [string, string]> = {
-  "application/vnd.google-apps.document": ["application/pdf", ".pdf"],
-  "application/vnd.google-apps.spreadsheet": ["application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", ".xlsx"],
-  "application/vnd.google-apps.presentation": ["application/pdf", ".pdf"],
-  "application/vnd.google-apps.drawing": ["image/png", ".png"],
-};
-
-function tipoDoDocumento(mime: string) {
-  if (mime.includes("spreadsheet") || mime.includes("excel") || mime === "text/csv") return "planilha";
-  if (mime.includes("presentation") || mime.includes("powerpoint")) return "apresentacao";
-  if (mime === "application/pdf") return "pdf";
-  if (mime.includes("form")) return "formulario";
-  if (mime.includes("document") || mime.includes("word") || mime.startsWith("text/")) return "documento";
-  return "arquivo";
-}
-
-function formatarDocumento(f: Record<string, any>) {
-  const mime = String(f.mimeType || "");
-  return {
-    id: f.id,
-    nome: f.name,
-    mime,
-    tipo: tipoDoDocumento(mime),
-    tamanho: f.size ? Number(f.size) : null,
-    modificadoEm: f.modifiedTime || null,
-    link: f.webViewLink,
-    baixavel: !mime.startsWith("application/vnd.google-apps.") || !!EXPORTAR[mime],
-  };
+// Só as pastas que têm foto ou vídeo (nelas ou em alguma subpasta) aparecem no acervo.
+async function comResumo(pastas: Map<string, Pasta>, lista: Pasta[]) {
+  const resumos = await Promise.all(lista.map(async p => ({ id: p.id, nome: p.nome, criadoEm: p.criadoEm, ...(await resumoPasta(pastas, p.id)) })));
+  return resumos.filter(r => r.temMidia).map(({ temMidia: _, ...r }) => r);
 }
 
 function formatarArquivo(f: Record<string, any>) {
@@ -342,18 +314,13 @@ async function albuns() {
   return { albuns: await comResumo(pastas, filhas(pastas, raizDe(pastas))) };
 }
 
-// Conteúdo de uma pasta: fotos e vídeos (em páginas) e, na primeira página, as subpastas, os documentos e o caminho.
+// Conteúdo de uma pasta: fotos e vídeos (em páginas) e, na primeira página, as subpastas com foto e o caminho.
 async function arquivos(albumId: string, pageToken?: string) {
   const { pasta, pastas } = await conferirPasta(albumId);
   const dados = await driveJson(`/files?q=${q(`'${pasta.id}' in parents and ${MEDIA_QUERY} and trashed=false`)}&fields=nextPageToken,files(${CAMPOS_ARQUIVO})&orderBy=createdTime desc&pageSize=120${pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : ""}`);
   const resposta: Record<string, unknown> = { arquivos: (dados.files || []).map(formatarArquivo), proxima: dados.nextPageToken || null };
   if (!pageToken) {
-    const camposDoc = "files(id,name,mimeType,size,modifiedTime,webViewLink)";
-    const docs = await driveJson(`/files?q=${q(`'${pasta.id}' in parents and mimeType != '${FOLDER}' and not mimeType contains 'image/' and not mimeType contains 'video/' and trashed=false`)}&fields=${camposDoc}&orderBy=name&pageSize=300`)
-      .catch(() => driveJson(`/files?q=${q(`'${pasta.id}' in parents and mimeType != '${FOLDER}' and trashed=false`)}&fields=${camposDoc}&orderBy=name&pageSize=1000`));
-    const documentos = (docs.files || []).filter((f: Record<string, any>) => !/^(image|video)\//.test(String(f.mimeType))).map(formatarDocumento);
     resposta.subpastas = await comResumo(pastas, filhas(pastas, pasta.id));
-    resposta.documentos = documentos;
     resposta.caminho = caminhoAte(pastas, pasta.id);
   }
   return resposta;
@@ -503,19 +470,8 @@ async function imagem(id: string, tamanho: number) {
 // Arquivo original, para baixar.
 async function original(id: string) {
   const arquivo = await conferirArquivo(id);
-  const mime = String(arquivo.mimeType || "");
-  const exportar = EXPORTAR[mime];
-  if (mime.startsWith("application/vnd.google-apps.") && !exportar) throw new Falha("Este arquivo só abre no Drive.", 400);
-  const resposta = exportar
-    ? await drive(`/files/${arquivo.id}/export?mimeType=${encodeURIComponent(exportar[0])}`)
-    : await drive(`/files/${arquivo.id}?alt=media`);
+  const resposta = await drive(`/files/${arquivo.id}?alt=media`);
   if (!resposta.ok) throw new Falha("Não foi possível baixar este arquivo.", 502);
-  if (exportar) {
-    const nomeExportado = encodeURIComponent(`${arquivo.name || "arquivo"}${exportar[1]}`);
-    return new Response(resposta.body, {
-      headers: { ...CORS, "Content-Type": exportar[0], "Content-Disposition": `attachment; filename*=UTF-8''${nomeExportado}` },
-    });
-  }
   const nome = encodeURIComponent(arquivo.name || "arquivo");
   return new Response(resposta.body, {
     headers: {

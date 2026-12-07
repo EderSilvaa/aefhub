@@ -43,7 +43,7 @@ async function chamar(acao, dados = {}) {
 
 // ── Demonstração ────────────────────────────────────────────────────────────
 // Imita um Drive com pastas dentro de pastas: alguns álbuns soltos, uma pasta "Arquivo 2025"
-// com álbuns dentro e uma pasta só com documentos.
+// com álbuns dentro e uma pasta só com documentos (que não aparece, como no Hub de verdade).
 const DEMO_PASTAS = (() => {
   const grupos = new Map();
   ACERVO_MOCK.forEach(item => {
@@ -74,13 +74,11 @@ const demoDescendentes = id => [id, ...demoFilhas(id).flatMap(p => demoDescenden
 function demoResumo(pasta) {
   const todas = demoDescendentes(pasta.id).map(id => DEMO_PASTAS.find(p => p.id === id)).filter(Boolean);
   const foto = todas.find(p => p.itens.length)?.itens[0];
-  const temDocs = todas.some(p => p.documentos.length);
-  return {
+  return foto ? {
     id: pasta.id, nome: pasta.nome, criadoEm: pasta.criadoEm,
-    capaId: foto ? `demo-foto-${foto.id}` : null,
-    conteudo: foto ? "fotos" : temDocs ? "documentos" : "vazia",
-    subpastas: demoFilhas(pasta.id).length,
-  };
+    capaId: `demo-foto-${foto.id}`,
+    subpastas: demoFilhas(pasta.id).filter(p => demoResumo(p)).length,
+  } : null;
 }
 function demoCaminho(id) {
   const trilha = [];
@@ -120,7 +118,7 @@ export const desconectarDrive = () => chamar("desconectar");
 export const definirPastaPrincipal = link => chamar("definir_raiz", { link });
 
 export async function listarAlbuns() {
-  if (acervoDemo) return demoFilhas("demo-raiz").map(demoResumo);
+  if (acervoDemo) return demoFilhas("demo-raiz").map(demoResumo).filter(Boolean);
   const { albuns } = await chamar("albuns");
   return albuns;
 }
@@ -131,8 +129,7 @@ export async function listarArquivos(albumId, proxima) {
     return {
       arquivos: (pasta?.itens || []).map(demoArquivo),
       proxima: null,
-      subpastas: demoFilhas(albumId).map(demoResumo),
-      documentos: pasta?.documentos || [],
+      subpastas: demoFilhas(albumId).map(demoResumo).filter(Boolean),
       caminho: demoCaminho(albumId),
     };
   }
@@ -199,7 +196,6 @@ export async function baixarOriginal(arquivo) {
   let url;
   if (acervoDemo) {
     url = arquivo.demoUrl || demoUrlPorId.get(arquivo.id);
-    if (!url) throw new Error("Na demonstração os documentos não baixam. Use o Hub de verdade.");
   } else {
     const resposta = await fetch(`${FUNCAO}/original?id=${encodeURIComponent(arquivo.id)}`, { headers: await cabecalhos() });
     if (!resposta.ok) throw await erroDaResposta(resposta);

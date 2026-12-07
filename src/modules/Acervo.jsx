@@ -35,10 +35,9 @@ function Miniatura({ id, tamanho = 480, alt = "", className }) {
   );
 }
 
-const ROTULO_CONTEUDO = { documentos: "Só documentos", vazia: "Pasta vazia" };
 const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
 
-// Cartão de um álbum ou subpasta. Sem foto, mostra se tem documentos ou se está vazia.
+// Cartão de um álbum ou subpasta, com a foto mais recente de dentro como capa.
 function CartaoPasta({ pasta, onAbrir }) {
   const detalhes = [
     dataCurta(pasta.criadoEm),
@@ -47,54 +46,13 @@ function CartaoPasta({ pasta, onAbrir }) {
   return (
     <button type="button" className="aef-acv__album" onClick={() => onAbrir(pasta)}>
       {pasta.capaId ? <Miniatura id={pasta.capaId} tamanho={480} alt="" /> : (
-        <span className="aef-acv__img" data-state="vazio" data-conteudo={pasta.conteudo || "vazia"}>
-          <span className="aef-acv__sem-foto"><Icon name={pasta.conteudo === "documentos" ? "file" : "camera"} size={22} />{ROTULO_CONTEUDO[pasta.conteudo] || ""}</span>
-        </span>
+        <span className="aef-acv__img" data-state="vazio"><Icon name="camera" size={18} /></span>
       )}
       <span className="aef-acv__album-txt">
         <span className="aef-acv__album-titulo">{pasta.nome}</span>
         {detalhes && <span className="aef-acv__album-data">{detalhes}</span>}
       </span>
     </button>
-  );
-}
-
-const ROTULO_DOC = { planilha: "Planilha", apresentacao: "Apresentação", pdf: "PDF", formulario: "Formulário", documento: "Documento", arquivo: "Arquivo" };
-
-function ListaDocumentos({ documentos }) {
-  const [baixando, setBaixando] = useState("");
-  const [erro, setErro] = useState("");
-  const baixar = async doc => {
-    setBaixando(doc.id);
-    setErro("");
-    try { await baixarOriginal(doc); } catch (e) { setErro(e.message); }
-    setBaixando("");
-  };
-  return (
-    <>
-      {erro && <p className="aef-mkt__error" role="alert">{erro}</p>}
-      <ul className="aef-acv__docs">
-        {documentos.map(doc => (
-          <li key={doc.id} className="aef-acv__doc">
-            <span className="aef-acv__doc-icone" aria-hidden="true"><Icon name="file" size={18} /></span>
-            <span className="aef-acv__doc-txt">
-              <span className="aef-acv__doc-nome">{doc.nome}</span>
-              <span className="aef-acv__album-data">{[ROTULO_DOC[doc.tipo] || "Arquivo", dataCurta(doc.modificadoEm)].filter(Boolean).join(" · ")}</span>
-            </span>
-            <span className="aef-acv__doc-acoes">
-              {doc.baixavel && (
-                <button type="button" className="aef-mkt__btn aef-mkt__btn--outline aef-mkt__btn--icon" onClick={() => baixar(doc)} disabled={baixando === doc.id} aria-label={`Baixar ${doc.nome}`} title="Baixar">
-                  {baixando === doc.id ? <span className="aef-mkt__spinner" aria-hidden="true" /> : <Icon name="download" size={16} />}
-                </button>
-              )}
-              {doc.link && (
-                <a className="aef-mkt__btn aef-mkt__btn--outline aef-mkt__btn--icon" href={doc.link} target="_blank" rel="noopener noreferrer" aria-label={`Abrir ${doc.nome} no Drive`} title="Abrir no Drive"><Icon name="link" size={16} /></a>
-              )}
-            </span>
-          </li>
-        ))}
-      </ul>
-    </>
   );
 }
 
@@ -263,7 +221,6 @@ export function Acervo({ onProteger }) {
   const [album, setAlbum] = useState(null);
   const [arquivos, setArquivos] = useState([]);
   const [subpastas, setSubpastas] = useState([]);
-  const [documentos, setDocumentos] = useState([]);
   const [caminho, setCaminho] = useState([]);
   const [proxima, setProxima] = useState(null);
   const [carregando, setCarregando] = useState(false);
@@ -299,7 +256,6 @@ export function Acervo({ onProteger }) {
     setAlbum(alvo);
     setArquivos([]);
     setSubpastas([]);
-    setDocumentos([]);
     setCaminho(prev => {
       const ate = prev.findIndex(p => p.id === alvo.id);
       return ate >= 0 ? prev.slice(0, ate + 1) : [...prev, { id: alvo.id, nome: alvo.nome }];
@@ -315,7 +271,6 @@ export function Acervo({ onProteger }) {
       setArquivos(r.arquivos);
       setProxima(r.proxima);
       setSubpastas(r.subpastas || []);
-      setDocumentos(r.documentos || []);
       if (r.caminho?.length) setCaminho(r.caminho);
     } catch (e) { setErro(e.message); }
     setCarregando(false);
@@ -347,11 +302,10 @@ export function Acervo({ onProteger }) {
   const filtrar = lista => (album && termo ? lista.filter(f => f.nome.toLowerCase().includes(termo)) : lista);
   const fotosDoAlbum = filtrar(arquivos);
   const subpastasVisiveis = filtrar(subpastas);
-  const documentosVisiveis = filtrar(documentos);
-  const pastaVazia = !fotosDoAlbum.length && !subpastasVisiveis.length && !documentosVisiveis.length;
+  const pastaVazia = !fotosDoAlbum.length && !subpastasVisiveis.length;
   const voltarAlbuns = () => { setAlbum(null); setCaminho([]); setBusca(""); };
   const voltar = () => (caminho.length > 1 ? abrirAlbum(caminho[caminho.length - 2]) : voltarAlbuns());
-  const comRotulos = [fotosDoAlbum, subpastasVisiveis, documentosVisiveis].filter(l => l.length).length > 1;
+  const comRotulos = fotosDoAlbum.length > 0 && subpastasVisiveis.length > 0;
   const listaDoVisor = album ? fotosDoAlbum : resultados || [];
 
   const proteger = (arquivo, url) => {
@@ -548,15 +502,8 @@ export function Acervo({ onProteger }) {
             </div>
           )}
 
-          {documentosVisiveis.length > 0 && (
-            <div className="aef-acv__bloco">
-              {comRotulos && <h3 className="aef-acv__bloco-titulo">{plural(documentosVisiveis.length, "documento", "documentos")}</h3>}
-              <ListaDocumentos documentos={documentosVisiveis} />
-            </div>
-          )}
-
           {pastaVazia && !carregando && (
-            <div className="aef-acv__vazio"><p>{termo ? "Nada com esse nome nesta pasta." : "Esta pasta está vazia."}</p></div>
+            <div className="aef-acv__vazio"><p>{termo ? "Nada com esse nome nesta pasta." : "Esta pasta ainda não tem fotos."}</p></div>
           )}
           {carregando && <div className="aef-acv__vazio"><span className="aef-mkt__spinner" aria-hidden="true" /><p>Carregando…</p></div>}
         </section>
