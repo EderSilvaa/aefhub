@@ -592,3 +592,10 @@
 .aef-ops__nota:hover { border-color: var(--color-ink-2); }
 .aef-ops__nota[aria-pressed="true"] { background: var(--color-accent); border-color: var(--color-accent); color: var(--color-accent-ink); }
 .aef-ops__nota:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+
+/* Score 1-5 on the public evaluation page: big targets, the word under the number */
+.aef-pub__notas { display: grid; grid-template-columns: repeat(5, 1fr); gap: var(--space-2xs); }
+.aef-pub__nota { width: auto; height: auto; min-height: 56px; display: grid; place-content: center; gap: 2px; padding: var(--space-2xs) 2px; }
+.aef-pub__nota span { font-size: var(--text-base); }
+.aef-pub__nota small { font-size: 0.6875rem; font-weight: 500; line-height: 1.1; }
+.aef-ops__nota.aef-pub__nota[aria-checked="true"] { background: var(--color-accent); border-color: var(--color-accent); color: var(--color-accent-ink); }

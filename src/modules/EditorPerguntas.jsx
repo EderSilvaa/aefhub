@@ -1,12 +1,22 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Icon } from "@/components/Icon";
 import { TIPOS_PERGUNTA, tipoPerguntaLabel } from "@/data/inscricoes";
 
-const NOVA = { texto: "", tipo: "texto", opcoes: "", obrigatoria: false };
+const NOVA = { texto: "", opcoes: "", obrigatoria: false };
 
 // Extra questions on the action's public sign-up page (saved in acoes.formulario).
-export function EditorPerguntas({ perguntas, busy, onSave }) {
+// With onChange instead of onSave it reports every change and has no save button (RH evaluation pages).
+export function EditorPerguntas({ perguntas, busy, onSave, onChange, tipos = TIPOS_PERGUNTA, titulo = "Perguntas extras",
+  dica = "Além de nome, WhatsApp, nascimento, gênero e contato de emergência, que todo formulário já pede." }) {
   const [lista, setLista] = useState(perguntas);
+  const avisar = useRef(onChange);
+  avisar.current = onChange;
+  const primeira = useRef(true);
+  useEffect(() => {
+    if (primeira.current) { primeira.current = false; return; }
+    avisar.current?.(lista);
+  }, [lista]);
+  const rotuloTipo = id => tipos.find(([key]) => key === id)?.[1] || tipoPerguntaLabel(id);
   const [nova, setNova] = useState(null);
   const [erro, setErro] = useState("");
   const mudou = JSON.stringify(lista) !== JSON.stringify(perguntas);
@@ -30,8 +40,8 @@ export function EditorPerguntas({ perguntas, busy, onSave }) {
 
   return (
     <div className="aef-ops__field">
-      <span className="aef-ops__label">Perguntas extras</span>
-      <p className="aef-ops__hint" style={{ marginTop: 0 }}>Além de nome, WhatsApp, nascimento, gênero e contato de emergência, que todo formulário já pede.</p>
+      <span className="aef-ops__label">{titulo}</span>
+      {dica && <p className="aef-ops__hint" style={{ marginTop: 0 }}>{dica}</p>}
       {lista.length > 0 && (
         <ul className="aef-ops__people aef-perg__list">
           {lista.map((q, idx) => (
@@ -39,7 +49,7 @@ export function EditorPerguntas({ perguntas, busy, onSave }) {
               <div className="aef-ops__person-main">
                 <div className="aef-ops__person-name">{q.texto}{q.obrigatoria && <span className="aef-ops__tag">Obrigatória</span>}</div>
                 <div className="aef-ops__meta">
-                  <span>{tipoPerguntaLabel(q.tipo)}</span>
+                  <span>{rotuloTipo(q.tipo)}</span>
                   {q.opcoes && <span>{q.opcoes.join(" · ")}</span>}
                 </div>
               </div>
@@ -64,7 +74,7 @@ export function EditorPerguntas({ perguntas, busy, onSave }) {
           <div className="aef-ops__field">
             <label className="aef-ops__label" htmlFor="perg-tipo">Tipo de resposta</label>
             <select id="perg-tipo" className="aef-ops__input" value={nova.tipo} onChange={e => setNova(n => ({ ...n, tipo: e.target.value }))}>
-              {TIPOS_PERGUNTA.map(([id, texto]) => <option key={id} value={id}>{texto}</option>)}
+              {tipos.map(([id, texto]) => <option key={id} value={id}>{texto}</option>)}
             </select>
           </div>
           {comOpcoes(nova.tipo) && (
@@ -84,10 +94,10 @@ export function EditorPerguntas({ perguntas, busy, onSave }) {
           </div>
         </div>
       ) : (
-        <button type="button" className="aef-ops__btn aef-ops__btn--outline" onClick={() => setNova({ ...NOVA })}>+ Nova pergunta</button>
+        <button type="button" className="aef-ops__btn aef-ops__btn--outline" onClick={() => setNova({ ...NOVA, tipo: tipos[0][0] })}>+ Nova pergunta</button>
       )}
 
-      {mudou && (
+      {mudou && !onChange && (
         <div className="aef-ops__row-btns">
           <button type="button" className="aef-ops__btn aef-ops__btn--primary" disabled={busy} onClick={() => onSave(lista)}>Salvar perguntas</button>
           <button type="button" className="aef-ops__btn aef-ops__btn--outline" disabled={busy} onClick={() => setLista(perguntas)}>Desfazer</button>

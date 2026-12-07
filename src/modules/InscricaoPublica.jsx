@@ -11,10 +11,27 @@ function ErroCampo({ id, msg }) {
   return <p id={id} className="aef-ops__error" role="alert" style={{ marginTop: 4 }}>{msg}</p>;
 }
 
-// One extra question of the action's form.
-function Pergunta({ q, value, onChange, erro }) {
+const LEGENDA_NOTA = { 1: "Muito ruim", 2: "Ruim", 3: "Regular", 4: "Bom", 5: "Ótimo" };
+
+// One extra question of the action's form (also used by the evaluation pages).
+export function Pergunta({ q, value, onChange, erro }) {
   const id = `pub-q-${q.id}`;
   const rotulo = `${q.texto}${q.obrigatoria ? " *" : ""}`;
+  if (q.tipo === "nota") {
+    return (
+      <div className="aef-ops__field" data-campo={`q-${q.id}`}>
+        <span className="aef-ops__label" id={id}>{rotulo}</span>
+        <div className="aef-pub__notas" role="radiogroup" aria-labelledby={id}>
+          {[1, 2, 3, 4, 5].map(n => (
+            <button key={n} type="button" role="radio" aria-checked={value === n} className="aef-ops__nota aef-pub__nota" onClick={() => onChange(value === n ? null : n)}>
+              <span>{n}</span><small>{LEGENDA_NOTA[n]}</small>
+            </button>
+          ))}
+        </div>
+        <ErroCampo id={`${id}-erro`} msg={erro} />
+      </div>
+    );
+  }
   if (q.tipo === "texto") {
     return (
       <div className="aef-ops__field" data-campo={`q-${q.id}`}>

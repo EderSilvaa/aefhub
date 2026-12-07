@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { RelatorioSetor } from "@/modules/RelatorioSetor";
 import { supabase } from "@/lib/supabase";
 import { Icon } from "@/components/Icon";
 import { criarDemanda, listDemandas, listPosts, marketingErrorMessage, tempoRelativo } from "@/data/marketing";
@@ -605,6 +606,7 @@ export function Dashboard({ setActive, mobile, user }) {
   const [carregando, setCarregando] = useState(true);
   const [posts, setPosts] = useState(null);
   const [documentos, setDocumentos] = useState(null);
+  const [relatorio, setRelatorio] = useState(false);
   useEffect(() => {
     let alive = true;
     listAcoes().then(rows => { if (alive) setAcoes(rows); }).catch(() => {}).finally(() => { if (alive) setCarregando(false); });
@@ -637,10 +639,16 @@ export function Dashboard({ setActive, mobile, user }) {
 
   return (
     <div className="aef-dash">
-      <header>
-        <h1 className="aef-dash__title">{saudacao}{firstName ? `, ${firstName}` : ""}</h1>
-        <p className="aef-dash__date">{today}</p>
+      <header className="aef-dash__header">
+        <div>
+          <h1 className="aef-dash__title">{saudacao}{firstName ? `, ${firstName}` : ""}</h1>
+          <p className="aef-dash__date">{today}</p>
+        </div>
+        <button type="button" className="aef-dash__report-btn" onClick={() => setRelatorio(true)}>
+          <Icon name="file" size={15} /> Relatório do setor
+        </button>
       </header>
+      {relatorio && <RelatorioSetor user={user} onClose={() => setRelatorio(false)} />}
 
       {podeAvaliarPlano(user) && <PlanosAguardando user={user} />}
 

@@ -14,6 +14,9 @@ import { RHReconhecimento } from "@/modules/RHReconhecimento";
 import { ACCESS_PROFILES } from "@/lib/access";
 import { formatarTelefone, soDigitos } from "@/lib/format";
 import { Acessos } from "@/modules/Acessos";
+import { RHFormularios } from "@/modules/RHFormularios";
+import { RelatorioSetor } from "@/modules/RelatorioSetor";
+import { veTodosOsSetores } from "@/data/formularios";
 import "../rh.css";
 
 export const RH_AREA_TONE = { "Saúde": "red", "Jurídico": "blue", "Operações": "green", "Logística": "orange", "Alimentação": "purple" };
@@ -874,6 +877,8 @@ export function RH({ mobile, user, users, onSaveUser, onToggleUserStatus, onRese
   const [avaliacoes, setAvaliacoes] = useState([]);
   const canAccessOccurrences = ["rh", "super_admin"].includes(user?.profileId);
   const canManageAccess = ["rh", "super_admin"].includes(user?.profileId);
+  const canManageForms = veTodosOsSetores(user);
+  const [relatorio, setRelatorio] = useState(false);
 
   useEffect(() => {
     let alive = true;
@@ -901,7 +906,7 @@ export function RH({ mobile, user, users, onSaveUser, onToggleUserStatus, onRese
   };
 
   // Ocorrências and Reconhecimentos are confidential: only RH and Super Admin see the tabs (the database enforces it too)
-  const sections = [["visao", "Visão geral"], ["rede", "Rede"], ["participacao", "Participação"], ["feedbacks", "Feedbacks"], ...(canAccessOccurrences ? [["ocorrencias", "Ocorrências"], ["reconhecimento", "Reconhecimentos"]] : []), ...(canManageAccess ? [["acessos", "Membros & acessos"]] : [])];
+  const sections = [["visao", "Visão geral"], ["rede", "Rede"], ["participacao", "Participação"], ["feedbacks", "Feedbacks"], ...(canManageForms ? [["avaliacoes", "Avaliações"]] : []), ...(canAccessOccurrences ? [["ocorrencias", "Ocorrências"], ["reconhecimento", "Reconhecimentos"]] : []), ...(canManageAccess ? [["acessos", "Membros & acessos"]] : [])];
   return (
     <div className="aef-rh">
       <nav className="aef-rh__tabs" aria-label="Seções do RH">
@@ -915,6 +920,8 @@ export function RH({ mobile, user, users, onSaveUser, onToggleUserStatus, onRese
       {section === "rede" && <RHNetwork mobile={mobile} members={users} user={user} />}
       {section === "participacao" && <RHParticipation attendance={attendance} />}
       {section === "feedbacks" && <RHFeedbacks feedbacks={feedbacks} acoes={acoes} ocorrencias={ocorrencias} pendentes={feedbackPending} avaliacoes={avaliacoes} />}
+      {section === "avaliacoes" && canManageForms && <RHFormularios acoes={acoes} equipe={equipe} onRelatorio={() => setRelatorio(true)} />}
+      {relatorio && <RelatorioSetor user={user} onClose={() => setRelatorio(false)} />}
       {section === "ocorrencias" && canAccessOccurrences && <RHOccurrences ocorrencias={ocorrencias} acoes={acoes} canAccess={canAccessOccurrences} onAdd={addOccurrence} onUpdate={updateOccurrence} />}
       {section === "reconhecimento" && canAccessOccurrences && <RHReconhecimento user={user} equipe={equipe} />}
       {section === "acessos" && canManageAccess && <Acessos currentUser={user} users={users} onSaveUser={onSaveUser} onToggleUserStatus={onToggleUserStatus} onResetUsers={onResetUsers} />}
