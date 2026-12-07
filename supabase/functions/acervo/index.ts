@@ -123,43 +123,141 @@ async function raiz(): Promise<{ id: string; nome: string }> {
   return { id: conexao.pasta_raiz_id, nome: conexao.pasta_raiz_nome || "Acervo" };
 }
 
-// Álbuns = subpastas da pasta principal. Guardados por um minuto para não repetir a consulta a cada foto.
-let albunsCache: { raizId: string; lista: Array<{ id: string; nome: string; criadoEm: string }>; vence: number } | null = null;
+// Árvore de pastas do acervo: a pasta principal e todas as subpastas dela, em qualquer nível.
+// Guardada por dois minutos para não repetir a consulta a cada foto.
+type Pasta = { id: string; nome: string; paiId: string | null; criadoEm: string };
+let arvoreCache: { raizId: string; pastas: Map<string, Pasta>; vence: number } | null = null;
 
-async function listarAlbuns(forcar = false) {
-  const { id: raizId } = await raiz();
-  if (!forcar && albunsCache && albunsCache.raizId === raizId && albunsCache.vence > Date.now()) return albunsCache.lista;
-  const lista: Array<{ id: string; nome: string; criadoEm: string }> = [];
-  let pageToken = "";
-  do {
-    const dados = await driveJson(`/files?q=${q(`'${raizId}' in parents and mimeType='${FOLDER}' and trashed=false`)}&fields=nextPageToken,files(id,name,createdTime)&orderBy=createdTime desc&pageSize=1000${pageToken ? `&pageToken=${pageToken}` : ""}`);
-    for (const f of dados.files || []) lista.push({ id: f.id, nome: f.name, criadoEm: f.createdTime });
-    pageToken = dados.nextPageToken || "";
-  } while (pageToken);
-  albunsCache = { raizId, lista, vence: Date.now() + 60_000 };
-  return lista;
+async function arvore(forcar = false): Promise<Map<string, Pasta>> {
+  const r = await raiz();
+  if (!forcar && arvoreCache && arvoreCache.raizId === r.id && arvoreCache.vence > Date.now()) return arvoreCache.pastas;
+  const pastas = new Map<string, Pasta>();
+  pastas.set(r.id, { id: r.id, nome: r.nome, paiId: null, criadoEm: "" });
+  let nivel = [r.id];
+  for (let profundidade = 0; profundidade < 8 && nivel.length && pastas.size < 3000; profundidade += 1) {
+    const grupos: string[][] = [];
+    for (let i = 0; i < nivel.length; i += 40) grupos.push(nivel.slice(i, i + 40));
+    const proximo: string[] = [];
+    await Promise.all(grupos.map(async grupo => {
+      const filtro = grupo.map(id => `'${id}' in parents`).join(" or ");
+      let pageToken = "";
+      do {
+        const dados = await driveJson(`/files?q=${q(`(${filtro}) and mimeType='${FOLDER}' and trashed=false`)}&fields=nextPageToken,files(id,name,createdTime,parents)&pageSize=1000${pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : ""}`);
+        for (const f of dados.files || []) {
+          if (pastas.has(f.id)) continue;
+          const paiId = (f.parents || []).find((p: string) => grupo.includes(p)) || grupo[0];
+          pastas.set(f.id, { id: f.id, nome: f.name, paiId, criadoEm: f.createdTime });
+          proximo.push(f.id);
+        }
+        pageToken = dados.nextPageToken || "";
+      } while (pageToken);
+    }));
+    nivel = proximo;
+  }
+  arvoreCache = { raizId: r.id, pastas, vence: Date.now() + 120_000 };
+  return pastas;
 }
 
-// Uma foto só é entregue se estiver na pasta principal ou num álbum dela: o resto do Drive da AEF fica fechado.
+const raizDe = (pastas: Map<string, Pasta>) => [...pastas.values()].find(p => !p.paiId)!.id;
+
+const filhas = (pastas: Map<string, Pasta>, id: string) =>
+  [...pastas.values()].filter(p => p.paiId === id).sort((a, b) => String(b.criadoEm).localeCompare(String(a.criadoEm)));
+
+function descendentes(pastas: Map<string, Pasta>, id: string) {
+  const ids = [id];
+  for (let i = 0; i < ids.length; i += 1) for (const p of pastas.values()) if (p.paiId === ids[i]) ids.push(p.id);
+  return ids;
+}
+
+// Caminho da pasta principal até a pasta, sem a principal: [2.FOTOS, Café de Rua]
+function caminhoAte(pastas: Map<string, Pasta>, id: string) {
+  const trilha: Array<{ id: string; nome: string }> = [];
+  let atual = pastas.get(id);
+  while (atual && atual.paiId) {
+    trilha.unshift({ id: atual.id, nome: atual.nome });
+    atual = pastas.get(atual.paiId);
+  }
+  return trilha;
+}
+
+// Álbuns do primeiro nível = subpastas da pasta principal.
+async function listarAlbuns(forcar = false) {
+  const pastas = await arvore(forcar);
+  return filhas(pastas, raizDe(pastas)).map(({ id, nome, criadoEm }) => ({ id, nome, criadoEm }));
+}
+
+// Uma pasta só é aceita se fizer parte do acervo. Se não achar, relê a árvore uma vez (pode ser pasta nova).
+async function conferirPasta(id: string) {
+  let pastas = await arvore();
+  if (!pastas.has(id)) pastas = await arvore(true);
+  const pasta = pastas.get(id);
+  if (!pasta) throw new Falha("Pasta não encontrada no acervo.", 404);
+  return { pasta, pastas };
+}
+
+// Um arquivo só é entregue se estiver dentro da pasta principal (em qualquer subpasta): o resto do Drive da AEF fica fechado.
 async function conferirArquivo(id: string) {
   const arquivo = await driveJson(`/files/${encodeURIComponent(id)}?fields=id,name,mimeType,size,parents,thumbnailLink,webViewLink,trashed`);
-  const { id: raizId } = await raiz();
-  const pais: string[] = arquivo.parents || [];
   if (arquivo.trashed) throw new Falha("Este arquivo foi apagado no Drive.", 404);
-  if (pais.includes(raizId)) return arquivo;
-  let albuns = await listarAlbuns();
-  if (!pais.some(p => albuns.some(a => a.id === p))) {
-    albuns = await listarAlbuns(true);
-    if (!pais.some(p => albuns.some(a => a.id === p))) throw new Falha("Arquivo fora do acervo.", 403);
+  const pais: string[] = arquivo.parents || [];
+  let pastas = await arvore();
+  if (!pais.some(p => pastas.has(p))) {
+    pastas = await arvore(true);
+    if (!pais.some(p => pastas.has(p))) throw new Falha("Arquivo fora do acervo.", 403);
   }
   return arquivo;
 }
 
 async function conferirAlbum(id: string) {
-  const albuns = await listarAlbuns(true);
-  const album = albuns.find(a => a.id === id);
-  if (!album) throw new Falha("Álbum não encontrado no acervo.", 404);
-  return album;
+  const { pasta } = await conferirPasta(id);
+  return { id: pasta.id, nome: pasta.nome, criadoEm: pasta.criadoEm };
+}
+
+// Capa e resumo de uma pasta: a foto mais recente dela ou de qualquer subpasta.
+// Sem foto nenhuma, diz se tem documentos ou se está vazia.
+async function resumoPasta(pastas: Map<string, Pasta>, id: string) {
+  const ids = descendentes(pastas, id).slice(0, 40);
+  const filtro = ids.map(p => `'${p}' in parents`).join(" or ");
+  const subpastas = filhas(pastas, id).length;
+  const foto = await driveJson(`/files?q=${q(`(${filtro}) and mimeType contains 'image/' and trashed=false`)}&fields=files(id)&orderBy=createdTime desc&pageSize=1`).catch(() => null);
+  const capaId = foto?.files?.[0]?.id || null;
+  if (capaId) return { capaId, conteudo: "fotos", subpastas };
+  const outro = await driveJson(`/files?q=${q(`(${filtro}) and mimeType != '${FOLDER}' and trashed=false`)}&fields=files(id)&pageSize=1`).catch(() => null);
+  return { capaId: null, conteudo: outro?.files?.length ? "documentos" : "vazia", subpastas };
+}
+
+const comResumo = (pastas: Map<string, Pasta>, lista: Pasta[]) =>
+  Promise.all(lista.map(async p => ({ id: p.id, nome: p.nome, criadoEm: p.criadoEm, ...(await resumoPasta(pastas, p.id)) })));
+
+// Google Docs, Planilhas e Apresentações não têm arquivo: são exportados ao baixar.
+const EXPORTAR: Record<string, [string, string]> = {
+  "application/vnd.google-apps.document": ["application/pdf", ".pdf"],
+  "application/vnd.google-apps.spreadsheet": ["application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", ".xlsx"],
+  "application/vnd.google-apps.presentation": ["application/pdf", ".pdf"],
+  "application/vnd.google-apps.drawing": ["image/png", ".png"],
+};
+
+function tipoDoDocumento(mime: string) {
+  if (mime.includes("spreadsheet") || mime.includes("excel") || mime === "text/csv") return "planilha";
+  if (mime.includes("presentation") || mime.includes("powerpoint")) return "apresentacao";
+  if (mime === "application/pdf") return "pdf";
+  if (mime.includes("form")) return "formulario";
+  if (mime.includes("document") || mime.includes("word") || mime.startsWith("text/")) return "documento";
+  return "arquivo";
+}
+
+function formatarDocumento(f: Record<string, any>) {
+  const mime = String(f.mimeType || "");
+  return {
+    id: f.id,
+    nome: f.name,
+    mime,
+    tipo: tipoDoDocumento(mime),
+    tamanho: f.size ? Number(f.size) : null,
+    modificadoEm: f.modifiedTime || null,
+    link: f.webViewLink,
+    baixavel: !mime.startsWith("application/vnd.google-apps.") || !!EXPORTAR[mime],
+  };
 }
 
 function formatarArquivo(f: Record<string, any>) {
@@ -220,7 +318,7 @@ async function desconectar(membro: Membro) {
   }
   await db.from("acervo_drive").update({ refresh_token: null, conta_email: null, conectado_em: null, conectado_por: null }).eq("id", 1);
   tokenCache = null;
-  albunsCache = null;
+  arvoreCache = null;
   return { ok: true };
 }
 
@@ -235,43 +333,56 @@ async function definirRaiz(membro: Membro, link: string) {
   }
   if (pasta.mimeType !== FOLDER || pasta.trashed) throw new Falha("Esse link não é de uma pasta.");
   await db.from("acervo_drive").update({ pasta_raiz_id: pasta.id, pasta_raiz_nome: pasta.name }).eq("id", 1);
-  albunsCache = null;
+  arvoreCache = null;
   return { raiz: { id: pasta.id, nome: pasta.name } };
 }
 
 async function albuns() {
-  const lista = await listarAlbuns(true);
-  // capa de cada álbum: a foto mais recente dele
-  const capas = await Promise.all(lista.map(album =>
-    driveJson(`/files?q=${q(`'${album.id}' in parents and mimeType contains 'image/' and trashed=false`)}&fields=files(id)&orderBy=createdTime desc&pageSize=1`)
-      .then(d => d.files?.[0]?.id || null)
-      .catch(() => null)
-  ));
-  return { albuns: lista.map((album, i) => ({ ...album, capaId: capas[i] })) };
+  const pastas = await arvore(true);
+  return { albuns: await comResumo(pastas, filhas(pastas, raizDe(pastas))) };
 }
 
+// Conteúdo de uma pasta: fotos e vídeos (em páginas) e, na primeira página, as subpastas, os documentos e o caminho.
 async function arquivos(albumId: string, pageToken?: string) {
-  const { id: raizId } = await raiz();
-  if (albumId !== raizId) await conferirAlbum(albumId);
-  const dados = await driveJson(`/files?q=${q(`'${albumId}' in parents and ${MEDIA_QUERY} and trashed=false`)}&fields=nextPageToken,files(${CAMPOS_ARQUIVO})&orderBy=createdTime desc&pageSize=120${pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : ""}`);
-  return { arquivos: (dados.files || []).map(formatarArquivo), proxima: dados.nextPageToken || null };
+  const { pasta, pastas } = await conferirPasta(albumId);
+  const dados = await driveJson(`/files?q=${q(`'${pasta.id}' in parents and ${MEDIA_QUERY} and trashed=false`)}&fields=nextPageToken,files(${CAMPOS_ARQUIVO})&orderBy=createdTime desc&pageSize=120${pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : ""}`);
+  const resposta: Record<string, unknown> = { arquivos: (dados.files || []).map(formatarArquivo), proxima: dados.nextPageToken || null };
+  if (!pageToken) {
+    const camposDoc = "files(id,name,mimeType,size,modifiedTime,webViewLink)";
+    const docs = await driveJson(`/files?q=${q(`'${pasta.id}' in parents and mimeType != '${FOLDER}' and not mimeType contains 'image/' and not mimeType contains 'video/' and trashed=false`)}&fields=${camposDoc}&orderBy=name&pageSize=300`)
+      .catch(() => driveJson(`/files?q=${q(`'${pasta.id}' in parents and mimeType != '${FOLDER}' and trashed=false`)}&fields=${camposDoc}&orderBy=name&pageSize=1000`));
+    const documentos = (docs.files || []).filter((f: Record<string, any>) => !/^(image|video)\//.test(String(f.mimeType))).map(formatarDocumento);
+    resposta.subpastas = await comResumo(pastas, filhas(pastas, pasta.id));
+    resposta.documentos = documentos;
+    resposta.caminho = caminhoAte(pastas, pasta.id);
+  }
+  return resposta;
 }
 
 async function buscar(termo: string) {
   const texto = (termo || "").trim();
   if (texto.length < 2) return { arquivos: [] };
-  const lista = await listarAlbuns();
-  const { id: raizId } = await raiz();
-  const pastas = [raizId, ...lista.map(a => a.id)];
+  const pastas = await arvore();
+  const ids = [...pastas.keys()];
   const resultados: Record<string, any>[] = [];
-  // o Drive aceita consultas de tamanho limitado: busca em grupos de 40 pastas
-  for (let i = 0; i < pastas.length; i += 40) {
-    const grupo = pastas.slice(i, i + 40).map(id => `'${id}' in parents`).join(" or ");
-    const dados = await driveJson(`/files?q=${q(`name contains '${aspas(texto)}' and ${MEDIA_QUERY} and trashed=false and (${grupo})`)}&fields=files(${CAMPOS_ARQUIVO},parents)&pageSize=100`);
-    resultados.push(...(dados.files || []));
+  // o Drive aceita consultas de tamanho limitado: busca em grupos de 40 pastas, 8 grupos por vez
+  for (let i = 0; i < ids.length && resultados.length < 100; i += 320) {
+    const grupos: string[][] = [];
+    for (let j = i; j < Math.min(ids.length, i + 320); j += 40) grupos.push(ids.slice(j, j + 40));
+    const partes = await Promise.all(grupos.map(grupo => {
+      const filtro = grupo.map(id => `'${id}' in parents`).join(" or ");
+      return driveJson(`/files?q=${q(`name contains '${aspas(texto)}' and ${MEDIA_QUERY} and trashed=false and (${filtro})`)}&fields=files(${CAMPOS_ARQUIVO},parents)&pageSize=100`)
+        .then(d => d.files || []).catch(() => []);
+    }));
+    for (const parte of partes) resultados.push(...parte);
   }
-  const albumDe = (pais: string[] = []) => lista.find(a => pais.includes(a.id)) || null;
-  return { arquivos: resultados.slice(0, 100).map(f => ({ ...formatarArquivo(f), album: albumDe(f.parents)?.nome || null, albumId: albumDe(f.parents)?.id || raizId })) };
+  const pastaDe = (pais: string[] = []) => pastas.get(pais.find(p => pastas.has(p)) || "") || null;
+  return {
+    arquivos: resultados.slice(0, 100).map(f => {
+      const pasta = pastaDe(f.parents);
+      return { ...formatarArquivo(f), album: pasta?.paiId ? pasta.nome : null, albumId: pasta?.id || raizDe(pastas) };
+    }),
+  };
 }
 
 // Importa uma pasta pessoal em partes: cada chamada copia até 15 arquivos e diz quantos faltam.
@@ -302,7 +413,7 @@ async function importar(membro: Membro, link: string, nomeAlbum: string, albumId
         body: JSON.stringify({ name: nome, mimeType: FOLDER, parents: [raizId] }),
       });
       destino = { id: criada.id, nome: criada.name, criadoEm: criada.createdTime };
-      albunsCache = null;
+      arvoreCache = null;
     }
   }
 
@@ -349,8 +460,7 @@ async function importar(membro: Membro, link: string, nomeAlbum: string, albumId
 // Salva no álbum a versão protegida (rostos cobertos) feita no Hub.
 async function salvarProtegida(membro: Membro, albumId: string, nome: string, base64: string) {
   if (!cuidaDoAcervo(membro)) throw new Falha("Seu perfil não pode salvar no acervo.", 403);
-  const { id: raizId } = await raiz();
-  if (albumId !== raizId) await conferirAlbum(albumId);
+  await conferirPasta(albumId);
   const bytes = Uint8Array.from(atob(base64.replace(/^data:[^,]+,/, "")), c => c.charCodeAt(0));
   if (bytes.length > 15 * 1024 * 1024) throw new Falha("A imagem ficou grande demais para salvar.");
   const limite = `aef${crypto.randomUUID().replace(/-/g, "")}`;
@@ -393,8 +503,19 @@ async function imagem(id: string, tamanho: number) {
 // Arquivo original, para baixar.
 async function original(id: string) {
   const arquivo = await conferirArquivo(id);
-  const resposta = await drive(`/files/${arquivo.id}?alt=media`);
+  const mime = String(arquivo.mimeType || "");
+  const exportar = EXPORTAR[mime];
+  if (mime.startsWith("application/vnd.google-apps.") && !exportar) throw new Falha("Este arquivo só abre no Drive.", 400);
+  const resposta = exportar
+    ? await drive(`/files/${arquivo.id}/export?mimeType=${encodeURIComponent(exportar[0])}`)
+    : await drive(`/files/${arquivo.id}?alt=media`);
   if (!resposta.ok) throw new Falha("Não foi possível baixar este arquivo.", 502);
+  if (exportar) {
+    const nomeExportado = encodeURIComponent(`${arquivo.name || "arquivo"}${exportar[1]}`);
+    return new Response(resposta.body, {
+      headers: { ...CORS, "Content-Type": exportar[0], "Content-Disposition": `attachment; filename*=UTF-8''${nomeExportado}` },
+    });
+  }
   const nome = encodeURIComponent(arquivo.name || "arquivo");
   return new Response(resposta.body, {
     headers: {
@@ -443,7 +564,7 @@ async function callback(url: URL) {
   });
   if (error) return voltar("erro");
   tokenCache = { token: dados.access_token, vence: Date.now() + (dados.expires_in || 3600) * 1000 };
-  albunsCache = null;
+  arvoreCache = null;
   return voltar("conectado");
 }
 

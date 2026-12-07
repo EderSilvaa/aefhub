@@ -42,21 +42,52 @@ async function chamar(acao, dados = {}) {
 }
 
 // ── Demonstração ────────────────────────────────────────────────────────────
-const DEMO_ALBUNS = (() => {
+// Imita um Drive com pastas dentro de pastas: alguns álbuns soltos, uma pasta "Arquivo 2025"
+// com álbuns dentro e uma pasta só com documentos.
+const DEMO_PASTAS = (() => {
   const grupos = new Map();
   ACERVO_MOCK.forEach(item => {
     const nome = item.acao && item.acao !== "—" ? item.acao : "Identidade visual";
     if (!grupos.has(nome)) grupos.set(nome, []);
     grupos.get(nome).push(item);
   });
-  return [...grupos.entries()].map(([nome, itens], index) => ({
-    id: `demo-${index}`,
-    nome,
-    criadoEm: new Date(2026, 10, 30 - index).toISOString(),
-    capaId: `demo-foto-${itens[0].id}`,
-    itens,
-  }));
+  const lista = [...grupos.entries()];
+  const pastas = [];
+  const guardadas = lista.length >= 3 ? 2 : 0;
+  lista.forEach(([nome, itens], index) => {
+    pastas.push({ id: `demo-${index}`, nome, criadoEm: new Date(2026, 10, 30 - index).toISOString(), paiId: index >= lista.length - guardadas ? "demo-arquivo" : "demo-raiz", itens, documentos: [] });
+  });
+  pastas.push({ id: "demo-arquivo", nome: "Arquivo 2025", criadoEm: new Date(2025, 11, 20).toISOString(), paiId: "demo-raiz", itens: [], documentos: [] });
+  pastas.push({
+    id: "demo-docs", nome: "Formulários e cronogramas", criadoEm: new Date(2025, 11, 11).toISOString(), paiId: "demo-raiz", itens: [],
+    documentos: [
+      { id: "demo-doc-1", nome: "Cronograma de ações 2026", mime: "application/vnd.google-apps.spreadsheet", tipo: "planilha", tamanho: null, modificadoEm: new Date(2026, 10, 2).toISOString(), link: null, baixavel: true },
+      { id: "demo-doc-2", nome: "Ficha de inscrição de voluntários", mime: "application/vnd.google-apps.form", tipo: "formulario", tamanho: null, modificadoEm: new Date(2026, 8, 14).toISOString(), link: null, baixavel: false },
+      { id: "demo-doc-3", nome: "Relatório de patrocínio.pdf", mime: "application/pdf", tipo: "pdf", tamanho: 482000, modificadoEm: new Date(2026, 3, 25).toISOString(), link: null, baixavel: true },
+    ],
+  });
+  return pastas;
 })();
+
+const demoFilhas = id => DEMO_PASTAS.filter(p => p.paiId === id);
+const demoDescendentes = id => [id, ...demoFilhas(id).flatMap(p => demoDescendentes(p.id))];
+function demoResumo(pasta) {
+  const todas = demoDescendentes(pasta.id).map(id => DEMO_PASTAS.find(p => p.id === id)).filter(Boolean);
+  const foto = todas.find(p => p.itens.length)?.itens[0];
+  const temDocs = todas.some(p => p.documentos.length);
+  return {
+    id: pasta.id, nome: pasta.nome, criadoEm: pasta.criadoEm,
+    capaId: foto ? `demo-foto-${foto.id}` : null,
+    conteudo: foto ? "fotos" : temDocs ? "documentos" : "vazia",
+    subpastas: demoFilhas(pasta.id).length,
+  };
+}
+function demoCaminho(id) {
+  const trilha = [];
+  let atual = DEMO_PASTAS.find(p => p.id === id);
+  while (atual) { trilha.unshift({ id: atual.id, nome: atual.nome }); atual = DEMO_PASTAS.find(p => p.id === atual.paiId); }
+  return trilha;
+}
 
 const demoArquivo = item => ({
   id: `demo-foto-${item.id}`,
@@ -89,15 +120,21 @@ export const desconectarDrive = () => chamar("desconectar");
 export const definirPastaPrincipal = link => chamar("definir_raiz", { link });
 
 export async function listarAlbuns() {
-  if (acervoDemo) return DEMO_ALBUNS.map(({ itens, ...album }) => album);
+  if (acervoDemo) return demoFilhas("demo-raiz").map(demoResumo);
   const { albuns } = await chamar("albuns");
   return albuns;
 }
 
 export async function listarArquivos(albumId, proxima) {
   if (acervoDemo) {
-    const album = DEMO_ALBUNS.find(item => item.id === albumId);
-    return { arquivos: (album?.itens || []).map(demoArquivo), proxima: null };
+    const pasta = DEMO_PASTAS.find(item => item.id === albumId);
+    return {
+      arquivos: (pasta?.itens || []).map(demoArquivo),
+      proxima: null,
+      subpastas: demoFilhas(albumId).map(demoResumo),
+      documentos: pasta?.documentos || [],
+      caminho: demoCaminho(albumId),
+    };
   }
   return chamar("arquivos", { albumId, proxima });
 }
@@ -105,7 +142,7 @@ export async function listarArquivos(albumId, proxima) {
 export async function buscarNoAcervo(termo) {
   if (acervoDemo) {
     const texto = termo.trim().toLowerCase();
-    const arquivos = DEMO_ALBUNS.flatMap(album => album.itens
+    const arquivos = DEMO_PASTAS.flatMap(album => album.itens
       .filter(item => item.nome.toLowerCase().includes(texto))
       .map(item => ({ ...demoArquivo(item), album: album.nome, albumId: album.id })));
     return { arquivos };
@@ -162,6 +199,7 @@ export async function baixarOriginal(arquivo) {
   let url;
   if (acervoDemo) {
     url = arquivo.demoUrl || demoUrlPorId.get(arquivo.id);
+    if (!url) throw new Error("Na demonstração os documentos não baixam. Use o Hub de verdade.");
   } else {
     const resposta = await fetch(`${FUNCAO}/original?id=${encodeURIComponent(arquivo.id)}`, { headers: await cabecalhos() });
     if (!resposta.ok) throw await erroDaResposta(resposta);
