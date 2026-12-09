@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { RelatorioSetor } from "@/modules/RelatorioSetor";
 import { supabase } from "@/lib/supabase";
 import { Icon } from "@/components/Icon";
-import { criarDemanda, listDemandas, listPosts, marketingErrorMessage, tempoRelativo } from "@/data/marketing";
+import { criarDemanda, listDemandas, marketingErrorMessage, tempoRelativo } from "@/data/marketing";
 import { enviarDocumento, juridicoErrorMessage, listDocumentos } from "@/data/juridico";
 import { listAcoes, listEquipe } from "@/data/acoes";
 import { useVoluntarios } from "@/data/VoluntariosContext";
@@ -503,7 +503,31 @@ function usePendencias(user) {
   return [planos, setPlanos];
 }
 
-function Notificacoes({ user, planos, setPlanos, onClose }) {
+// Documentos vigentes com validade vencida ou vencendo nos próximos 30 dias, para quem cuida do Jurídico.
+function useDocsVencendo(user) {
+  const [docs, setDocs] = useState([]);
+  const cuida = canAccessModule(user, "juridico");
+  useEffect(() => {
+    if (!cuida) return undefined;
+    let alive = true;
+    const limite = new Date(Date.now() + 30 * 86400000).toLocaleDateString("sv-SE");
+    listDocumentos().then(rows => {
+      if (alive) setDocs(rows.filter(d => d.vigente && d.validade && d.validade <= limite).sort((a, b) => a.validade.localeCompare(b.validade)));
+    }).catch(() => {});
+    return () => { alive = false; };
+  }, [cuida]);
+  return docs;
+}
+
+function prazoDocumento(validade) {
+  const hoje = new Date(new Date().toLocaleDateString("sv-SE") + "T00:00:00");
+  const dias = Math.round((new Date(validade + "T00:00:00") - hoje) / 86400000);
+  if (dias < 0) return { texto: dias === -1 ? "Venceu ontem" : `Venceu há ${-dias} dias`, vencido: true };
+  if (dias === 0) return { texto: "Vence hoje", vencido: true };
+  return { texto: dias === 1 ? "Vence amanhã" : `Vence em ${dias} dias`, vencido: false };
+}
+
+function Notificacoes({ user, planos, setPlanos, documentos = [], onAbrirJuridico, onClose }) {
   const [avaliando, setAvaliando] = useState(null);
   const [aviso, setAviso] = useState("");
   useEffect(() => {
@@ -521,9 +545,8 @@ function Notificacoes({ user, planos, setPlanos, onClose }) {
         </div>
         <div className="aef-ops__dialog-body">
         {aviso && <p className="aef-dash__notif-aviso" role="status">{aviso}</p>}
-        {planos.length === 0 ? (
-          <p className="aef-dash__notif-empty">Nada esperando por você agora.</p>
-        ) : (
+        {planos.length === 0 && documentos.length === 0 && <p className="aef-dash__notif-empty">Nada esperando por você agora.</p>}
+        {planos.length > 0 && (
           <section aria-labelledby="notif-planos">
             <h3 id="notif-planos" className="aef-dash__notif-group">Planos de Ação aguardando parecer <span className="aef-dash__pending">{planos.length}</span></h3>
             <ul className="aef-dash__planos-list">
@@ -539,6 +562,26 @@ function Notificacoes({ user, planos, setPlanos, onClose }) {
                       {dias >= 5 && <span className="aef-dash__notif-late">Prazo de 5 dias vencido</span>}
                     </div>
                     <button type="button" className="aef-dash__btn aef-dash__btn--primary" onClick={() => { setAviso(""); setAvaliando(a); }}>Dar parecer</button>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        )}
+        {documentos.length > 0 && (
+          <section aria-labelledby="notif-docs" className="aef-dash__notif-sec">
+            <h3 id="notif-docs" className="aef-dash__notif-group">Documentos vencidos ou vencendo <span className="aef-dash__pending">{documentos.length}</span></h3>
+            <ul className="aef-dash__planos-list">
+              {documentos.map(d => {
+                const prazo = prazoDocumento(d.validade);
+                return (
+                  <li key={d.id}>
+                    <div>
+                      <strong>{d.nome.replace(/\.pdf$/i, "")}</strong>
+                      <span className="aef-dash__hint">Validade {d.validade.split("-").reverse().join("/")}{d.responsavel ? ` · ${d.responsavel}` : ""}</span>
+                      <span className={prazo.vencido ? "aef-dash__notif-late" : "aef-dash__notif-soon"}>{prazo.texto}</span>
+                    </div>
+                    <button type="button" className="aef-dash__btn aef-dash__btn--quiet" onClick={onAbrirJuridico}>Abrir no Jurídico</button>
                   </li>
                 );
               })}
@@ -629,20 +672,16 @@ export function Dashboard({ setActive, mobile, user }) {
   const firstName = user?.name?.split(" ")[0] || "";
   const pode = modulo => canAccessModule(user, modulo);
 
-  const voluntarios = useVoluntarios();
   const [acoes, setAcoes] = useState([]);
   const [carregando, setCarregando] = useState(true);
-  const [posts, setPosts] = useState(null);
-  const [documentos, setDocumentos] = useState(null);
   const [relatorio, setRelatorio] = useState(false);
   const [planosPendentes, setPlanosPendentes] = usePendencias(user);
+  const docsVencendo = useDocsVencendo(user);
   const [notifAberta, setNotifAberta] = useState(false);
-  const totalNotif = planosPendentes.length;
+  const totalNotif = planosPendentes.length + docsVencendo.length;
   useEffect(() => {
     let alive = true;
     listAcoes().then(rows => { if (alive) setAcoes(rows); }).catch(() => {}).finally(() => { if (alive) setCarregando(false); });
-    if (canAccessModule(user, "marketing")) listPosts().then(rows => { if (alive) setPosts(rows); }).catch(() => {});
-    listDocumentos().then(rows => { if (alive) setDocumentos(rows); }).catch(() => {});
     return () => { alive = false; };
   }, [user]);
 
@@ -651,22 +690,6 @@ export function Dashboard({ setActive, mobile, user }) {
     try { sessionStorage.setItem("aef_abrir_acao", acao.id); } catch { /* it just opens the list */ }
     setActive("operacoes");
   };
-
-  const mes = now.toLocaleDateString("sv-SE").slice(0, 7);
-  const ha30 = Date.now() - 30 * 86400000;
-  const novos30 = voluntarios.filter(v => v.cadastradoEm && new Date(v.cadastradoEm).getTime() >= ha30).length;
-  const acoesMes = acoes.filter(a => a.dataISO?.startsWith(mes));
-  const postsMes = (posts || []).filter(p => p.scheduledDate?.startsWith(mes));
-  const vigentes = (documentos || []).filter(d => d.vigente);
-  const hojeISO = now.toLocaleDateString("sv-SE");
-  const vencendo = vigentes.filter(d => d.validade && d.validade <= new Date(Date.now() + 30 * 86400000).toLocaleDateString("sv-SE")).length;
-
-  const indicadores = [
-    (pode("rh") || pode("operacoes")) && voluntarios.length > 0 && { icon: "users", tone: "green", label: "Voluntários", value: String(voluntarios.length), sub: novos30 ? `+${novos30} nos últimos 30 dias` : "na base", area: pode("rh") ? "rh" : "operacoes" },
-    pode("operacoes") && { icon: "settings", tone: "amber", label: "Ações", value: String(acoesMes.length), sub: `${acoesMes.filter(a => a.status === "concluída").length} finalizadas este mês`, area: "operacoes" },
-    pode("marketing") && posts && { icon: "camera", tone: "blue", label: "Postagens", value: String(postsMes.length), sub: "agendadas este mês", area: "marketing" },
-    documentos && { icon: "file", tone: vencendo ? "red" : "purple", label: "Documentos", value: String(vigentes.length), sub: vencendo ? `${vencendo} vencidos ou vencendo` : "vigentes", area: "juridico" },
-  ].filter(Boolean);
 
   return (
     <div className="aef-dash">
@@ -686,7 +709,7 @@ export function Dashboard({ setActive, mobile, user }) {
           </button>
         </div>
       </header>
-      {notifAberta && <Notificacoes user={user} planos={planosPendentes} setPlanos={setPlanosPendentes} onClose={() => setNotifAberta(false)} />}
+      {notifAberta && <Notificacoes user={user} planos={planosPendentes} setPlanos={setPlanosPendentes} documentos={docsVencendo} onAbrirJuridico={() => { setNotifAberta(false); setActive("juridico"); }} onClose={() => setNotifAberta(false)} />}
       {relatorio && <RelatorioSetor user={user} onClose={() => setRelatorio(false)} />}
 
       <div className={pode("financeiro") ? "aef-dash__top" : "aef-dash__top aef-dash__top--solo"}>
@@ -697,28 +720,6 @@ export function Dashboard({ setActive, mobile, user }) {
         )}
         <AcoesEmAndamento acoes={acoes} carregando={carregando} podeAbrir={pode("operacoes")} onOpen={abrirAcao} />
       </div>
-
-      {indicadores.length > 0 && (
-        <section className="aef-dash__section" aria-labelledby="dashboard-indicators">
-          <div className="aef-dash__section-head">
-            <div>
-              <h2 id="dashboard-indicators" className="aef-dash__h2">Indicadores</h2>
-              <p className="aef-dash__hint">Selecione um indicador para abrir a área responsável.</p>
-            </div>
-          </div>
-          <ul className="aef-dash__figures" style={{ "--cols": Math.min(indicadores.length, 4) }}>
-            {indicadores.map(item => (
-              <li key={item.label}>
-                <button type="button" className="aef-dash__figure" data-tone={item.tone} aria-label={"Abrir " + item.label + ": " + item.value + " " + item.sub} onClick={() => setActive(item.area)}>
-                  <span className="aef-dash__figure-label"><span className="aef-dash__icon" aria-hidden="true"><Icon name={item.icon} size={16} strokeWidth={2} /></span>{item.label}</span>
-                  <span className="aef-dash__figure-value">{item.value}</span>
-                  <span className="aef-dash__figure-sub">{item.sub}</span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
 
       <section aria-label="Mural de atividades">
         <Mural mobile={mobile} user={user} />
