@@ -147,10 +147,10 @@ export async function getAcao(id) {
   return fromRow(data);
 }
 
-export async function createAcao({ nome, tipo, data, local, responsavelId }) {
-  const fields = { nome: nome.trim(), tipo, data, local: local?.trim() || null, responsavel_id: responsavelId || null };
+export async function createAcao({ nome, tipo, data, local, responsavelId, pop }) {
+  const fields = { nome: nome.trim(), tipo, data, local: local?.trim() || null, responsavel_id: responsavelId || null, pop: pop || null };
   if (demo) {
-    const row = { id: `demo-n${demo.seq++}`, criado_em: new Date().toISOString(), local: null, status: "planejamento", pop: null, publico_atendido: null, servido: null, resumo: null, ocorrencias: null, finalizada_em: null, finalizada_por: null, ...fields };
+    const row = { id: `demo-n${demo.seq++}`, criado_em: new Date().toISOString(), local: null, status: "planejamento", publico_atendido: null, servido: null, resumo: null, ocorrencias: null, finalizada_em: null, finalizada_por: null, ...fields };
     demo.acoes.push(row);
     return fromRow(demoRow(row));
   }

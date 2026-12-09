@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { tarefasDoPop } from "@/modules/POPEditor";
 import { RelatorioSetor } from "@/modules/RelatorioSetor";
 import { supabase } from "@/lib/supabase";
 import { Icon } from "@/components/Icon";
@@ -542,7 +543,7 @@ function AcoesEmAndamento({ acoes, carregando, podeAbrir, onOpen }) {
       ) : (
         <ul className="aef-dash__acoes">
           {lista.map(a => {
-            const tarefas = a.pop ? Object.values(a.pop).flat() : [];
+            const tarefas = tarefasDoPop(a.pop);
             const feitas = tarefas.filter(t => t.status === "concluído").length;
             const pct = tarefas.length ? Math.round((feitas / tarefas.length) * 100) : 0;
             const atrasada = a.dataISO < hoje;

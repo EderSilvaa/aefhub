@@ -9,74 +9,13 @@ import { AcaoPlano } from "@/modules/PlanoAcao";
 import { gerarTermoCancelamento, PLANO_STATUS, RELATORIO_FINAL_DESDE } from "@/data/planos";
 import { listDocumentos } from "@/data/juridico";
 import { AcaoEquipe, AcaoRelatorio, FinalizarAcao, useNomeParticipante } from "@/modules/AcaoEquipe";
-import { POP_SECOES, POPEditor, popModelo } from "@/modules/POPEditor";
+import { marcarNoPop, popDeOutra, POPEditor, popModelo, popVazio, POPView, tarefasDoPop } from "@/modules/POPEditor";
 import { Inventario } from "@/modules/Inventario";
+import { copiarTexto } from "@/lib/copiar";
 import "../operacoes.css";
-
-export function TaskRow({ task, onToggle }) {
-  const done = task.status === "concluído";
-  return (
-    <li className="aef-ops__task" data-done={done ? "true" : undefined}>
-      <button type="button" className="aef-ops__check" aria-pressed={done} aria-label={(done ? "Desmarcar " : "Concluir ") + task.item} onClick={onToggle}>
-        {done && <Icon name="check" size={12} strokeWidth={3} />}
-      </button>
-      <div className="aef-ops__task-main">
-        <div className="aef-ops__task-name">{task.item}</div>
-        {task.qtd && task.qtd !== "—" && <div className="aef-ops__task-qty">{task.qtd}</div>}
-      </div>
-      <div className="aef-ops__task-owner" data-missing={task.responsavel ? undefined : "true"}>
-        {task.responsavel || "Sem responsável"}
-      </div>
-    </li>
-  );
-}
-
-export function POPSection({ title, tasks, onToggle }) {
-  const [open, setOpen] = useState(true);
-  const done = tasks.filter(t => t.status === "concluído").length;
-  return (
-    <div className="aef-ops__pop-section">
-      <button type="button" className="aef-ops__pop-toggle" aria-expanded={open} onClick={() => setOpen(o => !o)}>
-        <span className="aef-ops__pop-title">
-          {title}
-          <span className="aef-ops__pop-count" data-tone={done === tasks.length ? "green" : undefined}>{done}/{tasks.length}</span>
-        </span>
-        <span className="aef-ops__chev" aria-hidden="true"><Icon name="chevronRight" size={16} /></span>
-      </button>
-      {open && (
-        <ul className="aef-ops__tasks">
-          {tasks.map((t, i) => (
-            <TaskRow key={i} task={t} onToggle={() => onToggle(i)} />
-          ))}
-        </ul>
-      )}
-    </div>
-  );
-}
 
 const podeOperar = user => !!user && (["super_admin", "rh"].includes(user.profileId) || (user.allowedModules || []).includes("operacoes"));
 
-// Clipboard with a fallback for browsers that block it (some phones, pages without https).
-// Resolves true when the text was copied.
-async function copiarTexto(texto) {
-  try {
-    if (navigator.clipboard?.writeText) { await navigator.clipboard.writeText(texto); return true; }
-  } catch { /* try the fallback below */ }
-  try {
-    const area = document.createElement("textarea");
-    area.value = texto;
-    area.setAttribute("readonly", "");
-    area.style.position = "fixed";
-    area.style.opacity = "0";
-    document.body.appendChild(area);
-    area.select();
-    const ok = document.execCommand("copy");
-    area.remove();
-    return ok;
-  } catch {
-    return false;
-  }
-}
 
 const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
 
@@ -288,20 +227,17 @@ export function AcaoDetail({ acao, onBack, onChange, equipe, mobile, user, relat
     }
   };
 
-  const toggleTask = (section, idx) => {
+  const toggleTask = (grupo, fi, idx) => {
     if (encerrada || !editable) return;
-    const next = JSON.parse(JSON.stringify(pop));
-    const t = next[section][idx];
-    t.status = t.status === "concluído" ? "pendente" : "concluído";
+    const next = marcarNoPop(pop, grupo, fi, idx);
     setPop(next);
     updateAcao(acao.id, { pop: next }).then(onChange).catch(error => setAcaoErro(acaoErrorMessage(error)));
   };
 
-  const totalTasks = pop ? Object.values(pop).flat().length : 0;
-  const doneTasks = pop ? Object.values(pop).flat().filter(t => t.status === "concluído").length : 0;
+  const totalTasks = tarefasDoPop(pop).length;
+  const doneTasks = tarefasDoPop(pop).filter(t => t.status === "concluído").length;
   const progress = totalTasks > 0 ? Math.round((doneTasks / totalTasks) * 100) : 0;
 
-  const sections = pop ? POP_SECOES.filter(s => (pop[s.key] || []).length > 0) : [];
   const podeEditarPop = editable && !encerrada;
   // names for the "Responsável" suggestions: the action's team first, then the organization
   const pessoasPop = [...new Set([...parts.map(p => nomeDe(p).nome), ...equipe.map(m => m.nome)].filter(n => n && !/removid/.test(n)))];
@@ -419,23 +355,8 @@ export function AcaoDetail({ acao, onBack, onChange, equipe, mobile, user, relat
           onSalvar={next => salvarPop(next).catch(error => { throw new Error(acaoErrorMessage(error)); })} />
       )}
 
-      {tab === "pop" && !popRascunho && pop && podeEditarPop && (
-        <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: "var(--space-xs)" }}>
-          <button type="button" className="aef-ops__btn aef-ops__btn--outline" onClick={() => setPopRascunho(pop)}>Editar POP</button>
-        </div>
-      )}
-
       {tab === "pop" && !popRascunho && pop && (
-        <div className="aef-ops__panel aef-ops__pop">
-          {sections.map(s => (
-            <POPSection
-              key={s.key}
-              title={s.label}
-              tasks={pop[s.key]}
-              onToggle={idx => toggleTask(s.key, idx)}
-            />
-          ))}
-        </div>
+        <POPView acao={acao} pop={pop} podeMarcar={podeEditarPop} podeEditar={podeEditarPop} onToggle={toggleTask} onEditar={() => setPopRascunho(pop)} />
       )}
 
       {tab === "plano" && <AcaoPlano acao={acao} onChange={onChange} user={user} editable={editable} relatoriosPendentes={relatoriosPendentes} />}
@@ -466,8 +387,8 @@ export function AcaoDetail({ acao, onBack, onChange, equipe, mobile, user, relat
           <p className="aef-ops__hint">POP ainda não cadastrado para esta ação.</p>
           {podeEditarPop && (
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap", justifyContent: "center" }}>
-              <button type="button" className="aef-ops__btn aef-ops__btn--primary" onClick={() => setPopRascunho(popModelo(acao.tipo))}>Criar POP a partir do modelo</button>
-              <button type="button" className="aef-ops__btn aef-ops__btn--outline" onClick={() => setPopRascunho(Object.fromEntries(POP_SECOES.map(s => [s.key, []])))}>Começar em branco</button>
+              <button type="button" className="aef-ops__btn aef-ops__btn--primary" onClick={() => setPopRascunho(popModelo(acao.tipo))}>Usar o modelo de {acao.tipo}</button>
+              <button type="button" className="aef-ops__btn aef-ops__btn--outline" onClick={() => setPopRascunho(popVazio())}>Começar em branco</button>
             </div>
           )}
         </div>
@@ -998,7 +919,9 @@ export function Operacoes({ mobile, user }) {
     if (!novaAcao.nome.trim() || !novaAcao.data) { setErro("Preencha o nome e a data da ação."); return; }
     setCriando(true); setErro("");
     try {
-      const nova = await createAcao({ ...novaAcao, responsavelId: novaAcao.responsavelId ? Number(novaAcao.responsavelId) : null });
+      const anterior = acoes.filter(a => a.tipo === novaAcao.tipo && a.pop && a.status !== "cancelada").sort((x, y) => y.dataISO.localeCompare(x.dataISO))[0];
+      const pop = anterior ? popDeOutra(anterior.pop, `${anterior.nome} (${anterior.data})`) : popModelo(novaAcao.tipo);
+      const nova = await createAcao({ ...novaAcao, pop, responsavelId: novaAcao.responsavelId ? Number(novaAcao.responsavelId) : null });
       setAcoes(prev => [nova, ...prev].sort((a, b) => b.dataISO.localeCompare(a.dataISO)));
       setShowNovaAcao(false);
       setNovaAcao(NOVA);

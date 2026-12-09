@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { popNormalizado } from "@/modules/POPEditor";
 import { createPortal } from "react-dom";
 import { Icon } from "@/components/Icon";
 import { useVoluntarios, useVoluntariosFaltando } from "@/data/VoluntariosContext";
@@ -361,7 +362,7 @@ export function FinalizarAcao({ acao, parts, equipe, user, onClose, onDone }) {
   const [presencas, setPresencas] = useState(() => Object.fromEntries(parts.map(p => [p.id, p.presenca || ""])));
   const [rel, setRel] = useState(() => ({
     publico: "",
-    servido: (acao.pop?.cardapio || []).map(c => ({ item: c.item, qtd: c.qtd && c.qtd !== "—" ? c.qtd : "" })),
+    servido: (popNormalizado(acao.pop)?.cardapio || []).map(c => ({ item: c.item, qtd: c.qtd && c.qtd !== "—" ? c.qtd : "" })),
     resumo: "",
     ocorrencias: "",
   }));
