@@ -115,61 +115,61 @@ export function AcaoEquipe({ acao, parts, setParts, equipe, editable }) {
     setBusy(false);
   };
 
-  const grupo = (titulo, papel, picker, vazio) => {
-    const lista = parts.filter(p => p.papel === papel);
+  const iniciais = nome => nome.split(/\s+/).filter(w => w.length > 2 || /^[A-Z]/.test(w)).slice(0, 2).map(w => w[0]).join("").toUpperCase() || "?";
+  const podeMexer = editable && !concluida;
+  const orgs = parts.filter(p => p.papel === "organizador").sort((x, y) => Number(!!y.coordena) - Number(!!x.coordena));
+  const vols = parts.filter(p => p.papel === "voluntario");
+  const coord = orgs.filter(p => p.coordena).length;
+
+  const pessoa = (part, organizador) => {
+    const { nome, sub } = nomeDe(part);
+    const pres = presencaInfo(part.presenca);
     return (
-      <section className="aef-ops__panel">
-        <div className="aef-ops__panel-head">
-          <h2 className="aef-ops__h3">{titulo} <span className="aef-ops__count">{lista.length}</span></h2>
-        </div>
-        {editable && !concluida && <div className="aef-ops__panel--pad aef-ops__picker-wrap">{picker}</div>}
-        {lista.length === 0 ? (
-          <p className="aef-ops__hint aef-ops__equipe-empty">{vazio}</p>
-        ) : (
-          <ul className="aef-ops__people">
-            {lista.map(part => {
-              const { nome, sub } = nomeDe(part);
-              const pres = presencaInfo(part.presenca);
-              return (
-                <li key={part.id} className="aef-ops__person">
-                  <div className="aef-ops__person-main">
-                    <div className="aef-ops__person-name">{nome}</div>
-                    <div className="aef-ops__hint" style={{ marginTop: 0 }}>{sub}</div>
-                  </div>
-                  {papel === "organizador" && (editable && !concluida ? (
-                    <div className="aef-ops__seg" role="radiogroup" aria-label={`Papel de ${nome} na ação`}>
-                      {[[false, "Apoio", "Ajuda e dá feedback depois", "neutral"], [true, "Coordenação", "Decide e finaliza a ação", "red"]].map(([valor, label, dica, tone]) => (
-                        <button key={label} type="button" role="radio" aria-checked={!!part.coordena === valor} data-tone={tone} className="aef-ops__seg-btn" title={dica} aria-label={`${label}: ${dica.toLowerCase()}`}
-                          disabled={busy} onClick={() => { if (!!part.coordena !== valor) alternarCoordena(part); }}>
-                          {label}
-                        </button>
-                      ))}
-                    </div>
-                  ) : (
-                    <span className="aef-ops__tag" data-tone={part.coordena ? "red" : "neutral"}>{part.coordena ? "Coordenação" : "Apoio"}</span>
-                  ))}
-                  {pres && <span className="aef-ops__tag" data-tone={pres[2]}>{pres[1]}</span>}
-                  {editable && !concluida && (
-                    <button type="button" className="aef-ops__icon-btn" aria-label={`Tirar ${nome} da ação`} title="Tirar da ação" disabled={busy} onClick={() => remover(part)}>
-                      <Icon name="trash" size={15} />
-                    </button>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </section>
+      <li key={part.id} className="aef-eq__pessoa">
+        <span className="aef-eq__avatar" data-coord={part.coordena || undefined} aria-hidden="true">{iniciais(nome)}</span>
+        <span className="aef-eq__txt">
+          <strong>{nome}</strong>
+          {sub && <small>{sub}</small>}
+        </span>
+        <span className="aef-eq__lado">
+          {pres && <span className="aef-ops__tag" data-tone={pres[2]}>{pres[1]}</span>}
+          {organizador && (podeMexer ? (
+            <button type="button" className="aef-eq__papel" data-coord={part.coordena || undefined} aria-pressed={!!part.coordena} disabled={busy}
+              aria-label={`${nome}: ${part.coordena ? "coordenação" : "apoio"}. Tocar para trocar.`} onClick={() => alternarCoordena(part)}>
+              {part.coordena ? "Coordenação" : "Apoio"}
+            </button>
+          ) : (
+            <span className="aef-ops__tag" data-tone={part.coordena ? "red" : "neutral"}>{part.coordena ? "Coordenação" : "Apoio"}</span>
+          ))}
+          {podeMexer && (
+            <button type="button" className="aef-eq__tirar" aria-label={`Tirar ${nome} da ação`} title="Tirar da ação" disabled={busy} onClick={() => remover(part)}>
+              <Icon name="trash" size={15} />
+            </button>
+          )}
+        </span>
+      </li>
     );
   };
 
+  const grupo = (titulo, lista, organizador, picker, vazio, dica) => (
+    <section className="aef-ops__panel aef-eq__grupo">
+      <header className="aef-eq__cab">
+        <h2>{titulo} <span>{lista.length}</span></h2>
+        {dica && <p>{dica}</p>}
+      </header>
+      {podeMexer && <div className="aef-eq__add">{picker}</div>}
+      {lista.length === 0 ? <p className="aef-eq__vazio">{vazio}</p> : <ul className="aef-eq__lista">{lista.map(p => pessoa(p, organizador))}</ul>}
+    </section>
+  );
+
   return (
-    <div className="aef-ops__stack">
+    <div className="aef-eq">
       {erro && <p className="aef-ops__error" role="alert">{erro}</p>}
-      {grupo("Organizadores", "organizador",
-        <PessoaPicker id="ops-add-membro" label="Adicionar organizador" options={opcoesMembros} onPick={adicionar} disabled={busy} />,
-        "Ninguém da organização escalado ainda. Quem coordena (2 a 4 pessoas) decide e finaliza; o apoio ajuda e dá feedback depois.")}
-      {grupo("Voluntários", "voluntario",
+      {grupo("Organização", orgs, true,
+        <PessoaPicker id="ops-add-membro" label="Adicionar da organização" options={opcoesMembros} onPick={adicionar} disabled={busy} />,
+        "Ninguém da organização escalado ainda.",
+        orgs.length ? `${coord} na coordenação (decide e finaliza) · ${orgs.length - coord} de apoio. Toque no papel para trocar.` : "Coordenação (2 a 4 pessoas) decide e finaliza; o apoio ajuda e dá feedback depois.")}
+      {grupo("Voluntários", vols, false,
         <PessoaPicker id="ops-add-vol" label="Adicionar voluntário" options={opcoesVols} onPick={adicionar} disabled={busy} />,
         "Nenhum voluntário escalado ainda. Depois do sorteio, adicione aqui quem vai.")}
     </div>
