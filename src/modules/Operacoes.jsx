@@ -12,6 +12,7 @@ import { AcaoEquipe, AcaoRelatorio, FinalizarAcao, useNomeParticipante } from "@
 import { marcarNoPop, popDeOutra, POPEditor, popModelo, popVazio, POPView, tarefasDoPop } from "@/modules/POPEditor";
 import { Inventario } from "@/modules/Inventario";
 import { copiarTexto } from "@/lib/copiar";
+import { TagChips } from "@/components/TagsVoluntario";
 import "../operacoes.css";
 
 const semAcento = t => (t || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
@@ -144,6 +145,9 @@ export function AcaoDetail({ acao, onBack, onChange, equipe, mobile, user, relat
   const [inscErro, setInscErro] = useState("");
   const [inscBusy, setInscBusy] = useState(false);
   const [showEditor, setShowEditor] = useState(false);
+  const [buscaInsc, setBuscaInsc] = useState("");
+  const [abertoInsc, setAbertoInsc] = useState(null);
+  const volsRede = useVoluntarios();
   const [equipeMsg, setEquipeMsg] = useState("");
 
   const carregarInscritos = () => listInscricoes(acao.id)
@@ -458,163 +462,175 @@ export function AcaoDetail({ acao, onBack, onChange, equipe, mobile, user, relat
         </div>
       )}
 
-      {tab === "inscricoes" && (
-        <div className="aef-ops__stack">
-          <section className="aef-ops__panel aef-ops__panel--pad aef-ops__stack">
-            <div className="aef-ops__status-row">
-              <div>
-                <h2 className="aef-ops__h2" data-tone={config.abertas ? "green" : undefined} style={{ color: "var(--tone, var(--color-ink))" }}>
-                  {config.abertas ? "Inscrições abertas" : "Inscrições fechadas"}
-                </h2>
-                <p className="aef-ops__hint">
-                  {inscritos.length} {inscritos.length === 1 ? "pessoa inscrita" : "pessoas inscritas"}
-                </p>
+      {tab === "inscricoes" && (() => {
+        const novatos = inscritos.filter(i => i.novato).length;
+        const extras = perguntas.length;
+        const q = semAcento(buscaInsc.trim());
+        const lista = q ? inscritos.filter(i => semAcento(i.nome).includes(q) || (i.telefone || "").replace(/\D/g, "").includes(q.replace(/\D/g, "") || "#")) : inscritos;
+        const podeMexerInsc = editable && !encerrada;
+        return (
+          <div className="aef-insc">
+            <section className="aef-ops__panel aef-insc__status" data-aberta={config.abertas || undefined}>
+              <div className="aef-insc__topo">
+                <span className="aef-insc__ponto" aria-hidden="true" />
+                <div className="aef-insc__estado">
+                  <strong>{config.abertas ? "Inscrições abertas" : "Inscrições fechadas"}</strong>
+                  <small>{plural(inscritos.length, "inscrito", "inscritos")}{novatos ? ` · ${plural(novatos, "novato", "novatos")}` : ""}</small>
+                </div>
+                {podeMexerInsc && (config.abertas ? (
+                  <button type="button" className="aef-ops__btn aef-ops__btn--outline" disabled={inscBusy} onClick={fecharInscricoes}>Fechar</button>
+                ) : (
+                  <button type="button" className="aef-ops__btn aef-ops__btn--primary" disabled={inscBusy} onClick={abrirInscricoes}>Abrir</button>
+                ))}
               </div>
-              {editable && !encerrada && (config.abertas ? (
-                <button type="button" className="aef-ops__btn aef-ops__btn--outline" disabled={inscBusy} onClick={fecharInscricoes}>Fechar inscrições</button>
-              ) : (
-                <button type="button" className="aef-ops__btn aef-ops__btn--primary" disabled={inscBusy} onClick={abrirInscricoes}>Abrir inscrições</button>
-              ))}
-            </div>
-            {inscErro && <p className="aef-ops__error" role="alert">{inscErro}</p>}
+              {inscErro && <p className="aef-ops__error" role="alert">{inscErro}</p>}
+              <div className="aef-insc__link">
+                <span className="aef-insc__url" title={linkInscricao}>{linkInscricao.replace(/^https?:\/\//, "")}</span>
+                <button type="button" className="aef-ops__btn aef-ops__btn--outline" data-done={copiadoLink ? "true" : undefined} onClick={copiarLink} aria-live="polite">{copiadoLink ? "Copiado" : "Copiar"}</button>
+                <a className="aef-ops__icon-btn" href={linkInscricao} target="_blank" rel="noopener noreferrer" aria-label="Ver a página de inscrição" title="Ver a página"><Icon name="eye" size={16} /></a>
+              </div>
+              <p className="aef-insc__dica">{config.abertas ? "Mande o link no grupo do WhatsApp. Quem se inscreve aparece aqui embaixo." : "Fechadas: quem abrir o link vê o aviso \"Inscrições fechadas\"."}</p>
+              {config.abertas && (
+                <details className="aef-insc__qr">
+                  <summary>QR Code para story</summary>
+                  <img alt="QR Code do link de inscrição" src={`https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=${encodeURIComponent(linkInscricao)}`} />
+                </details>
+              )}
+            </section>
 
-            <div className="aef-ops__field">
-              <span className="aef-ops__label">Link para o grupo do WhatsApp</span>
-              <div className="aef-ops__copy-row">
-                <div className="aef-ops__value">{linkInscricao}</div>
-                <button type="button" className="aef-ops__btn aef-ops__btn--outline" data-done={copiadoLink ? "true" : undefined} onClick={copiarLink} aria-live="polite">
-                  {copiadoLink ? "Copiado" : "Copiar link"}
-                </button>
-                <a className="aef-ops__btn aef-ops__btn--outline" href={linkInscricao} target="_blank" rel="noopener noreferrer">
-                  <span aria-hidden="true"><Icon name="eye" size={14} /></span> Ver página
-                </a>
-              </div>
-              {!config.abertas && <p className="aef-ops__hint">Com as inscrições fechadas, quem abrir o link vê o aviso "Inscrições fechadas".</p>}
-            </div>
-            {config.abertas && (
-              <div className="aef-ops__qr-row">
-                <img className="aef-ops__qr" alt="QR Code do link de inscrição" src={`https://api.qrserver.com/v1/create-qr-code/?size=110x110&data=${encodeURIComponent(linkInscricao)}`} />
-                <p>
-                  Compartilhe o link no grupo ou cole o QR Code num story.<br />
-                  As inscrições aparecem aqui. Use "Atualizar lista" para ver as novas.
-                </p>
-              </div>
+            {podeMexerInsc && (
+              <button type="button" className="aef-ops__panel aef-insc__pagina" onClick={() => setShowEditor(true)}>
+                <span className="aef-insc__pagina-txt">
+                  <strong>Página de inscrição</strong>
+                  <span className="aef-insc__resumo">
+                    <span data-ok={config.capa ? "true" : undefined}>{config.capa ? "Com capa" : "Sem capa"}</span>
+                    <span data-ok={config.descricao ? "true" : undefined}>{config.descricao ? "Com descrição" : "Sem descrição"}</span>
+                    <span data-ok={extras ? "true" : undefined}>{extras ? plural(extras, "pergunta extra", "perguntas extras") : "Só o formulário padrão"}</span>
+                  </span>
+                </span>
+                <span className="aef-insc__editar">Personalizar <Icon name="chevronRight" size={14} /></span>
+              </button>
             )}
 
-            {editable && !encerrada && (
-              <>
-                <button type="button" className="aef-ops__disclosure" aria-expanded={showEditor} onClick={() => setShowEditor(s => !s)}>
-                  <span className="aef-ops__disclosure-label">
-                    <span aria-hidden="true"><Icon name="settings" size={14} /></span>
-                    Personalizar página (foto + descrição)
-                  </span>
-                  <span className="aef-ops__chev" aria-hidden="true"><Icon name="chevronRight" size={14} /></span>
-                </button>
+            <section className="aef-ops__panel aef-insc__lista">
+              <header className="aef-insc__cab">
+                <h2>Inscritos <span>{inscritos.length}</span></h2>
+                <button type="button" className="aef-insc__ver" style={{ marginLeft: 0, padding: "6px 8px" }} title="Ver novas inscrições" onClick={carregarInscritos}>Atualizar</button>
+                {inscritos.length > 0 && podeMexerInsc && (
+                  <button type="button" className="aef-ops__btn aef-ops__btn--primary" onClick={() => setShowSorteio(true)}>
+                    <span aria-hidden="true"><Icon name="users" size={14} strokeWidth={2} /></span>Sortear
+                  </button>
+                )}
+              </header>
+              {inscritos.length > 6 && (
+                <div className="aef-insc__busca">
+                  <input className="aef-ops__input" type="search" placeholder="Buscar nome ou telefone" aria-label="Buscar inscrito" value={buscaInsc} onChange={e => setBuscaInsc(e.target.value)} />
+                </div>
+              )}
+              {inscritos.length === 0 ? (
+                <p className="aef-insc__vazio">{config.abertas ? "Ninguém ainda. Mande o link no grupo." : "Abra as inscrições para receber voluntários."}</p>
+              ) : lista.length === 0 ? (
+                <p className="aef-insc__vazio">Ninguém com esse nome.</p>
+              ) : (
+                <ul className="aef-insc__pessoas">
+                  {lista.map(i => {
+                    const respostas = Object.entries(i.respostas || {}).filter(([id, v]) => textoPergunta(id) && respostaTexto(v));
+                    const vol = i.voluntarioId ? volsRede.find(v => volId(v) === i.voluntarioId) : null;
+                    const aberto = abertoInsc === i.id;
+                    return (
+                      <li key={i.id} className="aef-insc__pessoa">
+                        <div className="aef-insc__linha">
+                          <div className="aef-insc__quem">
+                            <strong>{i.nome}</strong>
+                            <small>{[i.idade && `${i.idade} anos`, i.telefone].filter(Boolean).join(" · ")}</small>
+                          </div>
+                          {podeMexerInsc && (
+                            <button type="button" className="aef-eq__tirar" title="Remover" aria-label={"Remover " + i.nome} onClick={() => removerInscrito(i.id)}><Icon name="trash" size={15} /></button>
+                          )}
+                        </div>
+                        <div className="aef-insc__tags">
+                          {i.novato && <span className="aef-ops__tag" data-tone="green">Primeira vez</span>}
+                          {i.penalizado && <span className="aef-ops__tag" data-tone="red">Penalizado</span>}
+                          {!i.autorizaImagem && <span className="aef-ops__tag" data-tone="amber">Sem uso de imagem</span>}
+                          {vol && <TagChips person={vol} max={2} />}
+                          {respostas.length > 0 && (
+                            <button type="button" className="aef-insc__ver" aria-expanded={aberto} onClick={() => setAbertoInsc(aberto ? null : i.id)}>
+                              {aberto ? "Esconder respostas" : `Respostas (${respostas.length})`}
+                            </button>
+                          )}
+                        </div>
+                        {aberto && (
+                          <dl className="aef-insc__respostas">
+                            {respostas.map(([id, v]) => <div key={id}><dt>{textoPergunta(id)}</dt><dd>{respostaTexto(v)}</dd></div>)}
+                            {i.emergencia && <div><dt>Contato de emergência</dt><dd>{i.emergencia}</dd></div>}
+                            {!i.novato && i.ultimaAcao && <div><dt>Experiência</dt><dd>{i.ultimaAcao}</dd></div>}
+                          </dl>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </section>
 
-                {showEditor && (
-                  <div className="aef-ops__editor">
-                    <div className="aef-ops__field">
-                      <span className="aef-ops__label">Foto de capa</span>
+            {showEditor && (
+              <div className="aef-ops__scrim" onClick={inscBusy ? undefined : () => setShowEditor(false)}>
+                <div className="aef-ops__dialog aef-ops__dialog--wide" role="dialog" aria-modal="true" aria-labelledby="insc-pag-title" onClick={e => e.stopPropagation()}>
+                  <div className="aef-ops__dialog-head">
+                    <div>
+                      <h2 id="insc-pag-title" className="aef-ops__dialog-title">Página de inscrição</h2>
+                      <p className="aef-ops__hint" style={{ marginTop: 0 }}>O que o voluntário vê ao abrir o link.</p>
+                    </div>
+                    <button type="button" className="aef-ops__btn aef-ops__btn--outline" onClick={() => setShowEditor(false)} disabled={inscBusy}>Fechar</button>
+                  </div>
+                  <div className="aef-ops__dialog-body aef-insc__editor">
+                    <section>
+                      <h3 className="aef-insc__h3">Foto de capa</h3>
                       {config.capa ? (
-                        <div>
-                          <img className="aef-ops__cover" src={config.capa} alt="Capa" />
-                          <div className="aef-ops__row-btns">
-                            <label className="aef-ops__btn aef-ops__btn--outline aef-ops__btn--grow aef-ops__file-label">
-                              {inscBusy ? "Enviando…" : "Trocar imagem"}
+                        <div className="aef-insc__capa">
+                          <img src={config.capa} alt="Capa" />
+                          <div>
+                            <label className="aef-ops__btn aef-ops__btn--outline aef-ops__file-label">
+                              {inscBusy ? "Enviando…" : "Trocar"}
                               <input className="aef-ops__file" type="file" accept="image/*" disabled={inscBusy} onChange={(e) => { handleImagemUpload(e.target.files?.[0]); e.target.value = ""; }} />
                             </label>
-                            <button type="button" className="aef-ops__btn aef-ops__btn--outline" style={{ color: "var(--color-accent)" }} disabled={inscBusy} onClick={removerImagem}>Remover</button>
+                            <button type="button" className="aef-ops__link-btn" disabled={inscBusy} onClick={removerImagem}>Remover</button>
                           </div>
                         </div>
                       ) : (
-                        <label className="aef-ops__drop">
-                          <span className="aef-ops__empty-icon" aria-hidden="true"><Icon name="camera" size={22} strokeWidth={1.8} /></span>
-                          <span className="aef-ops__h3">{inscBusy ? "Enviando…" : "Adicionar foto de capa"}</span>
-                          <span className="aef-ops__hint" style={{ marginTop: 0 }}>JPG ou PNG, até 10 MB</span>
+                        <label className="aef-insc__drop">
+                          <Icon name="camera" size={18} />
+                          <span>{inscBusy ? "Enviando…" : "Adicionar foto de capa"}</span>
+                          <small>JPG ou PNG, até 10 MB</small>
                           <input className="aef-ops__file" type="file" accept="image/*" disabled={inscBusy} onChange={(e) => { handleImagemUpload(e.target.files?.[0]); e.target.value = ""; }} />
                         </label>
                       )}
-                    </div>
+                    </section>
 
-                    <div className="aef-ops__field">
-                      <label className="aef-ops__label" htmlFor={`ops-desc-${acao.id}`}>Descrição da ação</label>
-                      <textarea
-                        id={`ops-desc-${acao.id}`}
-                        className="aef-ops__textarea"
-                        value={descDraft}
-                        onChange={(e) => setDescDraft(e.target.value)}
-                        placeholder="Conte o que vai acontecer nesta ação. Quem vai ser atendido, onde, qual o horário, se tem treinamento obrigatório, materiais que o voluntário precisa levar…"
-                        rows={6}
-                      />
-                      <p className="aef-ops__hint">Aparece em destaque na página pública, antes do formulário. Pode usar emojis e quebras de linha.</p>
+                    <section>
+                      <h3 className="aef-insc__h3"><label htmlFor={`ops-desc-${acao.id}`}>Descrição da ação</label></h3>
+                      <textarea id={`ops-desc-${acao.id}`} className="aef-ops__textarea" value={descDraft} onChange={(e) => setDescDraft(e.target.value)} rows={5}
+                        placeholder="Quem vai ser atendido, onde, horário, se tem treinamento, o que levar…" />
+                      <p className="aef-ops__hint" style={{ marginTop: 4 }}>Aparece antes do formulário. Pode usar emojis e quebras de linha.</p>
                       {descDraft !== config.descricao && (
                         <div className="aef-ops__row-btns">
                           <button type="button" className="aef-ops__btn aef-ops__btn--primary" disabled={inscBusy} onClick={salvarDescricao}>Salvar descrição</button>
                           <button type="button" className="aef-ops__btn aef-ops__btn--outline" disabled={inscBusy} onClick={() => setDescDraft(config.descricao)}>Desfazer</button>
                         </div>
                       )}
-                    </div>
+                    </section>
 
-                    <EditorPerguntas key={JSON.stringify(perguntas)} perguntas={perguntas} busy={inscBusy}
-                      onSave={lista => mudarConfig({ formulario: { ...(config.formulario || {}), perguntas: lista } })} />
+                    <section>
+                      <EditorPerguntas key={JSON.stringify(perguntas)} perguntas={perguntas} busy={inscBusy}
+                        onSave={l => mudarConfig({ formulario: { ...(config.formulario || {}), perguntas: l } })} />
+                    </section>
                   </div>
-                )}
-              </>
-            )}
-          </section>
-
-          <section className="aef-ops__panel">
-            <div className="aef-ops__panel-head">
-              <h2 className="aef-ops__h3">Inscritos ({inscritos.length})</h2>
-              <div className="aef-ops__row-btns">
-                <button type="button" className="aef-ops__btn aef-ops__btn--outline" onClick={carregarInscritos}>Atualizar lista</button>
-                {inscritos.length > 0 && editable && !encerrada && (
-                  <button type="button" className="aef-ops__btn aef-ops__btn--primary" onClick={() => setShowSorteio(true)}>
-                    <span aria-hidden="true"><Icon name="users" size={13} strokeWidth={2} /></span>
-                    Sortear destes
-                  </button>
-                )}
+                </div>
               </div>
-            </div>
-            {inscritos.length === 0 ? (
-              <div className="aef-ops__empty">
-                <p className="aef-ops__hint">
-                  {config.abertas ? "Aguardando inscrições. Compartilhe o link acima." : "Abra as inscrições para receber voluntários."}
-                </p>
-              </div>
-            ) : (
-              <ul className="aef-ops__people">
-                {inscritos.map((i) => (
-                  <li key={i.id} className="aef-ops__person">
-                    <div className="aef-ops__person-main">
-                      <div className="aef-ops__person-name">
-                        {i.nome}
-                        {i.novato && <span className="aef-ops__tag" data-tone="green">Novato</span>}
-                        {i.penalizado && <span className="aef-ops__tag" data-tone="red">Penalizado</span>}
-                        {!i.autorizaImagem && <span className="aef-ops__tag" data-tone="amber">Sem uso de imagem</span>}
-                      </div>
-                      <div className="aef-ops__meta">
-                        {i.idade && <span>{i.idade} anos</span>}
-                        <span>{i.telefone}</span>
-                        {i.ultimaAcao && <span>{i.ultimaAcao}</span>}
-                        {i.emergencia && <span>emerg.: {i.emergencia}</span>}
-                      </div>
-                      {Object.entries(i.respostas).filter(([id]) => textoPergunta(id)).map(([id, v]) => (
-                        <div key={id} className="aef-ops__hint aef-perg__resp"><strong>{textoPergunta(id)}</strong> {respostaTexto(v)}</div>
-                      ))}
-                    </div>
-                    {editable && !encerrada && (
-                      <button type="button" className="aef-ops__icon-btn" title="Remover" aria-label={"Remover " + i.nome} onClick={() => removerInscrito(i.id)}>
-                        <Icon name="trash" size={14} />
-                      </button>
-                    )}
-                  </li>
-                ))}
-              </ul>
             )}
-          </section>
-        </div>
-      )}
+          </div>
+        );
+      })()}
 
       {showSorteio && <ModalSorteio acao={acao} user={user} sorteio={sorteioStored} onSave={guardarSorteio} onClose={() => setShowSorteio(false)} mobile={mobile} inscritos={inscritos} />}
     </div>
