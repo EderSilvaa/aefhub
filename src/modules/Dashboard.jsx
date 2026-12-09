@@ -519,7 +519,8 @@ function Notificacoes({ user, planos, setPlanos, onClose }) {
           <h2 id="notif-title" className="aef-ops__dialog-title">Notificações</h2>
           <button type="button" className="aef-ops__btn aef-ops__btn--outline" onClick={onClose} autoFocus>Fechar</button>
         </div>
-        {aviso && <p className="aef-dash__hint" role="status">{aviso}</p>}
+        <div className="aef-ops__dialog-body">
+        {aviso && <p className="aef-dash__notif-aviso" role="status">{aviso}</p>}
         {planos.length === 0 ? (
           <p className="aef-dash__notif-empty">Nada esperando por você agora.</p>
         ) : (
@@ -533,9 +534,9 @@ function Notificacoes({ user, planos, setPlanos, onClose }) {
                     <div>
                       <strong>{a.nome}</strong>
                       <span className="aef-dash__hint">
-                        {a.data}{a.responsavel ? ` · ${a.responsavel}` : ""} · enviado {dias <= 0 ? "hoje" : dias === 1 ? "ontem" : `há ${dias} dias`}
-                        {dias >= 5 && <span className="aef-dash__atrasado"> · prazo de 5 dias vencido</span>}
+                        Ação em {a.data}{a.responsavel ? ` · ${a.responsavel}` : ""} · enviado {dias <= 0 ? "hoje" : dias === 1 ? "ontem" : `há ${dias} dias`}
                       </span>
+                      {dias >= 5 && <span className="aef-dash__notif-late">Prazo de 5 dias vencido</span>}
                     </div>
                     <button type="button" className="aef-dash__btn aef-dash__btn--primary" onClick={() => { setAviso(""); setAvaliando(a); }}>Dar parecer</button>
                   </li>
@@ -544,6 +545,7 @@ function Notificacoes({ user, planos, setPlanos, onClose }) {
             </ul>
           </section>
         )}
+        </div>
       </div>
       {avaliando && (
         <div onClick={e => e.stopPropagation()}>
