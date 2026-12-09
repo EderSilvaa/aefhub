@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Icon } from "@/components/Icon";
 import { copiarTexto } from "@/lib/copiar";
+import { estoquePorNome, useEstoque } from "@/modules/Inventario";
 
 // POP (Procedimento Operacional Padrão) of one action, in the shape the team works in:
 // the route of the day (time · what · where), the functions (who does what, with their tasks)
@@ -111,7 +112,7 @@ export function popDeOutra(pop, rotulo) {
   return {
     ...JSON.parse(JSON.stringify(p)), origem: rotulo,
     funcoes: p.funcoes.map(f => ({ nome: f.nome, pessoas: [], tarefas: f.tarefas.map(x => t(x.item)) })),
-    cardapio: p.cardapio.map(x => c(x.item, x.qtd || "")),
+    cardapio: p.cardapio.map(x => ({ ...c(x.item, x.qtd || ""), ...(x.estoque ? { estoque: x.estoque } : {}) })),
   };
 }
 
@@ -289,6 +290,8 @@ const Lixeira = ({ rotulo, onClick }) => (
 
 export function POPEditor({ inicial, pessoas = [], onSalvar, onCancelar }) {
   const [p, setP] = useState(() => JSON.parse(JSON.stringify(popNormalizado(inicial) || popVazio())));
+  const invItens = useEstoque();
+  const estoque = invItens ? estoquePorNome(invItens) : [];
   const [busy, setBusy] = useState(false);
   const [erro, setErro] = useState("");
 
@@ -375,8 +378,19 @@ export function POPEditor({ inicial, pessoas = [], onSalvar, onCancelar }) {
             <input className="aef-ops__input" aria-label={`Item ${i + 1}`} placeholder="Ex.: Café com leite" value={x.item} onChange={e => mudarLista("cardapio", i, { item: e.target.value })} />
             <input className="aef-ops__input" aria-label={`Quantidade ${i + 1}`} placeholder="Qtd." value={x.qtd || ""} onChange={e => mudarLista("cardapio", i, { qtd: e.target.value })} />
             <Lixeira rotulo={`Tirar ${x.item || "item"}`} onClick={() => tirar("cardapio", i)} />
+            {(estoque.length > 0 || x.estoque) && (
+              <label className="aef-pop__estoque">
+                <Icon name="box" size={14} />
+                <select className="aef-ops__select" aria-label={`${x.item || "Item"}: sai do Inventário`} value={x.estoque || ""} onChange={e => mudarLista("cardapio", i, { estoque: e.target.value || undefined })}>
+                  <option value="">Não sai do Inventário</option>
+                  {x.estoque && !estoque.some(g => g.nome === x.estoque) && <option value={x.estoque}>{x.estoque} (acabou)</option>}
+                  {estoque.map(g => <option key={g.nome} value={g.nome}>{g.nome} · tem {g.total} {g.unidade}</option>)}
+                </select>
+              </label>
+            )}
           </div>
         ))}
+        {estoque.length > 0 && p.cardapio.length > 0 && <p className="aef-ops__hint">Ligue o item ao Inventário e, ao finalizar a ação, a baixa já vem preenchida.</p>}
         <button type="button" className="aef-ops__btn aef-ops__btn--quiet" onClick={() => set("cardapio", [...p.cardapio, c("", "")])}>+ Item</button>
       </section>
 

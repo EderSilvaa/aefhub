@@ -704,3 +704,59 @@ export function Inventario({ user, acoes = [] }) {
     </div>
   );
 }
+
+// ─── Estoque para o POP e para o finalizar ───────────────────────────────────
+// Consumíveis e doações em mãos, juntados pelo nome: "Copo descartável 200ml · 300 un".
+export function estoquePorNome(itens) {
+  const grupos = {};
+  itens.filter(i => invPorQtd(i) && invAtivo(i)).forEach(i => {
+    const g = grupos[i.nome] || (grupos[i.nome] = { nome: i.nome, unidade: i.unidade || "un", total: 0 });
+    g.total += Number(i.qtd) || 0;
+  });
+  return Object.values(grupos).sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
+}
+
+// The Inventário list, loaded once (null while loading; empty if it couldn't load).
+export function useEstoque() {
+  const [itens, setItens] = useState(null);
+  useEffect(() => {
+    let vivo = true;
+    carregarInventario(INV_SEED).then(l => { if (vivo) setItens(l); }).catch(() => { if (vivo) setItens([]); });
+    return () => { vivo = false; };
+  }, []);
+  return itens;
+}
+
+// "20 L" → 20, "2,5 kg" → 2.5, "" → ""
+export const numeroDaQtd = (txt) => {
+  const m = String(txt || "").match(/\d+(?:[.,]\d+)?/);
+  return m ? Number(m[0].replace(",", ".")) : "";
+};
+
+// Takes what left for an action out of the lots with that name: what expires first goes first.
+export function darBaixa(itens, saidas, { detalhe, por, data }) {
+  let lista = itens;
+  const faltou = [];
+  saidas.forEach(({ nome, qtd }) => {
+    let resta = Number(qtd);
+    const lotes = lista.filter(i => i.nome === nome && invPorQtd(i) && invAtivo(i))
+      .sort((a, b) => (a.validade || "9999").localeCompare(b.validade || "9999") || (a.recebidoEm || a.desde || "").localeCompare(b.recebidoEm || b.desde || ""));
+    lotes.forEach(lote => {
+      if (resta <= 0) return;
+      const sai = Math.min(resta, Number(lote.qtd) || 0);
+      if (sai <= 0) return;
+      resta -= sai;
+      lista = lista.map(i => (i.id === lote.id ? { ...i, qtd: i.qtd - sai, historico: [{ data, tipo: "saida", qtd: sai, destino: "acao", detalhe, por }, ...(i.historico || [])] } : i));
+    });
+    if (resta > 0) faltou.push({ nome, qtd: resta });
+  });
+  return { itens: lista, faltou };
+}
+
+// Reads the list fresh (someone may have changed it meanwhile), takes the items out and saves.
+export async function baixarDoEstoque(saidas, info) {
+  const antes = await carregarInventario(INV_SEED);
+  const { itens, faltou } = darBaixa(antes, saidas, info);
+  await salvarMudancas(antes, itens);
+  return faltou;
+}

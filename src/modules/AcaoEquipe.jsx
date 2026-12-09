@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { TagChips } from "@/components/TagsVoluntario";
 import { todasAsTags } from "@/lib/tagsVoluntario";
 import { popNormalizado } from "@/modules/POPEditor";
+import { baixarDoEstoque, estoquePorNome, numeroDaQtd, useEstoque } from "@/modules/Inventario";
 import { createPortal } from "react-dom";
 import { Icon } from "@/components/Icon";
 import { useVoluntarios, useVoluntariosFaltando } from "@/data/VoluntariosContext";
@@ -400,6 +401,12 @@ export function FinalizarAcao({ acao, parts, equipe, user, onClose, onDone }) {
   const [registros, setRegistros] = useState([]);
   const [busy, setBusy] = useState(false);
   const [erro, setErro] = useState("");
+  // what leaves the Inventário: prefilled from the menu items linked to it in the POP
+  const invItens = useEstoque();
+  const estoque = invItens ? estoquePorNome(invItens) : [];
+  const [baixas, setBaixas] = useState(() => (popNormalizado(acao.pop)?.cardapio || []).filter(c => c.estoque).map(c => ({ nome: c.estoque, qtd: numeroDaQtd(c.qtd) })));
+  const setBaixa = (i, campo, valor) => setBaixas(l => l.map((b, j) => (j === i ? { ...b, [campo]: valor } : b)));
+  const totalDe = nome => estoque.find(g => g.nome === nome);
 
   const voluntariosAcao = parts.filter(p => p.voluntarioId).map(p => ({ id: p.voluntarioId, nome: nomeDe(p).nome }));
   const faltam = parts.filter(p => !presencas[p.id]).length;
@@ -423,6 +430,15 @@ export function FinalizarAcao({ acao, parts, equipe, user, onClose, onDone }) {
       let aviso = "";
       try { await addOcorrencias(registrosValidos(registros, acao.id), user?.id); }
       catch { aviso = "A ação foi finalizada, mas as ocorrências não foram salvas. Peça para o RH registrar."; }
+      const saidas = baixas.filter(b => b.nome && Number(b.qtd) > 0);
+      if (saidas.length) {
+        try {
+          const faltou = await baixarDoEstoque(saidas, { detalhe: `${acao.nome} ${acao.data || ""}`.trim(), por: user?.name || "Operações", data: new Date().toISOString().slice(0, 10) });
+          if (faltou.length) aviso = [aviso, `Baixa feita no Inventário, mas não tinha tudo: faltou ${faltou.map(f => `${f.qtd} de ${f.nome}`).join(", ")}.`].filter(Boolean).join(" ");
+        } catch {
+          aviso = [aviso, "A ação foi finalizada, mas a baixa no Inventário não foi feita. Dê a saída pelo Inventário."].filter(Boolean).join(" ");
+        }
+      }
       onDone(updated, aviso);
     } catch (error) {
       setErro(acaoErrorMessage(error));
@@ -500,6 +516,38 @@ export function FinalizarAcao({ acao, parts, equipe, user, onClose, onDone }) {
                   <span aria-hidden="true"><Icon name="plus" size={15} /></span>Adicionar item
                 </button>
               </fieldset>
+              {(estoque.length > 0 || baixas.length > 0) && (
+                <fieldset className="aef-ops__field aef-ops__fieldset aef-fin__estoque">
+                  <legend className="aef-ops__label">Saiu do Inventário</legend>
+                  <p className="aef-ops__hint" style={{ marginTop: 0 }}>Ao finalizar, isso sai do estoque (o que vence primeiro sai primeiro) e fica no histórico do item.</p>
+                  {baixas.map((b, i) => {
+                    const g = totalDe(b.nome);
+                    const passou = g && Number(b.qtd) > g.total;
+                    return (
+                      <div key={i} className="aef-fin__baixa">
+                        <div className="aef-ops__servido-row">
+                          <select className="aef-ops__select" aria-label="Item do Inventário" value={b.nome} onChange={e => setBaixa(i, "nome", e.target.value)}>
+                            <option value="">Escolha o item</option>
+                            {b.nome && !g && <option value={b.nome}>{b.nome} (acabou)</option>}
+                            {estoque.map(x => <option key={x.nome} value={x.nome}>{x.nome}</option>)}
+                          </select>
+                          <input className="aef-ops__input aef-ops__input--short" type="number" min="0" step="any" inputMode="decimal" aria-label={`Quantidade de ${b.nome || "item"}`} placeholder="Qtd." value={b.qtd} onChange={e => setBaixa(i, "qtd", e.target.value)} />
+                          <button type="button" className="aef-ops__icon-btn" aria-label={`Não dar baixa em ${b.nome || "item"}`} onClick={() => setBaixas(l => l.filter((_, j) => j !== i))}>
+                            <Icon name="trash" size={15} />
+                          </button>
+                        </div>
+                        {g && <small className="aef-fin__tem" data-passou={passou || undefined}>{passou ? `Só tem ${g.total} ${g.unidade} no Inventário` : `Tem ${g.total} ${g.unidade}`}</small>}
+                        {b.nome && !g && invItens && <small className="aef-fin__tem" data-passou>Não tem mais no Inventário</small>}
+                      </div>
+                    );
+                  })}
+                  {estoque.length > 0 && (
+                    <button type="button" className="aef-ops__btn aef-ops__btn--quiet aef-ops__btn--start" onClick={() => setBaixas(l => [...l, { nome: "", qtd: "" }])}>
+                      <span aria-hidden="true"><Icon name="plus" size={15} /></span>Item do Inventário
+                    </button>
+                  )}
+                </fieldset>
+              )}
               <div className="aef-ops__field">
                 <label className="aef-ops__label" htmlFor="ops-fin-resumo">Como foi a ação</label>
                 <textarea id="ops-fin-resumo" className="aef-ops__textarea" placeholder="O que aconteceu, o que deu certo, o que dá para melhorar na próxima" value={rel.resumo} onChange={e => setRel(r => ({ ...r, resumo: e.target.value }))} />

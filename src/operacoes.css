@@ -933,3 +933,12 @@ button.aef-insc__drop { font-size: var(--text-sm); font-weight: 600; color: var(
 .aef-inv__importar p { margin: 0; font-size: var(--text-sm); }
 .aef-inv__importar .aef-ops__btn { justify-self: start; }
 .aef-inv__salvando { position: fixed; right: 12px; bottom: 76px; z-index: 50; margin: 0; padding: 6px 12px; border-radius: 999px; background: var(--color-ink); color: #fff; font-size: var(--text-xs); }
+
+/* Cardápio ligado ao Inventário */
+.aef-pop__linha--cardapio { flex-wrap: wrap; }
+.aef-pop__estoque { flex: 1 0 100%; display: flex; align-items: center; gap: 6px; color: var(--color-muted); }
+.aef-pop__estoque .aef-ops__select { flex: 1; min-width: 0; font-size: var(--text-sm); }
+.aef-fin__baixa { display: grid; gap: 2px; margin-bottom: var(--space-xs); }
+.aef-fin__baixa .aef-ops__select { flex: 1; min-width: 0; }
+.aef-fin__tem { font-size: var(--text-xs); color: var(--color-muted); padding-left: 2px; }
+.aef-fin__tem[data-passou] { color: #b42318; font-weight: 600; }
