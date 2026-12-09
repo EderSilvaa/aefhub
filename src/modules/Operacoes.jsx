@@ -3,7 +3,7 @@ import { Icon } from "@/components/Icon";
 import { contagemLabel, diasAte, OPS_STATUS_TONE, OPS_TIPO_TONE, OPS_TEMA, temContagem } from "@/data/operacoes";
 import { useRefreshResumo, useVoluntarios } from "@/data/VoluntariosContext";
 import { acaoErrorMessage, addParticipacao, cancelarAcao, createAcao, getAcao, listAcoes, listEquipe, listParticipacoes, reabrirAcao, setCoordena, updateAcao, volId } from "@/data/acoes";
-import { configDe, enviarCapa, linkDeInscricao, listInscricoes, perguntasDe, removerInscricao, salvarConfig, salvarSorteio, sorteioDe } from "@/data/inscricoes";
+import { configDe, enviarCapa, linkDeInscricao, listInscricoes, perguntasDe, possiveisRepetidos, removerInscricao, salvarConfig, salvarSorteio, sorteioDe } from "@/data/inscricoes";
 import { EditorPerguntas } from "@/modules/EditorPerguntas";
 import { AcaoPlano } from "@/modules/PlanoAcao";
 import { gerarTermoCancelamento, PLANO_STATUS, RELATORIO_FINAL_DESDE } from "@/data/planos";
@@ -495,6 +495,7 @@ export function AcaoDetail({ acao, onBack, onChange, equipe, mobile, user, relat
         const q = semAcento(buscaInsc.trim());
         const lista = q ? inscritos.filter(i => semAcento(i.nome).includes(q) || (i.telefone || "").replace(/\D/g, "").includes(q.replace(/\D/g, "") || "#")) : inscritos;
         const podeMexerInsc = editable && !encerrada;
+        const repetidos = possiveisRepetidos(inscritos);
         return (
           <div className="aef-insc">
             <section className="aef-ops__panel aef-insc__status" data-aberta={config.abertas || undefined}>
@@ -549,6 +550,12 @@ export function AcaoDetail({ acao, onBack, onChange, equipe, mobile, user, relat
                   </button>
                 )}
               </header>
+              {repetidos.size > 0 && (
+                <p className="aef-insc__repetidos" role="status">
+                  <Icon name="alert" size={14} />
+                  <span><strong>{repetidos.size} inscrições parecem da mesma pessoa</strong> (mesmo nome, número parecido ou mesmo nascimento). Confira antes do sorteio e apague a que sobrar.</span>
+                </p>
+              )}
               {inscritos.length > 6 && (
                 <div className="aef-insc__busca">
                   <input className="aef-ops__input" type="search" placeholder="Buscar nome ou telefone" aria-label="Buscar inscrito" value={buscaInsc} onChange={e => setBuscaInsc(e.target.value)} />
@@ -576,6 +583,7 @@ export function AcaoDetail({ acao, onBack, onChange, equipe, mobile, user, relat
                           )}
                         </div>
                         <div className="aef-insc__tags">
+                          {repetidos.has(i.id) && <span className="aef-ops__tag" data-tone="red">Possível repetido</span>}
                           {i.novato && <span className="aef-ops__tag" data-tone="green">Primeira vez</span>}
                           {i.penalizado && <span className="aef-ops__tag" data-tone="red">Penalizado</span>}
                           {!i.autorizaImagem && <span className="aef-ops__tag" data-tone="amber">Sem uso de imagem</span>}

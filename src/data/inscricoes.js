@@ -43,6 +43,23 @@ export const TIPOS_PERGUNTA = [
   ["varias", "Escolher várias opções"],
 ];
 export const tipoPerguntaLabel = id => TIPOS_PERGUNTA.find(([key]) => key === id)?.[1] || "Pergunta";
+export const chaveNome = t => (t || "").normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/\s+/g, " ").trim().toLowerCase();
+
+// Sign-ups that look like the same person: same name, same phone without the leading 9,
+// or same birth date and first name. Returns a Set of sign-up ids.
+export function possiveisRepetidos(lista) {
+  const ids = new Set();
+  const marcar = chave => {
+    const grupos = new Map();
+    lista.forEach(i => { const k = chave(i); if (k) grupos.set(k, [...(grupos.get(k) || []), i.id]); });
+    grupos.forEach(g => { if (g.length > 1) g.forEach(id => ids.add(id)); });
+  };
+  marcar(i => chaveNome(i.nome));
+  marcar(i => { const d = (i.telefone || "").replace(/\D/g, ""); return d.length >= 8 ? d.slice(-8) : ""; });
+  marcar(i => (i.nascimento ? `${i.nascimento}|${chaveNome(i.nome).split(" ")[0]}` : ""));
+  return ids;
+}
+
 export const ehEscrita = tipo => tipo === "texto" || tipo === "curta";
 export const perguntasDe = formulario => (Array.isArray(formulario?.perguntas) ? formulario.perguntas : []);
 
@@ -127,6 +144,7 @@ const inscFromRow = row => {
     voluntarioId: row.voluntario_id || null,
     nome: v.nome || "Voluntário",
     idade: idadeDe(v.nascimento) ?? v.idade_cadastro ?? null,
+    nascimento: v.nascimento || "",
     genero: v.genero || "",
     telefone: formatarTelefone(v.whatsapp),
     emergencia: v.contato_emergencia || "",
@@ -186,11 +204,13 @@ export async function inscrever(acaoId, form) {
   if (demo) {
     const acao = await getAcaoPublica(acaoId);
     if (!acao?.aberta) throw fail("As inscrições desta ação estão fechadas.");
-    const tel = soDigitos(form.telefone).replace(/^55(?=\d{10,11}$)/, "");
+    let tel = soDigitos(form.telefone).replace(/^55(?=\d{10,11}$)/, "");
+    if (tel.length === 10 && "6789".includes(tel[2])) tel = `${tel.slice(0, 2)}9${tel.slice(2)}`;
     const vol = demoVolunteers.find(v => soDigitos(v.telefone) === tel);
     const voluntarioId = vol ? vol.telefone : `demo-tel-${tel}`;
     const lista = readLS(DEMO_LIST, []);
-    if (lista.some(i => i.acao_id === acaoId && i.voluntario_id === voluntarioId)) return "ja_inscrito";
+    if (lista.some(i => i.acao_id === acaoId && (i.voluntario_id === voluntarioId
+      || (i.voluntarios?.nascimento === form.nascimento && chaveNome(i.voluntarios?.nome) === chaveNome(form.nome))))) return "ja_inscrito";
     lista.push({
       id: Date.now(), acao_id: acaoId, voluntario_id: voluntarioId, experiencia: form.experiencia,
       autoriza_imagem: !!form.autorizaImagem, respostas: form.respostas || {}, inscrito_em: new Date().toISOString(),

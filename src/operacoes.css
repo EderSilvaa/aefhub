@@ -852,3 +852,7 @@ button.aef-insc__drop { font-size: var(--text-sm); font-weight: 600; color: var(
 .aef-pub__imagem small { color: var(--color-muted); }
 .aef-insc__hora { display: flex; align-items: center; gap: var(--space-sm); flex-wrap: wrap; }
 .aef-insc__hora .aef-ops__input { width: 130px; }
+.aef-insc__repetidos { display: flex; gap: 8px; align-items: flex-start; margin: 0 0 var(--space-sm); padding: 10px 12px; border-radius: var(--radius-control); background: #fdecec; color: var(--color-ink-2); font-size: var(--text-sm); line-height: 1.4; }
+.aef-insc__repetidos svg { flex: none; margin-top: 2px; color: var(--color-accent); }
+.aef-pub__aviso { font-size: var(--text-xs); }
+.aef-pub__card .aef-ops__dialog-body, .aef-pub__card .aef-ops__public-action { align-content: start; }

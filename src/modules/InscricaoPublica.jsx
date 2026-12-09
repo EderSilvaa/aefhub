@@ -94,6 +94,10 @@ export function InscricaoPublica({ acaoId }) {
   const [resultado, setResultado] = useState(""); // "ok" | "ja_inscrito"
   const [erro, setErro] = useState(""); // server error, shown above the button
   const [campoErro, setCampoErro] = useState(null); // { campo, msg }: shown under the field
+  // who already signed up for this action from this phone: a second sign-up needs a deliberate tap
+  const chaveAparelho = `aef_inscrito_${acaoId}`;
+  const [jaNoAparelho, setJaNoAparelho] = useState(() => { try { return localStorage.getItem(chaveAparelho) || ""; } catch { return ""; } });
+  const [outraPessoa, setOutraPessoa] = useState(false);
   const formRef = useRef(null);
 
   useEffect(() => {
@@ -144,7 +148,10 @@ export function InscricaoPublica({ acaoId }) {
     try {
       const limpas = Object.fromEntries(Object.entries(respostas).filter(([, v]) => !vazia(v)));
       const { emergNome, emergTel, ...resto } = form;
-      setResultado(await inscrever(acaoId, { ...resto, emergencia: `${emergNome.trim()} · ${emergTel.trim()}`, respostas: limpas }));
+      const r = await inscrever(acaoId, { ...resto, emergencia: `${emergNome.trim()} · ${emergTel.trim()}`, respostas: limpas });
+      try { localStorage.setItem(chaveAparelho, form.nome.trim()); } catch { /* private mode */ }
+      setJaNoAparelho(form.nome.trim());
+      setResultado(r);
     } catch (error) {
       setErro(inscricaoErrorMessage(error));
     }
@@ -193,6 +200,16 @@ export function InscricaoPublica({ acaoId }) {
                       ? "Encontramos sua inscrição nesta ação. Não precisa enviar de novo. O resultado do sorteio será divulgado no grupo."
                       : "O resultado do sorteio será divulgado no grupo. Obrigado por se voluntariar. 💛"}
                   </p>
+                </div>
+              ) : acao.aberta && jaNoAparelho && !outraPessoa ? (
+                <div className="aef-ops__public-done" role="status">
+                  <span className="aef-ops__public-done-icon" aria-hidden="true"><Icon name="check" size={32} strokeWidth={2.5} /></span>
+                  <h2 className="aef-ops__dialog-title">Você já está inscrito!</h2>
+                  <p className="aef-ops__hint">
+                    <strong>{jaNoAparelho}</strong> já se inscreveu nesta ação por este celular. Não precisa enviar de novo: o resultado do sorteio sai no grupo.
+                  </p>
+                  <p className="aef-ops__hint aef-pub__aviso">Inscrição repetida não aumenta a chance no sorteio e pode tirar você da lista.</p>
+                  <button type="button" className="aef-ops__link-btn" onClick={() => setOutraPessoa(true)}>Quero inscrever outra pessoa</button>
                 </div>
               ) : !acao.aberta ? (
                 <div className="aef-ops__public-done" role="status">
