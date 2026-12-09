@@ -13,6 +13,7 @@ import { apurar, listVotacoes, meuVoto, possoVotar } from "@/data/votacoes";
 import { ModalVotacao, NovaVotacao, prazoVotacao } from "@/modules/Votacoes";
 import { avisosVistosEm, listAvisos, marcarAvisosVistos } from "@/data/avisos";
 import { ApagarAviso, NovoAviso } from "@/modules/Avisos";
+import { listReacoes, reagir } from "@/data/reacoes";
 import "../dashboard.css";
 
 // ─── DASHBOARD ────────────────────────────────────────────────────────────────
@@ -65,6 +66,7 @@ export const MURAL_TIPOS = {
   acao_iniciada: { icon: "settings", tone: "green", label: "Ação" },
   votacao: { icon: "shield", tone: "amber", label: "Votação" },
   aviso: { icon: "bell", tone: "blue", label: "Aviso" },
+  tempo_casa: { icon: "star", tone: "amber", label: "Tempo de casa" },
   fotos: { icon: "camera", tone: "blue", label: "Marketing" },
   doc: { icon: "file", tone: "red", label: "Documentos" },
   voluntario: { icon: "users", tone: "purple", label: "RH" },
@@ -79,12 +81,16 @@ const quandoFoi = iso => (Date.now() - new Date(iso).getTime() > 30 * 86400000
   : tempoRelativo(iso));
 
 // What really happened, from the data each person can see: actions, documents, sign-ups from the site.
-function eventosReais({ acoes, documentos, voluntarios, votacoes = [], avisos = [], nomeMembro }) {
+function eventosReais({ acoes, documentos, voluntarios, votacoes = [], avisos = [], equipe = [], nomeMembro }) {
   const hoje = new Date().toLocaleDateString("sv-SE");
   const eventos = [];
   for (const a of acoes) {
     if (a.relatorio?.finalizadaEm) {
-      eventos.push({ id: `acao-fim-${a.id}`, tipo: "acao_concluida", autor: a.relatorio.finalizadaPor || "Coordenação", texto: "finalizou a ação", alvo: a.nome, quando: a.relatorio.finalizadaEm });
+      // the impact, from the final report: people served and volunteers present
+      const publico = Number(a.relatorio.publico) || 0;
+      const presentes = a.frequencia?.presentes || 0;
+      const impacto = [publico && `${publico.toLocaleString("pt-BR")} ${publico === 1 ? "pessoa atendida" : "pessoas atendidas"}`, presentes && `${presentes} ${presentes === 1 ? "voluntário" : "voluntários"}`].filter(Boolean).join(" · ");
+      eventos.push({ id: `acao-fim-${a.id}`, tipo: "acao_concluida", autor: a.relatorio.finalizadaPor || "Coordenação", texto: "finalizou a ação", alvo: a.nome, quando: a.relatorio.finalizadaEm, destaque: impacto });
     } else if (a.status !== "concluída" && a.dataISO === hoje) {
       eventos.push({ id: `acao-dia-${a.id}`, tipo: "acao_iniciada", autor: a.responsavel || "Operações", texto: "está com ação hoje:", alvo: a.nome, quando: `${a.dataISO}T08:00:00` });
     }
@@ -96,6 +102,20 @@ function eventosReais({ acoes, documentos, voluntarios, votacoes = [], avisos = 
   for (const v of voluntarios) {
     if (v.origem !== "site" || !v.cadastradoEm) continue;
     eventos.push({ id: `vol-${v.id}`, tipo: "voluntario", semPessoa: true, autor: v.name, texto: "se inscreveu pelo site", alvo: v.interesseSite ? `para ${v.interesseSite}` : "como voluntário", quando: v.cadastradoEm });
+  }
+  // house anniversaries: shown from the day itself for 3 days
+  const inicioDoDia = new Date(); inicioDoDia.setHours(0, 0, 0, 0);
+  for (const m of equipe) {
+    if (!m.noAmorDesde) continue;
+    const [ano, mes, dia] = m.noAmorDesde.split("-").map(Number);
+    for (const y of [inicioDoDia.getFullYear(), inicioDoDia.getFullYear() - 1]) {
+      const data = new Date(y, mes - 1, dia);
+      const dias = Math.round((inicioDoDia - data) / 86400000);
+      const anos = y - ano;
+      if (anos >= 1 && dias >= 0 && dias < 3) {
+        eventos.push({ id: `casa-${m.id}-${y}`, tipo: "tempo_casa", autorId: m.id, autor: m.nome, texto: dias === 0 ? "completa hoje" : "completou", alvo: `${anos} ${anos === 1 ? "ano" : "anos"} no Amor em Foco 🎉`, quando: `${data.toLocaleDateString("sv-SE")}T23:59:00`, tempoFixo: dias === 0 ? "hoje" : dias === 1 ? "ontem" : "há 2 dias" });
+      }
+    }
   }
   for (const a of avisos) {
     if (a.fixado) continue; // pinned ones sit at the top of the Mural
@@ -121,8 +141,34 @@ export function Mural({ novaDemanda, votacoes, avisos = [], user, onAbrirVotacao
     listEquipe().then(rows => { if (alive) setEquipe(rows); }).catch(() => {});
     return () => { alive = false; };
   }, []);
-  const nomeMembro = id => equipe.find(m => m.id === id)?.nome || "";
+  const nomeMembro = id => equipe.find(m => Number(m.id) === Number(id))?.nome || "";
   const [expandido, setExpandido] = useState(false);
+  const [reacoes, setReacoes] = useState({});
+  useEffect(() => {
+    let alive = true;
+    const carregar = () => listReacoes().then(r => { if (alive) setReacoes(r); }).catch(() => {});
+    carregar();
+    const t = setInterval(carregar, 60000);
+    return () => { alive = false; clearInterval(t); };
+  }, []);
+  const eu = Number(user?.id);
+  const curtir = async alvo => {
+    const ligar = !(reacoes[alvo] || []).includes(eu);
+    setReacoes(prev => ({ ...prev, [alvo]: ligar ? [...(prev[alvo] || []), eu] : (prev[alvo] || []).filter(id => id !== eu) }));
+    try { await reagir(alvo, user, ligar); } catch { listReacoes().then(setReacoes).catch(() => {}); }
+  };
+  const coracao = alvo => {
+    const quem = reacoes[alvo] || [];
+    const meu = quem.includes(eu);
+    const nomes = quem.map(id => (id === eu ? "Você" : nomeMembro(id))).filter(Boolean);
+    return (
+      <button type="button" className="aef-dash__like" aria-pressed={meu}
+        aria-label={meu ? "Tirar curtida" : "Curtir"} title={nomes.length ? `Curtiram: ${nomes.join(", ")}` : "Curtir"}
+        onClick={e => { e.stopPropagation(); curtir(alvo); }}>
+        <Icon name="heart" size={15} strokeWidth={2} />{quem.length > 0 && <span>{quem.length}</span>}
+      </button>
+    );
+  };
   const [demandasMarketing, setDemandas] = useState([]);
   useEffect(() => {
     let alive = true;
@@ -160,8 +206,8 @@ export function Mural({ novaDemanda, votacoes, avisos = [], user, onAbrirVotacao
     }, solicitacao];
   });
   // newest first
-  const reais = [...atividadesMarketing, ...eventosReais({ acoes, documentos, voluntarios: supabase ? voluntarios : [], votacoes, avisos, nomeMembro })]
-    .map(ev => ({ ...ev, tempo: ev.quando ? quandoFoi(ev.quando) : ev.tempo }))
+  const reais = [...atividadesMarketing, ...eventosReais({ acoes, documentos, voluntarios: supabase ? voluntarios : [], votacoes, avisos, equipe, nomeMembro })]
+    .map(ev => ({ ...ev, tempo: ev.tempoFixo || (ev.quando ? quandoFoi(ev.quando) : ev.tempo) }))
     .sort((a, b) => String(b.quando || "").localeCompare(String(a.quando || "")))
     .slice(0, 40);
   const eventosMural = reais;
@@ -198,7 +244,10 @@ export function Mural({ novaDemanda, votacoes, avisos = [], user, onAbrirVotacao
               <div>
                 <p className="aef-avi__meta"><strong>{nomeMembro(a.criadoPor) || "Alguém"}</strong> · {quandoFoi(a.criadoEm)} <span className="aef-avi__pin">Fixado</span></p>
                 <p className="aef-avi__texto">{a.texto}</p>
-                {podeApagar(a) && <ApagarAviso aviso={a} onApagado={onAvisosMudou} />}
+                <div className="aef-dash__event-foot">
+                  {coracao(`avi-${a.id}`)}
+                  {podeApagar(a) && <ApagarAviso aviso={a} onApagado={onAvisosMudou} />}
+                </div>
               </div>
             </li>
           ))}
@@ -219,7 +268,11 @@ export function Mural({ novaDemanda, votacoes, avisos = [], user, onAbrirVotacao
                   <span className="aef-dash__event-verb"> {ev.texto} </span>
                   <span className="aef-dash__event-what">{ev.alvo}</span>
                 </p>
-                <p className="aef-dash__event-sector">{cfg.label}</p>
+                {ev.destaque && <p className="aef-dash__event-destaque">{ev.destaque}</p>}
+                <div className="aef-dash__event-foot">
+                  <p className="aef-dash__event-sector">{cfg.label}</p>
+                  {coracao(ev.id)}
+                </div>
               </div>
               <div className="aef-dash__event-side">
                 <span className="aef-dash__event-time">{ev.tempo}</span>

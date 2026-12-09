@@ -17,6 +17,8 @@ const demo = supabase ? null : {
     id: `demo-${a.id}`, nome: a.nome, tipo: a.tipo, data: brToIso(a.data), local: null, status: a.status,
     responsavel_id: DEMO_USERS.find(u => u.name === a.responsavel)?.id ?? null, pop: copy(a.pop),
     publico_atendido: null, servido: null, resumo: null, ocorrencias: null, finalizada_em: null, finalizada_por: null,
+    // a Ação de Saúde já finalizada com público atendido, para o demo mostrar o impacto no Mural
+    ...(a.nome === "Ação de Saúde — Guamá" ? { status: "concluída", publico_atendido: 85, finalizada_em: new Date(Date.now() - 2 * 86400000).toISOString(), finalizada_por: 4 } : {}),
     // dois Planos de Ação já enviados (um atrasado), para o demo mostrar as notificações de parecer
     ...({ "Ceia de Natal 2026": 6, "Café de Rua": 1 }[a.nome] != null ? { plano: {}, plano_status: "enviado", plano_enviado_em: new Date(Date.now() - { "Ceia de Natal 2026": 6, "Café de Rua": 1 }[a.nome] * 86400000).toISOString() } : {}),
   })),
@@ -37,14 +39,18 @@ let equipeCache = null;
 
 export async function listEquipe() {
   if (demo) {
-    equipeCache = DEMO_USERS.map(u => ({ id: u.id, nome: u.name, cargo: u.position || "", area: ACCESS_PROFILES[u.profileId]?.department || "" }));
+    // demo: Rebeca completes 3 years today, so the Mural shows a house anniversary
+    const hoje = new Date();
+    const desde = { 1: "2019-03-15", 7: `${hoje.getFullYear() - 3}-${String(hoje.getMonth() + 1).padStart(2, "0")}-${String(hoje.getDate()).padStart(2, "0")}` };
+    equipeCache = DEMO_USERS.map(u => ({ id: u.id, nome: u.name, cargo: u.position || "", area: ACCESS_PROFILES[u.profileId]?.department || "", fotoUrl: null, noAmorDesde: desde[u.id] || null }));
     return equipeCache;
   }
-  // foto_url comes with SQL 022; until it runs, the list still loads without photos
-  let { data, error } = await supabase.from("equipe").select("id, nome, cargo, area, foto_url").order("nome");
+  // foto_url comes with SQL 022 and no_amor_desde with 024; older databases still load the basic list
+  let { data, error } = await supabase.from("equipe").select("id, nome, cargo, area, foto_url, no_amor_desde").order("nome");
+  if (error) ({ data, error } = await supabase.from("equipe").select("id, nome, cargo, area, foto_url").order("nome"));
   if (error) ({ data, error } = await supabase.from("equipe").select("id, nome, cargo, area").order("nome"));
   if (error) throw error;
-  equipeCache = data.map(m => ({ ...m, cargo: m.cargo || "", area: m.area || "", fotoUrl: m.foto_url || null }));
+  equipeCache = data.map(m => ({ ...m, cargo: m.cargo || "", area: m.area || "", fotoUrl: m.foto_url || null, noAmorDesde: m.no_amor_desde || null }));
   return equipeCache;
 }
 
