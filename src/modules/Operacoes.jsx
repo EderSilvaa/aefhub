@@ -883,11 +883,8 @@ export function ModalSorteio({ acao, horario = "", user, onClose, mobile, sortei
     setEtapa("config");
   };
 
-  const linhaTexto = (v, i) => {
-    const tel = v.telefone ? ` — ${v.telefone}` : "";
-    const tag = v.novato ? " (novato)" : "";
-    return `${i + 1}. ${v.name}${tag}${tel}`;
-  };
+  // the copied list carries only names: phones stay out of the group chat
+  const linhaTexto = (v, i) => `${i + 1}. ${v.name}`;
 
   const copiar = (tipo) => {
     if (!resultado) return;
