@@ -22,8 +22,8 @@ export const PERGUNTAS_PLANO = [
 
 export const PERGUNTAS_RELATORIO = [
   { id: "receitas", texto: "Quanto entrou para a ação (R$)?", tipo: "dinheiro", obrigatoria: true },
-  { id: "despesas", texto: "Quanto foi gasto (R$)?", tipo: "dinheiro", obrigatoria: true },
-  { id: "despesas_detalhe", texto: "Principais gastos e onde estão os comprovantes", tipo: "longo", obrigatoria: true, dica: "Ex.: pães R$ 180 (nota no grupo do Financeiro)" },
+  { id: "gastos", texto: "Gastos e comprovantes", tipo: "gastos" },
+  { id: "despesas", texto: "Quanto foi gasto (R$)?", tipo: "dinheiro", obrigatoria: true, dica: "Soma sozinho com os gastos acima" },
   { id: "materiais", texto: "Materiais usados e sobras devolvidas ao estoque", tipo: "longo", obrigatoria: true },
   { id: "fotos", texto: "Link das fotos e registros", tipo: "texto", dica: "Álbum do Drive ou do Marketing" },
   { id: "licoes", texto: "Lições aprendidas e sugestões para a próxima", tipo: "longo", obrigatoria: true },
@@ -55,6 +55,7 @@ const brl = v => (vazia(v) ? "" : Number(v).toLocaleString("pt-BR", { style: "cu
 export const respostaTexto = (q, v) => {
   if (vazia(v)) return "—";
   if (q.tipo === "dinheiro") return brl(v);
+  if (q.tipo === "gastos") return v.map(g => [g.data ? g.data.split("-").reverse().join("/") : "", g.descricao, g.loja, brl(g.valor), g.arquivoNome ? "comprovante anexo" : "sem comprovante"].filter(Boolean).join(" · ")).join(String.fromCharCode(10));
   if (Array.isArray(v)) return v.join(", ");
   return String(v);
 };
@@ -103,8 +104,8 @@ async function logoEmbutida() {
   return logoCache;
 }
 
-export async function gerarDocumentoPdf({ titulo, subtitulo, secoes, rodape }) {
-  return criarPdf({ titulo, subtitulo, secoes, rodape, logo: await logoEmbutida() });
+export async function gerarDocumentoPdf({ titulo, subtitulo, secoes, rodape, anexos }) {
+  return criarPdf({ titulo, subtitulo, secoes, rodape, anexos, logo: await logoEmbutida() });
 }
 
 const arquivo = (pdf, nome) => new File([pdf], nome, { type: "application/pdf" });
@@ -133,8 +134,17 @@ export async function arquivarPlano(acao, user) {
 }
 
 // Final report: what the app already knows (team, attendance, people served, notes) + the answers.
-export async function gerarRelatorioFinal(acao, { presentes, ausentes, respostas, user }) {
+export async function gerarRelatorioFinal(acao, { presentes, ausentes, respostas: comArquivos, user }) {
   const rel = acao.relatorio || {};
+  // receipts: photos become pages at the end of the PDF; PDF receipts go to Documentos next to it
+  const gastos = comArquivos.gastos || [];
+  const { imagemParaPdf } = await import("@/lib/lerComprovante");
+  const anexos = [];
+  for (const [i, g] of gastos.entries()) {
+    if (!g.arquivo?.type?.startsWith("image/")) continue;
+    anexos.push({ titulo: `Comprovante ${i + 1}: ${[g.descricao, g.loja, brl(g.valor)].filter(Boolean).join(" · ")}`, ...(await imagemParaPdf(g.arquivo)) });
+  }
+  const respostas = { ...comArquivos, gastos: gastos.map(({ arquivo, ...g }) => g) };
   const orcado = acao.plano?.orcamento;
   const pdf = await gerarDocumentoPdf({
     titulo: "Relatório Final",
@@ -150,7 +160,8 @@ export async function gerarRelatorioFinal(acao, { presentes, ausentes, respostas
       ] },
       { titulo: "Prestação de contas", linhas: [
         ...(orcado ? [["Orçamento previsto no plano", brl(orcado)]] : []),
-        ...PERGUNTAS_RELATORIO.filter(q => ["receitas", "despesas", "despesas_detalhe", "materiais"].includes(q.id)).map(q => [q.texto, respostaTexto(q, respostas[q.id])]),
+        ...PERGUNTAS_RELATORIO.filter(q => ["receitas", "gastos", "despesas", "materiais"].includes(q.id)).map(q => [q.texto, respostaTexto(q, respostas[q.id])]),
+          ...(anexos.length ? [["Comprovantes", `${anexos.length} ${anexos.length === 1 ? "foto anexada" : "fotos anexadas"} no fim deste relatório`]] : []),
       ] },
       { titulo: "Ocorrências, registros e lições", linhas: [
         // the report goes to Documentos, which every member reads: occurrences stay in RH's confidential panel
@@ -159,10 +170,19 @@ export async function gerarRelatorioFinal(acao, { presentes, ausentes, respostas
       ] },
     ],
     rodape: `Entregue por ${user?.name || "—"} em ${hoje()} · AEF Hub`,
+    anexos,
   });
-  return enviarDocumento(arquivo(pdf, `Relatório Final — ${acao.nome} (${acao.data}).pdf`), {
+  const doc = await enviarDocumento(arquivo(pdf, `Relatório Final — ${acao.nome} (${acao.data}).pdf`), {
     categoria: "acoes", origem: "relatorio_final", acaoId: acao.id, responsavel: user?.name || "", dados: { relatorio: respostas },
   });
+  for (const [i, g] of gastos.entries()) {
+    if (!g.arquivo || g.arquivo.type?.startsWith("image/")) continue;
+    await enviarDocumento(g.arquivo, {
+      nome: `Comprovante ${i + 1} — ${acao.nome} (${acao.data})${g.loja ? ` — ${g.loja}` : ""}.pdf`,
+      categoria: "acoes", origem: "comprovante", acaoId: acao.id, responsavel: user?.name || "",
+    });
+  }
+  return doc;
 }
 
 // An action that did not happen: a cancellation record goes to Documentos (Ações), like the final report.

@@ -5,6 +5,7 @@ import {
   arquivarPlano, avaliarPlano, enviarPlano, faltando, gerarRelatorioFinal, PARECERES, PERGUNTAS_PLANO, PERGUNTAS_RELATORIO,
   PLANO_STATUS, podeAvaliarPlano, respostaTexto, salvarPlano,
 } from "@/data/planos";
+import { GastosEditor, somaGastos } from "@/components/GastosEditor";
 import "../operacoes.css";
 
 const quando = iso => (iso ? new Date(iso).toLocaleDateString("pt-BR") : "");
@@ -31,6 +32,10 @@ export function FormularioPerguntas({ perguntas, respostas, onChange, disabled, 
       {perguntas.map(q => {
         const id = `${prefixo}-${q.id}`;
         const rotulo = <>{q.texto}{q.obrigatoria ? " *" : ""}</>;
+        if (q.tipo === "gastos") {
+          return <GastosEditor key={q.id} idPrefix={id} value={respostas?.[q.id] || []}
+            onChange={lista => onChange({ ...respostas, [q.id]: lista, ...(lista.length ? { despesas: somaGastos(lista) } : {}) })} />;
+        }
         if (q.tipo === "varias") {
           const atual = respostas?.[q.id] || [];
           return (

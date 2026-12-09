@@ -13,7 +13,7 @@ const ROW_RULE = [241, 241, 241];
 const ORG = "ASSOCIAÇÃO AMOR EM FOCO · CNPJ 53.757.788/0001-41";
 
 // logo: { dataUrl, ratio } (width / height) or null for a text header
-export function criarPdf({ titulo, subtitulo, secoes, rodape, logo }) {
+export function criarPdf({ titulo, subtitulo, secoes, rodape, logo, anexos = [] }) {
   const doc = new jsPDF({ unit: "pt", format: "a4", compress: true });
   const W = doc.internal.pageSize.getWidth();
   const H = doc.internal.pageSize.getHeight();
@@ -97,6 +97,20 @@ export function criarPdf({ titulo, subtitulo, secoes, rodape, logo }) {
       }
       y += 5;
     });
+  }
+
+  // attachments (receipt photos): one per page, as big as fits
+  for (const a of anexos) {
+    novaPagina();
+    fonte("bold", 11, TITLE);
+    const t = doc.splitTextToSize(a.titulo || "Anexo", usable);
+    doc.text(t, M, y + 4);
+    y += t.length * 14 + 8;
+    const maxH = BOTTOM - y;
+    const k = Math.min(usable / a.largura, maxH / a.altura);
+    const w = a.largura * k;
+    const h = a.altura * k;
+    doc.addImage(a.dataUrl, "JPEG", M + (usable - w) / 2, y, w, h, undefined, "FAST");
   }
 
   // footer on every page
