@@ -25,7 +25,7 @@ const semAcento = t => (t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, ""
 const catLabel = id => JURIDICO_CATEGORIAS.find(c => c.id === id)?.label || id;
 
 // Small circles with the initials of who opened the document; a check for who confirmed.
-function Leitores({ leituras, nomeDe, max = 6 }) {
+function Leitores({ leituras, nomeDe, fotoDe = () => null, max = 6 }) {
   if (!leituras.length) return null;
   const extra = leituras.length - max;
   return (
@@ -33,7 +33,7 @@ function Leitores({ leituras, nomeDe, max = 6 }) {
       {leituras.slice(0, max).map(l => (
         <span key={l.membroId} className="aef-doc__reader" data-ok={l.confirmadoEm ? "true" : undefined}
           title={`${nomeDe(l.membroId)}: ${l.confirmadoEm ? `confirmou em ${quando(l.confirmadoEm)}` : `abriu em ${quando(l.lidoEm)}`}`}>
-          {getInitials(nomeDe(l.membroId))}
+          {fotoDe(l.membroId) ? <img src={fotoDe(l.membroId)} alt="" loading="lazy" /> : getInitials(nomeDe(l.membroId))}
         </span>
       ))}
       {extra > 0 && <span className="aef-doc__reader aef-doc__reader--more">+{extra}</span>}
@@ -85,6 +85,7 @@ function Juridico({ mobile, user }) {
   }, [upload, editing, viewing, enviando]);
 
   const nomeDe = id => equipe.find(m => m.id === id)?.nome || "Membro";
+  const fotoDe = id => equipe.find(m => m.id === id)?.fotoUrl || null;
   const leiturasDe = useMemo(() => {
     const porDoc = {};
     leituras.forEach(l => { (porDoc[l.documentoId] ||= []).push(l); });
@@ -313,7 +314,7 @@ function Juridico({ mobile, user }) {
                       </div>
                       {(lidas.length > 0 || (doc.obrigatorio && !historico)) && (
                         <div className="aef-doc__read-row">
-                          <Leitores leituras={lidas} nomeDe={nomeDe} />
+                          <Leitores leituras={lidas} nomeDe={nomeDe} fotoDe={fotoDe} />
                           <span className="aef-doc__read-count">
                             {doc.obrigatorio && !historico
                               ? `${confirmaram} de ${equipe.length} confirmaram a leitura`
@@ -496,7 +497,7 @@ function Juridico({ mobile, user }) {
             <div className="aef-doc__who">
               <div>
                 <span className="aef-doc__who-label">Quem leu ({viewingLeituras.length})</span>
-                {viewingLeituras.length ? <Leitores leituras={viewingLeituras} nomeDe={nomeDe} max={12} /> : <span className="aef-doc__read-count">Ninguém ainda.</span>}
+                {viewingLeituras.length ? <Leitores leituras={viewingLeituras} nomeDe={nomeDe} fotoDe={fotoDe} max={12} /> : <span className="aef-doc__read-count">Ninguém ainda.</span>}
               </div>
               {viewing.obrigatorio && viewing.vigente && (
                 <div>

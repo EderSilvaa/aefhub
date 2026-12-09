@@ -307,3 +307,15 @@
 
 /* Phones: chips big enough for a finger */
 @media (max-width: 599px) { .aef-jur__chip { min-height: 40px; } }
+/* foto de perfil de quem leu; quem confirmou ganha um aro verde */
+.aef-doc__reader { overflow: hidden; }
+.aef-doc__reader img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.aef-doc__reader[data-ok="true"]:has(img) { border-color: var(--color-tone-green); }
+/* Celular: nome do documento numa linha inteira, botões embaixo */
+@media (max-width: 40rem) {
+  .aef-jur__viewer-bar { flex-wrap: wrap; }
+  .aef-jur__viewer-title { flex: 1 1 100%; }
+  .aef-jur__viewer-bar > .aef-jur__btn--primary { flex: 1 1 auto; min-height: 44px; }
+  .aef-jur__viewer-bar > .aef-jur__btn--outline { min-height: 44px; }
+  .aef-jur__viewer-bar > .aef-jur__tag { flex: 1 1 auto; }
+}
