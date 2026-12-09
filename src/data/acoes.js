@@ -17,6 +17,8 @@ const demo = supabase ? null : {
     id: `demo-${a.id}`, nome: a.nome, tipo: a.tipo, data: brToIso(a.data), local: null, status: a.status,
     responsavel_id: DEMO_USERS.find(u => u.name === a.responsavel)?.id ?? null, pop: copy(a.pop),
     publico_atendido: null, servido: null, resumo: null, ocorrencias: null, finalizada_em: null, finalizada_por: null,
+    // a Ceia já tem o Plano de Ação enviado há 6 dias, para o demo mostrar a notificação de parecer atrasado
+    ...(a.nome === "Ceia de Natal 2026" ? { plano: {}, plano_status: "enviado", plano_enviado_em: new Date(Date.now() - 6 * 86400000).toISOString() } : {}),
   })),
   participacoes: [],
   feedbacks: [],

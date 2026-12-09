@@ -488,48 +488,74 @@ export function Mural({ mobile, user }) {
   );
 }
 
-// Financeiro's queue: action plans waiting for a review (Regimento, art. 59: up to 5 days).
-function PlanosAguardando({ user }) {
+// Notificações: o que espera uma resposta de quem está logado (hoje, os Planos de Ação
+// aguardando parecer do Financeiro; Regimento, art. 59: até 5 dias). Fica num sino no topo
+// do painel e abre num modal, para o painel não encher de avisos.
+function usePendencias(user) {
   const [planos, setPlanos] = useState([]);
-  const [avaliando, setAvaliando] = useState(null);
-  const [aviso, setAviso] = useState("");
+  const avalia = podeAvaliarPlano(user);
   useEffect(() => {
+    if (!avalia) return undefined;
     let alive = true;
     listAcoes().then(lista => { if (alive) setPlanos(lista.filter(a => a.planoStatus === "enviado")); }).catch(() => {});
     return () => { alive = false; };
-  }, []);
-  if (!planos.length && !aviso) return null;
+  }, [avalia]);
+  return [planos, setPlanos];
+}
+
+function Notificacoes({ user, planos, setPlanos, onClose }) {
+  const [avaliando, setAvaliando] = useState(null);
+  const [aviso, setAviso] = useState("");
+  useEffect(() => {
+    const fechar = e => { if (e.key === "Escape" && !avaliando) onClose(); };
+    window.addEventListener("keydown", fechar);
+    return () => window.removeEventListener("keydown", fechar);
+  }, [avaliando, onClose]);
   const diasDesde = iso => Math.floor((Date.now() - new Date(iso).getTime()) / 86400000);
   return (
-    <section className="aef-dash__panel aef-dash__planos" aria-labelledby="dash-planos">
-      <h2 id="dash-planos" className="aef-dash__h2">Planos de Ação aguardando parecer {planos.length > 0 && <span className="aef-dash__pending">{planos.length}</span>}</h2>
-      {aviso && <p className="aef-dash__hint" role="status">{aviso}</p>}
-      <ul className="aef-dash__planos-list">
-        {planos.map(a => {
-          const dias = a.planoEnviadoEm ? diasDesde(a.planoEnviadoEm) : 0;
-          return (
-            <li key={a.id}>
-              <div>
-                <strong>{a.nome}</strong>
-                <span className="aef-dash__hint">
-                  {a.data}{a.responsavel ? ` · ${a.responsavel}` : ""} · enviado {dias <= 0 ? "hoje" : dias === 1 ? "ontem" : `há ${dias} dias`}
-                  {dias >= 5 && <span className="aef-dash__atrasado"> · prazo de 5 dias vencido</span>}
-                </span>
-              </div>
-              <button type="button" className="aef-dash__btn aef-dash__btn--primary" onClick={() => { setAviso(""); setAvaliando(a); }}>Dar parecer</button>
-            </li>
-          );
-        })}
-      </ul>
+    <div className="aef-ops aef-ops__scrim" onClick={onClose}>
+      <div className="aef-ops__dialog aef-dash__notif" role="dialog" aria-modal="true" aria-labelledby="notif-title" onClick={e => e.stopPropagation()}>
+        <div className="aef-ops__dialog-head">
+          <h2 id="notif-title" className="aef-ops__dialog-title">Notificações</h2>
+          <button type="button" className="aef-ops__btn aef-ops__btn--outline" onClick={onClose} autoFocus>Fechar</button>
+        </div>
+        {aviso && <p className="aef-dash__hint" role="status">{aviso}</p>}
+        {planos.length === 0 ? (
+          <p className="aef-dash__notif-empty">Nada esperando por você agora.</p>
+        ) : (
+          <section aria-labelledby="notif-planos">
+            <h3 id="notif-planos" className="aef-dash__notif-group">Planos de Ação aguardando parecer <span className="aef-dash__pending">{planos.length}</span></h3>
+            <ul className="aef-dash__planos-list">
+              {planos.map(a => {
+                const dias = a.planoEnviadoEm ? diasDesde(a.planoEnviadoEm) : 0;
+                return (
+                  <li key={a.id}>
+                    <div>
+                      <strong>{a.nome}</strong>
+                      <span className="aef-dash__hint">
+                        {a.data}{a.responsavel ? ` · ${a.responsavel}` : ""} · enviado {dias <= 0 ? "hoje" : dias === 1 ? "ontem" : `há ${dias} dias`}
+                        {dias >= 5 && <span className="aef-dash__atrasado"> · prazo de 5 dias vencido</span>}
+                      </span>
+                    </div>
+                    <button type="button" className="aef-dash__btn aef-dash__btn--primary" onClick={() => { setAviso(""); setAvaliando(a); }}>Dar parecer</button>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        )}
+      </div>
       {avaliando && (
-        <ParecerPlano acao={avaliando} user={user} onClose={() => setAvaliando(null)}
-          onDone={(atualizada, problema) => {
-            setAvaliando(null);
-            setPlanos(prev => prev.filter(a => a.id !== atualizada.id));
-            setAviso(problema || `Parecer registrado: ${atualizada.nome}. O plano foi arquivado em Documentos.`);
-          }} />
+        <div onClick={e => e.stopPropagation()}>
+          <ParecerPlano acao={avaliando} user={user} onClose={() => setAvaliando(null)}
+            onDone={(atualizada, problema) => {
+              setAvaliando(null);
+              setPlanos(prev => prev.filter(a => a.id !== atualizada.id));
+              setAviso(problema || `Parecer registrado: ${atualizada.nome}. O plano foi arquivado em Documentos.`);
+            }} />
+        </div>
       )}
-    </section>
+    </div>
   );
 }
 
@@ -607,6 +633,9 @@ export function Dashboard({ setActive, mobile, user }) {
   const [posts, setPosts] = useState(null);
   const [documentos, setDocumentos] = useState(null);
   const [relatorio, setRelatorio] = useState(false);
+  const [planosPendentes, setPlanosPendentes] = usePendencias(user);
+  const [notifAberta, setNotifAberta] = useState(false);
+  const totalNotif = planosPendentes.length;
   useEffect(() => {
     let alive = true;
     listAcoes().then(rows => { if (alive) setAcoes(rows); }).catch(() => {}).finally(() => { if (alive) setCarregando(false); });
@@ -644,13 +673,19 @@ export function Dashboard({ setActive, mobile, user }) {
           <h1 className="aef-dash__title">{saudacao}{firstName ? `, ${firstName}` : ""}</h1>
           <p className="aef-dash__date">{today}</p>
         </div>
-        <button type="button" className="aef-dash__report-btn" onClick={() => setRelatorio(true)}>
-          <Icon name="file" size={15} /> Relatório do setor
-        </button>
+        <div className="aef-dash__header-actions">
+          <button type="button" className="aef-dash__report-btn aef-dash__bell" onClick={() => setNotifAberta(true)}
+            aria-label={totalNotif ? `Notificações: ${totalNotif} ${totalNotif === 1 ? "pendente" : "pendentes"}` : "Notificações"}>
+            <Icon name="bell" size={17} strokeWidth={2} />
+            {totalNotif > 0 && <span className="aef-dash__bell-count" aria-hidden="true">{totalNotif > 9 ? "9+" : totalNotif}</span>}
+          </button>
+          <button type="button" className="aef-dash__report-btn" onClick={() => setRelatorio(true)}>
+            <Icon name="file" size={15} /> Relatório do setor
+          </button>
+        </div>
       </header>
+      {notifAberta && <Notificacoes user={user} planos={planosPendentes} setPlanos={setPlanosPendentes} onClose={() => setNotifAberta(false)} />}
       {relatorio && <RelatorioSetor user={user} onClose={() => setRelatorio(false)} />}
-
-      {podeAvaliarPlano(user) && <PlanosAguardando user={user} />}
 
       <div className={pode("financeiro") ? "aef-dash__top" : "aef-dash__top aef-dash__top--solo"}>
         {pode("financeiro") && (
