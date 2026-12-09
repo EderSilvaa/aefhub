@@ -327,7 +327,7 @@ export function RHNetwork({ mobile, members = [], user, acessos = null }) {
   const cabecalho = (
     <div className="aef-rh__head aef-rh__head--pessoas">
       <div>
-        <h1 className="aef-rh__title">Pessoas</h1>
+        <h1 className="aef-rh__title">Rede AEF</h1>
         <p className="aef-rh__desc">Voluntários, membros e empresas que caminham com a AEF.</p>
       </div>
       {botaoCriar}

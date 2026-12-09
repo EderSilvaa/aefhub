@@ -4,7 +4,6 @@ import { useEffect, useState } from "react";
 import { Icon } from "@/components/Icon";
 import { ACCESS_PROFILES, NAV_ITEMS, normalizeEmail, sanitizeAllowedModules } from "@/lib/access";
 import { desdeLabel, tempoDeCasa } from "@/data/membros";
-import { C, FONT_BODY, FONT_DISPLAY } from "@/lib/theme";
 
 export function createAccessDraft(user) {
   return {
@@ -112,16 +111,16 @@ export function Acessos({ currentUser, users, onSaveUser, onToggleUserStatus, on
   const handleSave = async () => {
     if (!draft.name.trim() || !draft.email.trim()) {
       setFeedback("Preencha nome e e-mail antes de salvar.");
-      return;
+      return false;
     }
     if (!draft.allowedModules.length) {
       setFeedback("Selecione pelo menos um módulo liberado.");
-      return;
+      return false;
     }
     const duplicate = users.find(item => normalizeEmail(item.email) === normalizeEmail(draft.email) && item.id !== draft.id);
     if (duplicate) {
       setFeedback("Já existe um usuário com este e-mail.");
-      return;
+      return false;
     }
     const wasCreating = creating;
     setSaving(true);
@@ -129,13 +128,14 @@ export function Acessos({ currentUser, users, onSaveUser, onToggleUserStatus, on
     setSaving(false);
     if (result && !result.ok) {
       setFeedback(result.message);
-      return;
+      return false;
     }
     setCreating(false);
     if (result?.id) setSelectedId(result.id);
     setFeedback(remote && wasCreating
       ? "Acesso liberado. A pessoa já pode entrar com a conta Google deste e-mail."
       : "Acesso salvo com sucesso.");
+    return true;
   };
 
   const handleToggle = async () => {
@@ -147,230 +147,131 @@ export function Acessos({ currentUser, users, onSaveUser, onToggleUserStatus, on
     const result = await onToggleUserStatus(selectedUser.id);
     setSaving(false);
     if (result && !result.ok) setFeedback(result.message);
+    else setFeedback(selectedUser.active ? "Acesso desativado." : "Acesso reativado.");
   };
 
+  // the editor opens as a sheet over the list (bottom sheet on phones)
+  const [aberto, setAberto] = useState(false);
+  const abrir = user => { if (user) startEdit(user); else startCreate(); setAberto(true); };
+  const fechar = () => { setAberto(false); setCreating(false); };
+  useEffect(() => {
+    if (!aberto) return undefined;
+    const esc = e => { if (e.key === "Escape") fechar(); };
+    window.addEventListener("keydown", esc);
+    return () => window.removeEventListener("keydown", esc);
+  }, [aberto]); // eslint-disable-line react-hooks/exhaustive-deps
+  // close only on success; on a problem the message shows inside the sheet
+  const salvar = async () => { if (await handleSave()) setAberto(false); };
+  const padrao = ACCESS_PROFILES[draft.profileId]?.modules || ["dashboard"];
+  const personalizado = JSON.stringify([...draft.allowedModules].sort()) !== JSON.stringify([...padrao].sort());
+  const iniciais = nome => nome.split(/\s+/).filter(Boolean).map(x => x[0]).slice(0, 2).join("").toUpperCase();
+  const campo = (label, key, props = {}) => (
+    <label className="aef-acc__campo">
+      <span>{label}</span>
+      <input className="aef-rh__input" value={draft[key]} onChange={e => setDraft(prev => ({ ...prev, [key]: e.target.value }))} {...props} />
+    </label>
+  );
+
   return (
-    <div>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 16, marginBottom: 22, flexWrap: "wrap" }}>
-        <div>
-          <div style={{ fontFamily: FONT_DISPLAY, fontSize: 28, color: C.text, marginBottom: 6 }}>Central de Acessos</div>
-          <div style={{ color: C.textSecondary, fontSize: 14, maxWidth: 760, lineHeight: 1.6 }}>
-            {remote
-              ? "Quem está nesta lista e ativo entra no AEF Hub com a conta Google do e-mail cadastrado, vendo só os módulos liberados."
-              : "Modo de demonstração: as mudanças aqui ficam só neste navegador."}
-          </div>
+    <div className="aef-acc">
+      <div className="aef-rh__busca">
+        <div className="aef-rh__search">
+          <span className="aef-rh__search-icon" aria-hidden="true"><Icon name="search" size={15} /></span>
+          <input className="aef-rh__input" type="search" value={search} onChange={e => setSearch(e.target.value)} placeholder="Buscar por nome, e-mail ou perfil…" aria-label="Buscar acesso" />
         </div>
-        <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-          <button onClick={startCreate} style={{ background: C.red, color: C.white, border: "none", borderRadius: 10, padding: "12px 16px", fontSize: 13, fontWeight: 600, cursor: "pointer" }}>
-            Novo usuário
-          </button>
-          {!remote && (
-          <button onClick={() => { onResetUsers(); setFeedback("Lista restaurada para o padrão."); }} style={{ background: C.white, color: C.text, border: `1px solid ${C.border}`, borderRadius: 10, padding: "12px 16px", fontSize: 13, fontWeight: 600, cursor: "pointer" }}>
-            Restaurar padrão
-          </button>
-          )}
-        </div>
+        <button type="button" className="aef-rh__btn aef-rh__btn--primary aef-acc__novo" onClick={() => abrir(null)}>
+          <Icon name="plus" size={15} /> Novo acesso
+        </button>
       </div>
+      <p className="aef-acc__nota">
+        {remote
+          ? "Quem está ativo aqui entra no Hub com a conta Google do e-mail cadastrado e vê só os módulos liberados."
+          : <>Modo de demonstração: as mudanças ficam só neste navegador. <button type="button" className="aef-rh__btn aef-rh__btn--link" onClick={() => { onResetUsers(); setFeedback("Lista restaurada para o padrão."); }}>Restaurar padrão</button></>}
+      </p>
 
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))", gap: 14, marginBottom: 20 }}>
-        {[
-          { label: "Usuários cadastrados", value: String(users.length) },
-          { label: "Usuários ativos", value: String(activeUsers) },
-          { label: "Perfis em uso", value: String(new Set(users.map(item => item.profileId)).size) },
-          { label: "Acessos personalizados", value: String(customAccessCount) },
-        ].map(card => (
-          <div key={card.label} style={{ background: C.surface, border: `1px solid ${C.border}`, borderRadius: 16, padding: "16px 18px" }}>
-            <div style={{ color: C.textTertiary, fontSize: 11, letterSpacing: 1.2, textTransform: "uppercase", marginBottom: 10 }}>{card.label}</div>
-            <div style={{ fontFamily: FONT_DISPLAY, fontSize: 28, color: C.text }}>{card.value}</div>
-          </div>
+      {feedback && !aberto && <p className="aef-acc__aviso" role="status">{feedback}</p>}
+
+      <div className="aef-rh__results"><span>{activeUsers} de {users.length} com acesso ativo</span></div>
+      <ul className="aef-rh__panel aef-acc__lista">
+        {filteredUsers.map(item => (
+          <li key={item.id}>
+            <button type="button" className="aef-acc__item" onClick={() => abrir(item)} aria-label={`Editar acesso de ${item.name}`}>
+              <span className="aef-acc__avatar" aria-hidden="true">{item.fotoUrl ? <img src={item.fotoUrl} alt="" /> : iniciais(item.name)}</span>
+              <span className="aef-acc__quem">
+                <span className="aef-acc__nome">{item.name}{ehAniversario(item.aniversario) && <> <ChapeuAniversario size={14} title={`Hoje é aniversário de ${item.name}!`} /></>}</span>
+                <span className="aef-acc__email">{item.email}</span>
+              </span>
+              <span className="aef-acc__perfil">{ACCESS_PROFILES[item.profileId]?.label || item.profileId}</span>
+              <span className="aef-acc__status" data-ativo={item.active ? "sim" : "nao"}>{item.active ? "Ativo" : "Inativo"}</span>
+              <Icon name="chevronRight" size={16} />
+            </button>
+          </li>
         ))}
-      </div>
+        {!filteredUsers.length && <li className="aef-acc__vazio">Ninguém encontrado com essa busca.</li>}
+      </ul>
 
-      {feedback && (
-        <div style={{ marginBottom: 18, padding: "12px 14px", borderRadius: 12, background: "#FFF7ED", border: "1px solid rgba(180,83,9,0.22)", color: "#9A3412", fontSize: 13, fontWeight: 600 }}>
-          {feedback}
+      {aberto && (
+        <div className="aef-rh__sheet-scrim" onClick={fechar}>
+          <div className="aef-rh__sheet" role="dialog" aria-modal="true" aria-labelledby="acc-titulo" onClick={e => e.stopPropagation()}>
+            <div className="aef-rh__sheet-head">
+              <div>
+                <h2 id="acc-titulo" className="aef-rh__h2">{creating ? "Novo acesso" : selectedUser?.name}</h2>
+                {!creating && selectedUser?.noAmorDesde && <p className="aef-acc__sub">{tempoDeCasa(selectedUser.noAmorDesde)} de casa · desde {desdeLabel(selectedUser.noAmorDesde)}</p>}
+              </div>
+              <button type="button" className="aef-rh__btn aef-rh__btn--link" onClick={fechar}>Fechar</button>
+            </div>
+            <div className="aef-rh__sheet-body">
+              {feedback && <p className="aef-acc__aviso" role="alert">{feedback}</p>}
+              <section className="aef-acc__grupo">
+                <h3>Dados</h3>
+                <div className="aef-acc__campos">
+                  {campo("Nome completo", "name", { placeholder: "Ex.: Júlia Souza" })}
+                  {campo("E-mail (conta Google)", "email", { type: "email", placeholder: "julia@amoremfoco.org" })}
+                  {campo("Cargo", "position", { placeholder: "Ex.: Coordenadora Financeira" })}
+                  {campo("Área", "department", { placeholder: "Ex.: Financeiro" })}
+                  {!remote && campo("Senha (só no modo demonstração)", "password")}
+                </div>
+              </section>
+              <section className="aef-acc__grupo">
+                <h3>Perfil de acesso</h3>
+                <select className="aef-rh__input aef-acc__select" value={draft.profileId} onChange={e => handleProfileChange(e.target.value)} aria-label="Perfil de acesso">
+                  {Object.entries(ACCESS_PROFILES).map(([id, profile]) => <option key={id} value={id}>{profile.label}</option>)}
+                </select>
+              </section>
+              <section className="aef-acc__grupo">
+                <div className="aef-acc__grupo-head">
+                  <h3>Módulos que vê</h3>
+                  {personalizado && <button type="button" className="aef-rh__btn aef-rh__btn--link" onClick={() => setDraft(prev => ({ ...prev, allowedModules: [...padrao] }))}>Voltar ao padrão do perfil</button>}
+                </div>
+                <div className="aef-acc__modulos">
+                  {NAV_ITEMS.map(item => {
+                    const on = draft.allowedModules.includes(item.id);
+                    return (
+                      <button key={item.id} type="button" className="aef-acc__modulo" aria-pressed={on} onClick={() => toggleModule(item.id)}>
+                        <Icon name={item.icon} size={15} /> {item.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </section>
+              {!creating && selectedUser && (
+                <section className="aef-acc__grupo aef-acc__perigo">
+                  <button type="button" className="aef-rh__btn aef-rh__btn--link" disabled={saving} onClick={handleToggle}>
+                    {selectedUser.active ? "Desativar este acesso" : "Reativar este acesso"}
+                  </button>
+                  <span>{selectedUser.active ? "A pessoa deixa de entrar no Hub. Dá para reativar depois." : "A pessoa volta a entrar no Hub."}</span>
+                </section>
+              )}
+            </div>
+            <div className="aef-rh__sheet-foot">
+              <button type="button" className="aef-rh__btn aef-rh__btn--outline" onClick={fechar}>Cancelar</button>
+              <button type="button" className="aef-rh__btn aef-rh__btn--primary" disabled={saving} aria-busy={saving} onClick={salvar}>
+                {saving ? "Salvando…" : creating ? "Liberar acesso" : "Salvar"}
+              </button>
+            </div>
+          </div>
         </div>
       )}
-
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 340px), 1fr))", gap: 20, alignItems: "start" }}>
-        <div style={{ background: C.surface, border: `1px solid ${C.border}`, borderRadius: 18, overflow: "hidden" }}>
-          <div style={{ padding: "16px 18px", borderBottom: `1px solid ${C.borderLight}` }}>
-            <div style={{ fontSize: 12, fontWeight: 700, color: C.textTertiary, letterSpacing: 1.2, textTransform: "uppercase", marginBottom: 10 }}>Diretório de usuários</div>
-            <input
-              value={search}
-              onChange={e => setSearch(e.target.value)}
-              placeholder="Buscar por nome, e-mail ou perfil…"
-              style={{ width: "100%", padding: "12px 14px", borderRadius: 10, border: `1px solid ${C.border}`, background: C.bg, fontSize: 13, fontFamily: FONT_BODY, boxSizing: "border-box" }}
-            />
-          </div>
-          <div style={{ maxHeight: 620, overflowY: "auto", padding: 10 }}>
-            {filteredUsers.map(item => {
-              const selected = item.id === selectedId && !creating;
-              return (
-                <button
-                  key={item.id}
-                  onClick={() => startEdit(item)}
-                  style={{
-                    width: "100%", textAlign: "left", border: selected ? `1px solid ${C.red}` : `1px solid ${C.border}`,
-                    background: selected ? "#FFF5F5" : C.white, borderRadius: 14, padding: "14px 14px 12px",
-                    marginBottom: 10, cursor: "pointer",
-                  }}
-                >
-                  <div style={{ display: "flex", justifyContent: "space-between", gap: 10, alignItems: "flex-start" }}>
-                    <div>
-                      <div style={{ fontSize: 14, fontWeight: 700, color: C.text, marginBottom: 4 }}>{item.name}{ehAniversario(item.aniversario) && <> <ChapeuAniversario size={15} title={`Hoje é aniversário de ${item.name}!`} /></>}</div>
-                      <div style={{ fontSize: 12, color: C.textSecondary, marginBottom: 6 }}>{item.email}</div>
-                    </div>
-                    <span style={{
-                      background: item.active ? "rgba(22,163,74,0.12)" : "rgba(148,163,184,0.15)",
-                      color: item.active ? "#166534" : "#475569",
-                      padding: "4px 8px", borderRadius: 999, fontSize: 10, fontWeight: 700, letterSpacing: 0.7, textTransform: "uppercase",
-                    }}>
-                      {item.active ? "Ativo" : "Inativo"}
-                    </span>
-                  </div>
-                  <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 8 }}>
-                    <span style={{ fontSize: 11, color: C.red, background: "#FFF1F2", borderRadius: 999, padding: "4px 8px", fontWeight: 600 }}>{ACCESS_PROFILES[item.profileId]?.label || item.profileId}</span>
-                    <span style={{ fontSize: 11, color: C.textSecondary, background: C.bg, borderRadius: 999, padding: "4px 8px", fontWeight: 600 }}>{item.department}</span>
-                    {item.noAmorDesde && (
-                      <span title={`No Amor em Foco desde ${desdeLabel(item.noAmorDesde)}`} style={{ fontSize: 11, color: "#fff", background: C.red, borderRadius: 999, padding: "4px 8px", fontWeight: 600 }}>{tempoDeCasa(item.noAmorDesde)} de casa</span>
-                    )}
-                  </div>
-                  <div style={{ fontSize: 12, color: C.textSecondary }}>{item.position || "Sem cargo definido"}</div>
-                </button>
-              );
-            })}
-            {!filteredUsers.length && (
-              <div style={{ padding: 18, color: C.textSecondary, fontSize: 13 }}>Nenhum usuário encontrado para essa busca.</div>
-            )}
-          </div>
-        </div>
-
-        <div style={{ background: C.surface, border: `1px solid ${C.border}`, borderRadius: 18, padding: 22 }}>
-          <div style={{ display: "flex", justifyContent: "space-between", gap: 12, alignItems: "flex-start", marginBottom: 18, flexWrap: "wrap" }}>
-            <div>
-              <div style={{ fontFamily: FONT_DISPLAY, fontSize: 24, color: C.text, marginBottom: 4 }}>
-                {creating ? "Novo usuário" : selectedUser ? selectedUser.name : "Configurar acesso"}
-              </div>
-              <div style={{ color: C.textSecondary, fontSize: 13 }}>
-                {creating ? "Defina o perfil inicial e os módulos liberados." : "Ajuste perfil, área, status e módulos liberados para esse usuário."}
-              </div>
-            </div>
-            {!creating && selectedUser && (
-              <button
-                onClick={handleToggle}
-                disabled={saving}
-                style={{
-                  background: selectedUser.active ? "rgba(148,163,184,0.12)" : "rgba(22,163,74,0.12)",
-                  color: selectedUser.active ? "#475569" : "#166534",
-                  border: "none", borderRadius: 10, padding: "11px 14px", fontSize: 12, fontWeight: 700, cursor: "pointer",
-                }}
-              >
-                {selectedUser.active ? "Desativar usuário" : "Reativar usuário"}
-              </button>
-            )}
-          </div>
-
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 220px), 1fr))", gap: 14 }}>
-            {[
-              { label: "Nome completo", key: "name", type: "text", placeholder: "Ex.: Júlia Souza" },
-              { label: "E-mail", key: "email", type: "email", placeholder: "julia@amoremfoco.org" },
-              { label: "Senha temporária", key: "password", type: "text", placeholder: "amor123" },
-              { label: "Cargo", key: "position", type: "text", placeholder: "Coordenadora Financeira" },
-              { label: "Área", key: "department", type: "text", placeholder: "Financeiro" },
-              { label: "Telefone", key: "phone", type: "text", placeholder: "(91) 9 0000-0000" },
-              { label: "Cidade", key: "city", type: "text", placeholder: "Belém, PA" },
-            ].filter(field => !(remote && field.key === "password")).map(field => (
-              <div key={field.key}>
-                <div style={{ fontSize: 12, fontWeight: 600, color: C.textSecondary, marginBottom: 8 }}>{field.label}</div>
-                <input
-                  type={field.type}
-                  value={draft[field.key]}
-                  placeholder={field.placeholder}
-                  onChange={e => setDraft(prev => ({ ...prev, [field.key]: e.target.value }))}
-                  style={{ width: "100%", padding: "12px 13px", borderRadius: 10, border: `1px solid ${C.border}`, background: C.bg, fontSize: 13, fontFamily: FONT_BODY, boxSizing: "border-box" }}
-                />
-              </div>
-            ))}
-          </div>
-
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 220px), 1fr))", gap: 14, marginTop: 16 }}>
-            <div>
-              <div style={{ fontSize: 12, fontWeight: 600, color: C.textSecondary, marginBottom: 8 }}>Perfil</div>
-              <select
-                value={draft.profileId}
-                onChange={e => handleProfileChange(e.target.value)}
-                style={{ width: "100%", padding: "12px 13px", borderRadius: 10, border: `1px solid ${C.border}`, background: C.bg, fontSize: 13, fontFamily: FONT_BODY }}
-              >
-                {Object.entries(ACCESS_PROFILES).map(([id, profile]) => (
-                  <option key={id} value={id}>{profile.label}</option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <div style={{ fontSize: 12, fontWeight: 600, color: C.textSecondary, marginBottom: 8 }}>Status</div>
-              <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "12px 13px", borderRadius: 10, border: `1px solid ${C.border}`, background: C.bg }}>
-                <input
-                  type="checkbox"
-                  checked={draft.active}
-                  onChange={e => setDraft(prev => ({ ...prev, active: e.target.checked }))}
-                />
-                <span style={{ fontSize: 13, color: C.text }}>{draft.active ? "Usuário ativo" : "Usuário inativo"}</span>
-              </div>
-            </div>
-          </div>
-
-          <div style={{ marginTop: 20 }}>
-            <div style={{ display: "flex", justifyContent: "space-between", gap: 10, alignItems: "center", marginBottom: 10, flexWrap: "wrap" }}>
-              <div>
-                <div style={{ fontSize: 12, fontWeight: 700, color: C.textSecondary }}>Módulos liberados</div>
-                <div style={{ fontSize: 12, color: C.textTertiary }}>Mantenha o padrão do perfil ou personalize o acesso de cada usuário.</div>
-              </div>
-              <button
-                onClick={() => setDraft(prev => ({ ...prev, allowedModules: [...(ACCESS_PROFILES[prev.profileId]?.modules || ["dashboard"])] }))}
-                style={{ background: C.white, color: C.text, border: `1px solid ${C.border}`, borderRadius: 10, padding: "9px 12px", fontSize: 12, fontWeight: 600, cursor: "pointer" }}
-              >
-                Usar padrão do perfil
-              </button>
-            </div>
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 160px), 1fr))", gap: 10 }}>
-              {NAV_ITEMS.map(item => (
-                <label key={item.id} style={{ display: "flex", alignItems: "center", gap: 10, padding: "11px 12px", borderRadius: 12, border: `1px solid ${C.border}`, background: draft.allowedModules.includes(item.id) ? "#FFF5F5" : C.bg, cursor: "pointer" }}>
-                  <input
-                    type="checkbox"
-                    checked={draft.allowedModules.includes(item.id)}
-                    onChange={() => toggleModule(item.id)}
-                  />
-                  <Icon name={item.icon} size={16} color={draft.allowedModules.includes(item.id) ? C.red : C.textSecondary} />
-                  <span style={{ fontSize: 13, fontWeight: 600, color: C.text }}>{item.label}</span>
-                </label>
-              ))}
-            </div>
-          </div>
-
-          <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: 22 }}>
-            <button onClick={handleSave} disabled={saving} aria-busy={saving} style={{ background: C.red, color: C.white, border: "none", borderRadius: 10, padding: "12px 16px", fontSize: 13, fontWeight: 700, cursor: saving ? "wait" : "pointer", opacity: saving ? 0.6 : 1 }}>
-              {saving ? "Salvando…" : creating ? "Criar usuário" : "Salvar alterações"}
-            </button>
-            <button
-              onClick={() => {
-                if (creating) {
-                  const firstUser = users[0] || null;
-                  setCreating(false);
-                  setSelectedId(firstUser?.id || null);
-                  setDraft(createAccessDraft(firstUser));
-                } else if (selectedUser) {
-                  setDraft(createAccessDraft(selectedUser));
-                }
-                setFeedback("");
-              }}
-              style={{ background: C.white, color: C.text, border: `1px solid ${C.border}`, borderRadius: 10, padding: "12px 16px", fontSize: 13, fontWeight: 700, cursor: "pointer" }}
-            >
-              Cancelar
-            </button>
-          </div>
-        </div>
-      </div>
     </div>
   );
 }
