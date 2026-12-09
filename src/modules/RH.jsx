@@ -145,7 +145,7 @@ const REDE_PAGE = 30;
 const REDE_TIPOS = {
   voluntarios: { label: "Voluntários", busca: "Buscar voluntário por nome, área ou formação…", vazio: "Nenhum voluntário encontrado" },
   membros: { label: "Membros", busca: "Buscar membro por nome, e-mail ou cargo…", vazio: "Nenhum membro encontrado" },
-  parceiros: { label: "Empresas e parceiros", busca: "Buscar empresa, segmento ou contato…", vazio: "Nenhuma empresa encontrada" },
+  parceiros: { label: "Empresas e parceiros", curto: "Empresas", busca: "Buscar empresa, segmento ou contato…", vazio: "Nenhuma empresa encontrada" },
 };
 const VOLUNTARIO_STATUS = [["todos", "Todos"], ["site", "Novos do site"], ["novo", "Novos"], ["ativo", "Ativos"], ["inativo", "Inativos"], ["penalizado", "Penalizados"]];
 const novoDoSite = person => person.origem === "site" && statusDoVoluntario(person) === "novo";
@@ -278,6 +278,29 @@ export function RHNetwork({ mobile, members = [], user, acessos = null }) {
     const auto = ["Destaque", "Proativo", "Pontual", "Costuma atrasar", "Faltas"];
     return [...auto.filter(a => lista.includes(a)), ...lista.filter(t => !auto.includes(t)).sort((a, b) => a.localeCompare(b))];
   })();
+  const [filtrosAbertos, setFiltrosAbertos] = useState(false);
+  useEffect(() => {
+    if (!filtrosAbertos) return undefined;
+    const esc = e => { if (e.key === "Escape") setFiltrosAbertos(false); };
+    window.addEventListener("keydown", esc);
+    return () => window.removeEventListener("keydown", esc);
+  }, [filtrosAbertos]);
+  const escolherStatus = value => { setStatusFilter(prev => (prev === value ? "todos" : value)); setLimit(REDE_PAGE); };
+  const escolherGrupo = value => { setFilter(prev => (prev === value ? "Todos" : value)); setLimit(REDE_PAGE); };
+  const tituloGrupo = entityType === "parceiros" ? "Segmento" : entityType === "membros" ? "Departamento" : "Área";
+  const statusOpcoes = entityType === "voluntarios" ? VOLUNTARIO_STATUS.filter(([v]) => v !== "todos")
+    : entityType === "parceiros" ? Object.entries(PARCEIRO_STATUS).map(([v, cfg]) => [v, cfg.label]) : [];
+  const gruposFiltro = [
+    statusOpcoes.length && { titulo: entityType === "parceiros" ? "Vínculo" : "Status", opcoes: statusOpcoes, ativo: v => statusFilter === v, escolher: escolherStatus },
+    filters.length > 2 && { titulo: tituloGrupo, opcoes: filters.filter(f => f !== "Todos").map(f => [f, f]), ativo: v => filter === v, escolher: escolherGrupo },
+    tagsEmUso.length > 0 && { titulo: "Tags", varios: true, opcoes: tagsEmUso.map(t => [t, t]), ativo: t => tagsFiltro.includes(t), escolher: t => alternarTag(t) },
+  ].filter(Boolean);
+  const ativos = [
+    statusFilter !== "todos" && { key: "s", label: statusOpcoes.find(([v]) => v === statusFilter)?.[1] || statusFilter, tirar: () => setStatusFilter("todos") },
+    filter !== "Todos" && { key: "g", label: filter, tirar: () => setFilter("Todos") },
+    ...tagsFiltro.map(t => ({ key: `t-${t}`, label: t, tirar: () => alternarTag(t) })),
+  ].filter(Boolean);
+  const clearFiltersOnly = () => { setFilter("Todos"); setStatusFilter("todos"); setTagsFiltro([]); setLimit(REDE_PAGE); };
   const alternarTag = t => { setTagsFiltro(prev => (prev.includes(t) ? prev.filter(x => x !== t) : [...prev, t])); setLimit(REDE_PAGE); };
 
   const changeType = value => { setCriando(false); setParceiroAberto(null); setEntityType(value); setFilter("Todos"); setStatusFilter("todos"); setSearch(""); setTagsFiltro([]); setLimit(REDE_PAGE); };
@@ -285,10 +308,10 @@ export function RHNetwork({ mobile, members = [], user, acessos = null }) {
   const clearFilters = () => { setFilter("Todos"); setStatusFilter("todos"); setSearch(""); setTagsFiltro([]); setLimit(REDE_PAGE); };
 
   const segmentos = (
-    <nav className="aef-rh__segments aef-rh__segments--wide aef-rh__segments--sub" aria-label="Pessoas">
+    <nav className="aef-rh__segments aef-rh__segments--wide aef-rh__segments--pessoas" aria-label="Pessoas">
       {Object.entries(REDE_TIPOS).map(([value, cfg]) => (
         <button key={value} type="button" className="aef-rh__segment" aria-pressed={entityType === value} onClick={() => changeType(value)}>
-          {cfg.label}<span className="aef-rh__segment-count">{lists[value].all.length}</span>
+          {cfg.curto || cfg.label}<span className="aef-rh__segment-count">{lists[value].all.length}</span>
         </button>
       ))}
       {acessos && (
@@ -296,23 +319,26 @@ export function RHNetwork({ mobile, members = [], user, acessos = null }) {
       )}
     </nav>
   );
-  if (entityType === "acessos" && acessos) return <div>{segmentos}{acessos}</div>;
+  const botaoCriar = canEditVolunteers && (entityType === "voluntarios" || entityType === "parceiros") && (
+    entityType === "voluntarios"
+      ? <button type="button" aria-expanded={criando} className="aef-rh__btn aef-rh__btn--primary" onClick={() => setCriando(value => !value)}><span aria-hidden="true"><Icon name="plus" size={15} /></span>{mobile ? "Novo" : "Novo voluntário"}</button>
+      : <button type="button" aria-expanded={!!parceiroAberto && !parceiroAberto.id} className="aef-rh__btn aef-rh__btn--primary" onClick={() => setParceiroAberto(prev => (prev && !prev.id ? null : {}))}><span aria-hidden="true"><Icon name="plus" size={15} /></span>{mobile ? "Nova" : "Nova empresa"}</button>
+  );
+  const cabecalho = (
+    <div className="aef-rh__head aef-rh__head--pessoas">
+      <div>
+        <h1 className="aef-rh__title">Pessoas</h1>
+        <p className="aef-rh__desc">Voluntários, membros e empresas que caminham com a AEF.</p>
+      </div>
+      {botaoCriar}
+    </div>
+  );
+  if (entityType === "acessos" && acessos) return <div>{cabecalho}{segmentos}{acessos}</div>;
 
   return (
     <div>
+      {cabecalho}
       {segmentos}
-      <div className="aef-rh__head">
-        <div>
-          <h1 className="aef-rh__title">Rede Amor em Foco</h1>
-          <p className="aef-rh__desc">Voluntários, membros, empresas e instituições que constroem a história da organização.</p>
-        </div>
-        {canEditVolunteers && entityType === "parceiros" && (
-          <button type="button" aria-label="Nova empresa" aria-expanded={!!parceiroAberto && !parceiroAberto.id} className="aef-rh__btn aef-rh__btn--primary" onClick={() => setParceiroAberto(prev => (prev && !prev.id ? null : {}))}><span aria-hidden="true"><Icon name="plus" size={15} /></span>{!mobile && "Nova empresa"}</button>
-        )}
-        {canEditVolunteers && entityType === "voluntarios" && (
-          <button type="button" aria-label="Novo voluntário" aria-expanded={criando} className="aef-rh__btn aef-rh__btn--primary" onClick={() => setCriando(value => !value)}><span aria-hidden="true"><Icon name="plus" size={15} /></span>{!mobile && "Novo voluntário"}</button>
-        )}
-      </div>
 
       {parceiroAberto && entityType === "parceiros" && (
         <ParceiroForm key={parceiroAberto.id || "nova"} inicial={parceiroAberto} segmentos={[...new Set(parceiros.map(item => item.segmento).filter(Boolean))].sort()}
@@ -334,36 +360,48 @@ export function RHNetwork({ mobile, members = [], user, acessos = null }) {
         </div>
       )}
 
-      <div className="aef-rh__panel aef-rh__toolbar">
+      <div className="aef-rh__busca">
         <div className="aef-rh__search">
           <span className="aef-rh__search-icon" aria-hidden="true"><Icon name="search" size={15} /></span>
           <input className="aef-rh__input" type="search" aria-label={REDE_TIPOS[entityType].busca} value={search} onChange={event => { setSearch(event.target.value); setLimit(REDE_PAGE); }} placeholder={REDE_TIPOS[entityType].busca} />
         </div>
-        {entityType === "parceiros" && (
-          <div className="aef-rh__chips" role="group" aria-label="Filtrar por vínculo">
-            <span className="aef-rh__chips-label" aria-hidden="true">Vínculo</span>
-            {[["todos", "Todos"], ...Object.entries(PARCEIRO_STATUS).map(([value, cfg]) => [value, cfg.label])].map(([value, label]) => <button key={value} type="button" className="aef-rh__chip" aria-pressed={statusFilter === value} onClick={() => { setStatusFilter(value); setLimit(REDE_PAGE); }}>{label}</button>)}
-          </div>
-        )}
-        {entityType === "voluntarios" && (
-          <div className="aef-rh__chips" role="group" aria-label="Filtrar por status">
-            <span className="aef-rh__chips-label" aria-hidden="true">Status</span>
-            {VOLUNTARIO_STATUS.map(([value, label]) => <button key={value} type="button" className="aef-rh__chip" aria-pressed={statusFilter === value} onClick={() => { setStatusFilter(value); setLimit(REDE_PAGE); }}>{label}</button>)}
-          </div>
-        )}
-        {filters.length > 2 && (
-          <div className="aef-rh__chips" role="group" aria-label={entityType === "parceiros" ? "Filtrar por segmento" : entityType === "membros" ? "Filtrar por departamento" : "Filtrar por área"}>
-            <span className="aef-rh__chips-label" aria-hidden="true">{entityType === "parceiros" ? "Segmento" : entityType === "membros" ? "Departamento" : "Área"}</span>
-            {filters.map(item => <button key={item} type="button" className="aef-rh__chip" aria-pressed={filter === item} onClick={() => changeFilter(item)}>{item}</button>)}
-          </div>
-        )}
-        {tagsEmUso.length > 0 && (
-          <div className="aef-rh__chips" role="group" aria-label="Filtrar por tag (pode escolher várias)">
-            <span className="aef-rh__chips-label" aria-hidden="true">Tags</span>
-            {tagsEmUso.map(t => <button key={t} type="button" className="aef-rh__chip" aria-pressed={tagsFiltro.includes(t)} onClick={() => alternarTag(t)}>{t}</button>)}
-          </div>
+        {gruposFiltro.length > 0 && (
+          <button type="button" className="aef-rh__btn aef-rh__btn--outline aef-rh__filtros-btn" aria-expanded={filtrosAbertos} onClick={() => setFiltrosAbertos(true)}>
+            <Icon name="filter" size={15} /> Filtros{ativos.length > 0 && <span className="aef-rh__filtros-conta">{ativos.length}</span>}
+          </button>
         )}
       </div>
+      {ativos.length > 0 && (
+        <div className="aef-rh__ativos" aria-label="Filtros ativos">
+          {ativos.map(a => (
+            <button key={a.key} type="button" className="aef-rh__ativo" aria-label={`Tirar filtro ${a.label}`} onClick={a.tirar}>{a.label} <span aria-hidden="true">×</span></button>
+          ))}
+        </div>
+      )}
+      {filtrosAbertos && (
+        <div className="aef-rh__sheet-scrim" onClick={() => setFiltrosAbertos(false)}>
+          <div className="aef-rh__sheet" role="dialog" aria-modal="true" aria-labelledby="rh-filtros-t" onClick={e => e.stopPropagation()}>
+            <div className="aef-rh__sheet-head">
+              <h2 id="rh-filtros-t" className="aef-rh__h2">Filtros</h2>
+              <button type="button" className="aef-rh__btn aef-rh__btn--link" onClick={() => setFiltrosAbertos(false)}>Fechar</button>
+            </div>
+            <div className="aef-rh__sheet-body">
+              {gruposFiltro.map(g => (
+                <fieldset key={g.titulo} className="aef-rh__filtro-grupo">
+                  <legend>{g.titulo}{g.varios && <span> · pode escolher várias</span>}</legend>
+                  <div className="aef-rh__filtro-opcoes">
+                    {g.opcoes.map(([value, label]) => <button key={value} type="button" className="aef-rh__chip" aria-pressed={g.ativo(value)} onClick={() => g.escolher(value)}>{label}</button>)}
+                  </div>
+                </fieldset>
+              ))}
+            </div>
+            <div className="aef-rh__sheet-foot">
+              <button type="button" className="aef-rh__btn aef-rh__btn--outline" disabled={!ativos.length} onClick={clearFiltersOnly}>Limpar</button>
+              <button type="button" className="aef-rh__btn aef-rh__btn--primary" onClick={() => setFiltrosAbertos(false)}>Mostrar {current.rows.length}</button>
+            </div>
+          </div>
+        </div>
+      )}
 
       <div className="aef-rh__results" aria-live="polite">
         <span>
