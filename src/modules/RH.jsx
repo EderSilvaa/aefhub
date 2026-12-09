@@ -17,7 +17,6 @@ import { ACCESS_PROFILES } from "@/lib/access";
 import { formatarTelefone, soDigitos } from "@/lib/format";
 import { Acessos } from "@/modules/Acessos";
 import { RHFormularios } from "@/modules/RHFormularios";
-import { RelatorioSetor } from "@/modules/RelatorioSetor";
 import { listFormularios, listRespostas, veTodosOsSetores } from "@/data/formularios";
 import "../rh.css";
 
@@ -674,16 +673,8 @@ export function RHParticipation({ attendance }) {
 const fmtNota = n => n.toFixed(1).replace(".", ",");
 
 // Organizers' ratings of each volunteer: the average per criterion and per person.
-function RHAvaliacoes({ avaliacoes, nomeVol, nomeAcao }) {
-  const [verTodos, setVerTodos] = useState(false);
-  if (!avaliacoes.length) {
-    return (
-      <section className="aef-rh__panel aef-rh__panel--pad" style={{ marginBottom: "var(--space-md)" }}>
-        <h2 className="aef-rh__h2">Avaliação dos voluntários</h2>
-        <p className="aef-rh__hint">Nenhuma avaliação ainda. Depois de cada ação, os organizadores dão notas de 1 a 5 em {CRITERIOS_AVALIACAO.length} critérios para cada voluntário, no mesmo lugar do feedback.</p>
-      </section>
-    );
-  }
+// Ratings of the volunteers, folded per person (lowest first) and per criterion.
+function resumoDasNotas(avaliacoes, nomeVol) {
   const porCriterio = CRITERIOS_AVALIACAO.map(([key, label]) => {
     const notas = avaliacoes.map(a => a.notas[key]).filter(n => typeof n === "number");
     return { key, label, media: notas.length ? notas.reduce((x, y) => x + y, 0) / notas.length : null };
@@ -700,60 +691,25 @@ function RHAvaliacoes({ avaliacoes, nomeVol, nomeAcao }) {
       return { label, media: notas.length ? notas.reduce((x, y) => x + y, 0) / notas.length : null };
     }).filter(c => c.media !== null);
     const medias = p.avaliacoes.map(a => mediaDasNotas(a.notas)).filter(n => n !== null);
-    const fraco = [...criterios].sort((a, b) => a.media - b.media)[0];
-    return { ...p, media: medias.reduce((x, y) => x + y, 0) / medias.length, fraco: fraco && fraco.media < 3 ? fraco : null };
-  }).sort((a, b) => a.media - b.media);
-  const observacoes = avaliacoes.filter(a => a.observacao);
-  const lista = verTodos ? porPessoa : porPessoa.slice(0, 8);
+    const fraco = [...criterios].sort((x, y) => x.media - y.media)[0];
+    return { ...p, media: medias.length ? medias.reduce((x, y) => x + y, 0) / medias.length : 0, fraco: fraco && fraco.media < 3 ? fraco : null };
+  }).sort((x, y) => x.media - y.media);
+  return { porCriterio, porPessoa };
+}
+
+const tomDaNota = n => (n < 3 ? "red" : n >= 4 ? "green" : "amber");
+
+// a list that shows a few items and a "ver mais"
+function Limitada({ itens, n = 4, render, className }) {
+  const [todos, setTodos] = useState(false);
+  const lista = todos ? itens : itens.slice(0, n);
   return (
     <>
-      <div className="aef-rh__grid aef-rh__grid--half" style={{ marginBottom: "var(--space-md)" }}>
-        <section className="aef-rh__panel aef-rh__panel--pad">
-          <h2 className="aef-rh__h2">Média por critério</h2>
-          <p className="aef-rh__hint" style={{ marginBottom: "var(--space-md)" }}>{avaliacoes.length} {avaliacoes.length === 1 ? "avaliação" : "avaliações"} dos organizadores, de 1 a 5.</p>
-          <ul className="aef-rh__bars">
-            {porCriterio.map(c => (
-              <li key={c.key} className="aef-rh__bar-row" data-tone={c.media !== null && c.media < 3 ? "red" : undefined}>
-                <span className="aef-rh__bar-label">{c.label}</span>
-                <span className="aef-rh__bar-value">{c.media === null ? "—" : fmtNota(c.media)}</span>
-                <span className="aef-rh__track" role="presentation"><span style={{ width: `${((c.media || 0) / 5) * 100}%` }} /></span>
-              </li>
-            ))}
-          </ul>
-        </section>
-        <section className="aef-rh__panel aef-rh__panel--pad">
-          <h2 className="aef-rh__h2">Por voluntário</h2>
-          <p className="aef-rh__hint" style={{ marginBottom: "var(--space-xs)" }}>Das menores médias para as maiores, para o RH ver primeiro quem precisa de apoio.</p>
-          <ol className="aef-rh__rank">
-            {lista.map(p => (
-              <li key={p.id}>
-                <span className="aef-rh__rank-pos" aria-hidden="true">·</span>
-                <div className="min-w-0">
-                  <div className="aef-rh__rank-name">{p.nome}</div>
-                  <div className="aef-rh__table-sub">{p.avaliacoes.length} {p.avaliacoes.length === 1 ? "avaliação" : "avaliações"}{p.fraco ? ` · atenção em ${p.fraco.label.toLowerCase()}` : ""}</div>
-                </div>
-                <span className="aef-rh__status" data-tone={p.media < 3 ? "red" : p.media >= 4 ? "green" : "amber"}>{fmtNota(p.media)}</span>
-              </li>
-            ))}
-          </ol>
-          {porPessoa.length > 8 && (
-            <button type="button" className="aef-rh__btn aef-rh__btn--link" onClick={() => setVerTodos(v => !v)}>{verTodos ? "Mostrar menos" : `Ver todos (${porPessoa.length})`}</button>
-          )}
-        </section>
-      </div>
-      {observacoes.length > 0 && (
-        <section style={{ marginBottom: "var(--space-md)" }}>
-          <h2 className="aef-rh__h2" style={{ marginBottom: "var(--space-sm)" }}>Observações das avaliações</h2>
-          <ul className="aef-rh__panel aef-rh__records">
-            {observacoes.slice(0, 10).map(a => (
-              <li key={a.id} className="aef-rh__record">
-                <div className="aef-rh__record-name">{nomeVol(a.voluntarioId)}</div>
-                <div className="aef-rh__meta"><span>{nomeAcao(a.acaoId)}</span><span>por {a.autor || "Organizador"}</span><span>média {fmtNota(mediaDasNotas(a.notas))}</span></div>
-                <p className="aef-rh__record-text">{a.observacao}</p>
-              </li>
-            ))}
-          </ul>
-        </section>
+      <ul className={className}>{lista.map(render)}</ul>
+      {itens.length > n && (
+        <button type="button" className="aef-rh__btn aef-rh__btn--link aef-fb__mais" onClick={() => setTodos(v => !v)}>
+          {todos ? "Mostrar menos" : `Ver todos (${itens.length})`}
+        </button>
       )}
     </>
   );
@@ -764,52 +720,129 @@ export function RHFeedbacks({ feedbacks, acoes, ocorrencias, pendentes, avaliaco
   const nomeVol = id => volunteers.find(v => String(volId(v)) === String(id))?.name || "Voluntário";
   const nomeAcao = id => acoes.find(a => a.id === id)?.nome || "Ação";
   const destaques = ocorrencias.filter(o => o.tipo === "destaque");
+  const { porCriterio, porPessoa } = resumoDasNotas(avaliacoes, nomeVol);
+  const atencao = porPessoa.filter(p => p.media < 3);
+  const observacoes = avaliacoes.filter(a => a.observacao);
+  const mediaGeral = porPessoa.length ? porPessoa.reduce((x, p) => x + p.media, 0) / porPessoa.length : null;
+  const vazio = !feedbacks.length && !destaques.length && !avaliacoes.length;
+
   return (
-    <div>
-      <RHSectionTitle title="Feedbacks pós-ação" description={`O que a equipe contou de cada ação. Os organizadores dão o feedback na própria ação, até ${FEEDBACK_DIAS} dias depois.`} />
-      <RHFigures items={[
-        { label: "Feedbacks recebidos", value: feedbacks.length },
-        { label: "Pendentes", value: pendentes, detail: "Organizadores com feedback em aberto", tone: pendentes ? "amber" : undefined },
-        { label: "Avaliações", value: avaliacoes.length, detail: "Notas dadas aos voluntários" },
-        { label: "Destaques", value: destaques.length, detail: "Voluntários que mandaram bem", tone: "green" },
-      ]} />
-      <RHAvaliacoes avaliacoes={avaliacoes} nomeVol={nomeVol} nomeAcao={nomeAcao} />
-      {feedbacks.length === 0 && destaques.length === 0 ? (
+    <div className="aef-fb">
+      <RHSectionTitle title="Feedbacks" description={`O que a equipe contou depois de cada ação (até ${FEEDBACK_DIAS} dias depois) e as notas que deu aos voluntários.`} />
+
+      {pendentes > 0 && (
+        <p className="aef-fb__pendente" role="status">
+          <Icon name="clock" size={15} /> <span><strong>{pendentes}</strong> {pendentes === 1 ? "organizador ainda não deu" : "organizadores ainda não deram"} o feedback das últimas ações.</span>
+        </p>
+      )}
+
+      <dl className="aef-rh__panel aef-fb__nums">
+        <div><dt>Feedbacks</dt><dd>{feedbacks.length}</dd></div>
+        <div><dt>Destaques</dt><dd data-tone="green">{destaques.length}</dd></div>
+        <div><dt>Nota média</dt><dd data-tone={mediaGeral === null ? undefined : tomDaNota(mediaGeral)}>{mediaGeral === null ? "—" : fmtNota(mediaGeral)}</dd></div>
+      </dl>
+
+      {vazio && (
         <div className="aef-rh__panel aef-rh__empty">
           <h2 className="aef-rh__h2">Nenhum feedback ainda</h2>
-          <p className="aef-rh__desc">Quando uma ação for finalizada, os organizadores contam como foi e registram destaques. Tudo aparece aqui.</p>
+          <p className="aef-rh__desc">Quando uma ação for finalizada, os organizadores contam como foi, dão notas aos voluntários e marcam destaques. Tudo aparece aqui.</p>
         </div>
-      ) : (
-        <div className="aef-rh__grid aef-rh__grid--half">
-          <section>
-            <h2 className="aef-rh__h2" style={{ marginBottom: "var(--space-sm)" }}>Da equipe</h2>
-            {feedbacks.length === 0 ? <p className="aef-rh__hint">Nenhum feedback de organizador ainda.</p> : (
-              <ul className="aef-rh__panel aef-rh__records">
-                {feedbacks.map(item => (
-                  <li key={item.id} className="aef-rh__record">
-                    <div className="aef-rh__record-name">{nomeAcao(item.acaoId)}</div>
-                    <div className="aef-rh__meta"><span>{item.autor || "Organizador"}</span><span>{new Date(item.criadoEm).toLocaleDateString("pt-BR")}</span></div>
-                    <p className="aef-rh__record-text">{item.texto}</p>
+      )}
+
+      {atencao.length > 0 && (
+        <section className="aef-fb__secao">
+          <h2 className="aef-fb__h2">Precisa de atenção <span>nota abaixo de 3</span></h2>
+          <ul className="aef-rh__panel aef-fb__lista">
+            {atencao.map(p => (
+              <li key={p.id} className="aef-fb__pessoa">
+                <div className="min-w-0">
+                  <div className="aef-fb__nome">{p.nome}</div>
+                  <div className="aef-fb__sub">{p.fraco ? `Mais fraco em ${p.fraco.label.toLowerCase()}` : `${p.avaliacoes.length} ${p.avaliacoes.length === 1 ? "avaliação" : "avaliações"}`}</div>
+                </div>
+                <span className="aef-fb__nota" data-tone="red">{fmtNota(p.media)}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {destaques.length > 0 && (
+        <section className="aef-fb__secao">
+          <h2 className="aef-fb__h2">Destaques</h2>
+          <Limitada className="aef-fb__cards" itens={destaques} render={item => (
+            <li key={item.id} className="aef-rh__panel aef-fb__card aef-fb__card--destaque">
+              <div className="aef-fb__card-head">
+                <span className="aef-fb__nome"><Icon name="star" size={14} /> {nomeVol(item.voluntarioId)}</span>
+                <span className="aef-fb__sub">{item.acaoNome || "Sem ação"}</span>
+              </div>
+              {item.descricao && <p className="aef-fb__texto">{item.descricao}</p>}
+              <span className="aef-fb__autor">por {item.autor || "Organizador"}</span>
+            </li>
+          )} />
+        </section>
+      )}
+
+      {feedbacks.length > 0 && (
+        <section className="aef-fb__secao">
+          <h2 className="aef-fb__h2">O que a equipe contou</h2>
+          <Limitada className="aef-fb__cards" itens={feedbacks} render={item => (
+            <li key={item.id} className="aef-rh__panel aef-fb__card">
+              <div className="aef-fb__card-head">
+                <span className="aef-fb__nome">{nomeAcao(item.acaoId)}</span>
+                <span className="aef-fb__sub">{new Date(item.criadoEm).toLocaleDateString("pt-BR")}</span>
+              </div>
+              <p className="aef-fb__texto">{item.texto}</p>
+              <span className="aef-fb__autor">{item.autor || "Organizador"}</span>
+            </li>
+          )} />
+        </section>
+      )}
+
+      {avaliacoes.length > 0 && (
+        <section className="aef-fb__secao">
+          <h2 className="aef-fb__h2">Notas dos voluntários <span>{avaliacoes.length} {avaliacoes.length === 1 ? "avaliação" : "avaliações"}, de 1 a 5</span></h2>
+          <div className="aef-fb__notas">
+            <div className="aef-rh__panel aef-fb__bloco">
+              <h3 className="aef-fb__h3">Por pessoa</h3>
+              <Limitada className="aef-fb__lista" n={6} itens={porPessoa} render={p => (
+                <li key={p.id} className="aef-fb__pessoa">
+                  <div className="min-w-0">
+                    <div className="aef-fb__nome">{p.nome}</div>
+                    <div className="aef-fb__sub">{p.avaliacoes.length} {p.avaliacoes.length === 1 ? "avaliação" : "avaliações"}</div>
+                  </div>
+                  <span className="aef-fb__nota" data-tone={tomDaNota(p.media)}>{fmtNota(p.media)}</span>
+                </li>
+              )} />
+            </div>
+            <div className="aef-rh__panel aef-fb__bloco">
+              <h3 className="aef-fb__h3">Por critério</h3>
+              <ul className="aef-fb__barras">
+                {porCriterio.map(c => (
+                  <li key={c.key} data-tone={c.media === null ? undefined : tomDaNota(c.media)}>
+                    <span>{c.label}</span>
+                    <strong>{c.media === null ? "—" : fmtNota(c.media)}</strong>
+                    <span className="aef-rh__track" role="presentation"><span style={{ width: `${((c.media || 0) / 5) * 100}%` }} /></span>
                   </li>
                 ))}
               </ul>
-            )}
-          </section>
-          <section>
-            <h2 className="aef-rh__h2" style={{ marginBottom: "var(--space-sm)" }}>Destaques</h2>
-            {destaques.length === 0 ? <p className="aef-rh__hint">Nenhum destaque registrado ainda.</p> : (
-              <ul className="aef-rh__panel aef-rh__records">
-                {destaques.map(item => (
-                  <li key={item.id} className="aef-rh__record">
-                    <div className="aef-rh__record-name">{nomeVol(item.voluntarioId)}</div>
-                    <div className="aef-rh__meta"><span>{item.acaoNome || "Sem ação"}</span><span>por {item.autor || "Organizador"}</span></div>
-                    {item.descricao && <p className="aef-rh__record-text">{item.descricao}</p>}
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
-        </div>
+            </div>
+          </div>
+          {observacoes.length > 0 && (
+            <>
+              <h3 className="aef-fb__h3 aef-fb__h3--fora">Observações nas notas</h3>
+              <Limitada className="aef-fb__cards" n={3} itens={observacoes} render={a => (
+                <li key={a.id} className="aef-rh__panel aef-fb__card">
+                  <div className="aef-fb__card-head">
+                    <span className="aef-fb__nome">{nomeVol(a.voluntarioId)}</span>
+                    <span className="aef-fb__nota aef-fb__nota--mini" data-tone={tomDaNota(mediaDasNotas(a.notas))}>{fmtNota(mediaDasNotas(a.notas))}</span>
+                  </div>
+                  <p className="aef-fb__texto">{a.observacao}</p>
+                  <span className="aef-fb__autor">{nomeAcao(a.acaoId)} · por {a.autor || "Organizador"}</span>
+                </li>
+              )} />
+            </>
+          )}
+        </section>
       )}
     </div>
   );
@@ -995,7 +1028,6 @@ export function RH({ mobile, user, users, onSaveUser, onToggleUserStatus, onRese
   const canAccessOccurrences = ["rh", "super_admin"].includes(user?.profileId);
   const canManageAccess = ["rh", "super_admin"].includes(user?.profileId);
   const canManageForms = veTodosOsSetores(user);
-  const [relatorio, setRelatorio] = useState(false);
   const [avaliacoesAbertas, setAvaliacoesAbertas] = useState(null);
 
   useEffect(() => {
@@ -1051,8 +1083,7 @@ export function RH({ mobile, user, users, onSaveUser, onToggleUserStatus, onRese
       {section === "participacao" && <RHParticipation attendance={attendance} />}
       {section === "feedbacks" && canManageForms && subAbas("feedbacks", [["feedbacks", "Feedbacks", feedbackPending], ["avaliacoes", "Avaliações", avaliacoesAbertas?.abertas]])}
       {section === "feedbacks" && subFeedback === "feedbacks" && <RHFeedbacks feedbacks={feedbacks} acoes={acoes} ocorrencias={ocorrencias} pendentes={feedbackPending} avaliacoes={avaliacoes} />}
-      {section === "feedbacks" && subFeedback === "avaliacoes" && <RHFormularios acoes={acoes} equipe={equipe} onRelatorio={() => setRelatorio(true)} />}
-      {relatorio && <RelatorioSetor user={user} onClose={() => setRelatorio(false)} />}
+      {section === "feedbacks" && subFeedback === "avaliacoes" && <RHFormularios acoes={acoes} equipe={equipe} />}
       {section === "acompanhamento" && canAccessOccurrences && subAbas("acompanhamento", [["reconhecimento", "Reconhecimentos"], ["ocorrencias", "Ocorrências", openOccurrences]])}
       {section === "acompanhamento" && canAccessOccurrences && sub.acompanhamento === "reconhecimento" && <RHReconhecimento user={user} equipe={equipe} />}
       {section === "acompanhamento" && canAccessOccurrences && sub.acompanhamento === "ocorrencias" && <RHOccurrences ocorrencias={ocorrencias} acoes={acoes} canAccess={canAccessOccurrences} onAdd={addOccurrence} onUpdate={updateOccurrence} />}

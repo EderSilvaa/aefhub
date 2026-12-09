@@ -194,7 +194,7 @@ function Resultados({ form, respostas, onVoltar }) {
 }
 
 // RH > Avaliações: the pages RH sends by link (volunteer self-evaluation, sector evaluation, blank).
-export function RHFormularios({ acoes, equipe, onRelatorio }) {
+export function RHFormularios({ acoes, equipe }) {
   const [forms, setForms] = useState(null);
   const [respostas, setRespostas] = useState([]);
   const [erro, setErro] = useState("");
@@ -258,58 +258,83 @@ export function RHFormularios({ acoes, equipe, onRelatorio }) {
   const formAberto = forms?.find(f => f.id === aberto);
   if (formAberto) return <Resultados form={formAberto} respostas={respostas.filter(r => r.formId === formAberto.id)} onVoltar={() => setAberto(null)} />;
 
+  const [menu, setMenu] = useState(null); // form id with the "more" menu open
+  useEffect(() => {
+    if (menu === null) return undefined;
+    const fechar = e => { if (!e.target.closest?.(".aef-av__mais")) setMenu(null); };
+    document.addEventListener("pointerdown", fechar);
+    return () => document.removeEventListener("pointerdown", fechar);
+  }, [menu]);
+  const recebendo = (forms || []).filter(f => f.aberta);
+  const encerradas = (forms || []).filter(f => !f.aberta);
+
+  const cartao = f => {
+    const n = respostas.filter(r => r.formId === f.id).length;
+    const sobre = f.acaoId ? (nomeAcao(f.acaoId) || "Ação apagada") : f.setor || "";
+    return (
+      <li key={f.id} className="aef-rh__panel aef-av__card" data-aberta={f.aberta ? "sim" : "nao"}>
+        <div className="aef-av__top">
+          <div className="min-w-0">
+            <div className="aef-av__titulo">{f.titulo}</div>
+            <div className="aef-av__meta">{tipoFormularioLabel(f.tipo)}{sobre ? ` · ${sobre}` : ""} · {quandoBR(f.criadoEm)}</div>
+          </div>
+          <div className="aef-av__mais">
+            <button type="button" className="aef-av__mais-btn" aria-label={`Mais opções de ${f.titulo}`} aria-expanded={menu === f.id} onClick={() => setMenu(m => (m === f.id ? null : f.id))}>⋯</button>
+            {menu === f.id && (
+              <div className="aef-av__menu" role="menu">
+                <button type="button" role="menuitem" onClick={() => { setMenu(null); setEditor(f); }}>Editar perguntas</button>
+                <button type="button" role="menuitem" onClick={() => { setMenu(null); alternar(f); }}>{f.aberta ? "Encerrar respostas" : "Reabrir respostas"}</button>
+                <button type="button" role="menuitem" className="aef-av__menu-perigo" onClick={() => { setMenu(null); apagar(f); }}>Apagar</button>
+              </div>
+            )}
+          </div>
+        </div>
+        <div className="aef-av__acoes">
+          <button type="button" className="aef-av__respostas" onClick={() => setAberto(f.id)} disabled={!n}>
+            <strong>{n}</strong> {n === 1 ? "resposta" : "respostas"}{n > 0 && <Icon name="chevronRight" size={14} />}
+          </button>
+          {f.aberta && (
+            <button type="button" className="aef-rh__btn aef-rh__btn--outline aef-av__copiar" onClick={() => copiar(f)}>
+              <Icon name={copiado === f.id ? "check" : "link"} size={14} /> {copiado === f.id ? "Link copiado" : "Copiar link"}
+            </button>
+          )}
+        </div>
+      </li>
+    );
+  };
+
   return (
-    <div>
+    <div className="aef-av">
       <RHSectionTitle
         title="Avaliações"
-        description={`Páginas de avaliação para mandar por link, sem login: autoavaliação dos voluntários depois de uma ação e avaliação dos setores. As respostas ficam guardadas por ${GUARDAR_MESES} meses.`}
-        action={(
-          <div className="aef-rh__head-btns">
-            <button type="button" className="aef-rh__btn aef-rh__btn--outline" onClick={onRelatorio}><Icon name="file" size={15} /> Relatório de setor</button>
-            <button type="button" className="aef-rh__btn aef-rh__btn--primary" onClick={() => setEditor({})}>Nova avaliação</button>
-          </div>
-        )}
+        description={`Formulários que você manda por link no grupo, sem login. As respostas ficam guardadas por ${GUARDAR_MESES} meses.`}
+        action={<button type="button" className="aef-rh__btn aef-rh__btn--primary" onClick={() => setEditor({})}><Icon name="plus" size={15} /> Nova</button>}
       />
       {aviso && <p className="aef-rh__notice" role="status" style={{ overflowWrap: "anywhere" }}>{aviso}</p>}
       {erro && <p className="aef-rh__hint" role="alert" style={{ color: "var(--color-accent-strong)" }}>{erro}</p>}
       {forms === null && <p className="aef-rh__hint" role="status">Carregando…</p>}
       {forms?.length === 0 && !erro && (
-        <section className="aef-rh__panel aef-rh__panel--pad">
-          <h2 className="aef-rh__h2">Nenhuma avaliação criada</h2>
-          <p className="aef-rh__hint">Crie a autoavaliação de uma ação ou a avaliação de um setor. Ela já vem com as perguntas do modelo, e você recebe um link para mandar no grupo.</p>
+        <section className="aef-rh__panel aef-av__vazio">
+          <h2 className="aef-rh__h2">Nenhuma avaliação ainda</h2>
+          <ul>
+            <li><strong>Autoavaliação de ação:</strong> cada voluntário conta como foi a ação para ele.</li>
+            <li><strong>Avaliação de setor:</strong> a equipe avalia como um setor está funcionando.</li>
+          </ul>
+          <p className="aef-rh__hint">As perguntas já vêm prontas do modelo. Você cria, copia o link e manda no grupo.</p>
+          <button type="button" className="aef-rh__btn aef-rh__btn--primary" onClick={() => setEditor({})}><Icon name="plus" size={15} /> Criar a primeira</button>
         </section>
       )}
-      {forms?.length > 0 && (
-        <ul className="aef-rh__panel aef-rh__forms">
-          {forms.map(f => {
-            const n = respostas.filter(r => r.formId === f.id).length;
-            return (
-              <li key={f.id} className="aef-rh__form-row">
-                <div className="min-w-0">
-                  <div className="aef-rh__row-name" style={{ whiteSpace: "normal" }}>{f.titulo}</div>
-                  <div className="aef-rh__meta">
-                    <span>{tipoFormularioLabel(f.tipo)}</span>
-                    {f.acaoId && <span>{nomeAcao(f.acaoId) || "Ação apagada"}</span>}
-                    {f.setor && <span>{f.setor}</span>}
-                    <span>criada em {quandoBR(f.criadoEm)}</span>
-                  </div>
-                </div>
-                <span className="aef-rh__status" data-tone={f.aberta ? "green" : undefined}>{f.aberta ? "Recebendo" : "Encerrada"}</span>
-                <button type="button" className="aef-rh__btn aef-rh__btn--link aef-rh__form-count" onClick={() => setAberto(f.id)}>
-                  {n} {n === 1 ? "resposta" : "respostas"}
-                </button>
-                <div className="aef-rh__form-btns">
-                  <button type="button" className="aef-rh__btn aef-rh__btn--outline" onClick={() => copiar(f)} disabled={!f.aberta}>
-                    <Icon name={copiado === f.id ? "check" : "link"} size={14} /> {copiado === f.id ? "Copiado" : "Copiar link"}
-                  </button>
-                  <button type="button" className="aef-rh__btn aef-rh__btn--link" onClick={() => setEditor(f)}>Editar</button>
-                  <button type="button" className="aef-rh__btn aef-rh__btn--link" onClick={() => alternar(f)}>{f.aberta ? "Encerrar" : "Reabrir"}</button>
-                  <button type="button" className="aef-rh__btn aef-rh__btn--link" onClick={() => apagar(f)}>Apagar</button>
-                </div>
-              </li>
-            );
-          })}
-        </ul>
+      {recebendo.length > 0 && (
+        <section className="aef-av__grupo">
+          <h2 className="aef-fb__h2">Recebendo respostas <span>{recebendo.length}</span></h2>
+          <ul className="aef-av__lista">{recebendo.map(cartao)}</ul>
+        </section>
+      )}
+      {encerradas.length > 0 && (
+        <section className="aef-av__grupo">
+          <h2 className="aef-fb__h2">Encerradas <span>{encerradas.length}</span></h2>
+          <ul className="aef-av__lista">{encerradas.map(cartao)}</ul>
+        </section>
       )}
       {editor && (
         <NovaAvaliacao inicial={editor.id ? editor : null} acoes={acoesOrdenadas} setores={setores} onSaved={salvo} onClose={() => setEditor(null)} />
