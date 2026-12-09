@@ -916,3 +916,13 @@ button.aef-insc__drop { font-size: var(--text-sm); font-weight: 600; color: var(
 .aef-srt .aef-zap__placar li { border: 1px solid var(--color-rule); }
 .aef-ops__draw-body .aef-ops__person .aef-ops__hint { white-space: nowrap; }
 .aef-ops__base { padding: var(--space-sm); border-radius: var(--radius-control); background: var(--color-paper-2); }
+
+/* Equipe: chamada no dia da ação */
+.aef-eq__chamada { display: flex; align-items: center; gap: var(--space-sm); padding: var(--space-sm) var(--space-md); }
+.aef-eq__chamada-num { flex: none; display: grid; place-items: center; width: 64px; height: 64px; border-radius: 50%; background: #e6f6ec; color: #146c38; line-height: 1; }
+.aef-eq__chamada-num strong { font-size: 1.5rem; }
+.aef-eq__chamada-num span { font-size: var(--text-xs); }
+.aef-eq__chamada p { margin: 2px 0 0; font-size: var(--text-sm); color: var(--color-muted); line-height: 1.4; }
+.aef-eq__chegou { display: inline-flex; align-items: center; gap: 4px; min-height: 34px; padding: 0 12px; border: 1.5px solid var(--color-rule-strong); border-radius: 999px; background: var(--color-surface); color: var(--color-muted); font: inherit; font-size: var(--text-xs); font-weight: 700; white-space: nowrap; cursor: pointer; }
+.aef-eq__chegou[aria-pressed="true"] { border-color: #1fa855; background: #1fa855; color: #fff; }
+.aef-eq__pessoa[data-chegou] .aef-eq__avatar { box-shadow: 0 0 0 2px #1fa855; }

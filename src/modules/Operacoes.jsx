@@ -429,7 +429,7 @@ export function AcaoDetail({ acao, onBack, onChange, onRepetir, equipe, mobile, 
         </div>
       )}
 
-      {tab === "equipe" && <AcaoEquipe acao={acao} parts={parts} setParts={setParts} equipe={equipe} editable={editable} />}
+      {tab === "equipe" && <AcaoEquipe acao={acao} parts={parts} setParts={setParts} equipe={equipe} editable={editable} chamada={diasFalta != null && diasFalta <= 0} />}
 
       {tab === "relatorio" && <AcaoRelatorio acao={acao} parts={parts} equipe={equipe} user={user} />}
 

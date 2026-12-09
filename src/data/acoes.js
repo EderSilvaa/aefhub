@@ -213,6 +213,18 @@ export async function addParticipacao(acaoId, { voluntarioId = null, membroId = 
 }
 
 // Organizers: coordination (the 2 to 4 who lead and decide) or support.
+// Attendance taken during the action (Equipe tab, on the day); finishing the action confirms it.
+export async function setPresenca(id, presenca) {
+  if (demo) {
+    const row = demo.participacoes.find(p => p.id === id);
+    row.presenca = presenca;
+    return partFromRow(row);
+  }
+  const { data, error } = await supabase.from("participacoes").update({ presenca }).eq("id", id).select().single();
+  if (error) throw error;
+  return partFromRow(data);
+}
+
 export async function setCoordena(id, coordena) {
   if (demo) {
     const row = demo.participacoes.find(p => p.id === id);
