@@ -27,6 +27,21 @@ const demo = supabase ? null : {
   ocorrencias: [],
   avaliacoes: [],
 };
+// demo: some post-action notes, so the volunteers' automatic tags show up
+if (demo) {
+  const dias = n => new Date(Date.now() - n * 86400000).toISOString();
+  const acaoId = demo.acoes[0]?.id;
+  demo.ocorrencias.push(
+    { id: 9001, voluntario_id: "(91) 98123-4502", acao_id: acaoId, tipo: "atraso", descricao: "Chegou 40 min depois do combinado", status: "encerrada", autor_id: 4, criado_em: dias(40) },
+    { id: 9002, voluntario_id: "(91) 98123-4502", acao_id: acaoId, tipo: "atraso", descricao: "Atrasou de novo na montagem", status: "aberta", autor_id: 4, criado_em: dias(10) },
+    { id: 9003, voluntario_id: "(91) 98123-4501", acao_id: acaoId, tipo: "destaque", descricao: "Organizou a fila sozinha e acolheu todo mundo", status: "encerrada", autor_id: 4, criado_em: dias(12) },
+  );
+  const notas = (n, extra) => Object.fromEntries(["pontualidade", "comprometimento", "trabalho_equipe", "comunicacao", "postura", "orientacoes"].map(k => [k, extra[k] ?? n]));
+  demo.avaliacoes.push(
+    { id: 9101, acao_id: acaoId, voluntario_id: "(91) 98123-4503", autor_id: 4, observacao: null, criado_em: dias(30), ...notas(5, {}) },
+    { id: 9102, acao_id: acaoId, voluntario_id: "(91) 98123-4503", autor_id: 1, observacao: null, criado_em: dias(9), ...notas(5, { comunicacao: 4 }) },
+  );
+}
 const PART_RESUMO = ["papel", "presenca", "coordena", "membro_id"];
 const demoRow = a => ({
   ...copy(a),

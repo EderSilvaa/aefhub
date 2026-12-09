@@ -3,6 +3,7 @@ import { formatarTelefone, soDigitos } from "@/lib/format";
 import { GENERO_OPCOES } from "@/data/inscricoes";
 import { Icon } from "@/components/Icon";
 import { useVoluntariosActions } from "@/data/VoluntariosContext";
+import { TagsDaFicha } from "@/components/TagsVoluntario";
 import { getSaude, removeFoto, saveSaude, SEM_AREA, updateVoluntario, uploadFoto, voluntarioErrorMessage } from "@/data/voluntarios";
 import { acaoErrorMessage, historicoVoluntario, listOcorrencias, tipoRegistro, volId } from "@/data/acoes";
 import { addApoio, entregaLabel, listApoios, listReconhecimentos, marcoInfo, proximosSelos, removeApoio, selosDe, TIPOS_APOIO, tipoApoioLabel } from "@/data/reconhecimento";
@@ -193,6 +194,8 @@ export function VoluntarioFicha({ person, canEdit, areas, onClose, userId }) {
               <strong>Sugerir penalidade?</strong> {motivoAviso(person)} nos últimos 12 meses. Veja o histórico abaixo e decida se cabe penalidade.
             </p>
           )}
+
+          <TagsDaFicha person={person} canEdit={canEdit} />
 
           <section className="aef-vol__section">
             <h3 className="aef-vol__h3">Na AEF</h3>

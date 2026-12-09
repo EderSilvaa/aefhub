@@ -1,7 +1,7 @@
 
 // ─── RH ───────────────────────────────────────────────────────────────────────
 export const volunteers = [
-  { name: "Flávia Souza", area: "Operações", formation: "Administração", actions: 12, initials: "FS", verified: true, novato: false, penalizado: false, telefone: "(91) 98123-4501" },
+  { name: "Flávia Souza", area: "Operações", formation: "Administração", actions: 12, initials: "FS", verified: true, novato: false, penalizado: false, telefone: "(91) 98123-4501", tags: ["Tem carro"] },
   { name: "Alan Costa", area: "Logística", formation: "Engenharia Civil", actions: 8, initials: "AC", verified: false, novato: false, penalizado: false, telefone: "(91) 98123-4502" },
   { name: "Ingrid Lima", area: "Alimentação", formation: "Nutrição", actions: 15, initials: "IL", verified: true, novato: false, penalizado: false, telefone: "(91) 98123-4503" },
   { name: "Dr. Marcos Farias", area: "Saúde", formation: "Medicina", actions: 5, initials: "MF", verified: true, novato: false, penalizado: false, telefone: "(91) 98123-4504" },

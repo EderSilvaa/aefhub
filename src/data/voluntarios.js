@@ -32,6 +32,7 @@ function fromRow(row) {
     email: row.email || "",
     interesseSite: row.interesse_site || "",
     mensagemSite: row.mensagem_site || "",
+    tags: row.tags || [],
   };
 }
 

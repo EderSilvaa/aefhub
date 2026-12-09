@@ -9,6 +9,8 @@ import {
 } from "@/data/acoes";
 import { createVoluntario, SEM_AREA, voluntarioErrorMessage } from "@/data/voluntarios";
 import { motivoAviso, sugerePenalidade, VolAvatar, VoluntarioFicha } from "@/modules/VoluntarioFicha";
+import { TagChips } from "@/components/TagsVoluntario";
+import { mesmaTag, todasAsTags } from "@/lib/tagsVoluntario";
 import { RHPerfil } from "@/modules/RHPerfil";
 import { RHReconhecimento } from "@/modules/RHReconhecimento";
 import { ACCESS_PROFILES } from "@/lib/access";
@@ -38,6 +40,7 @@ export function RHPersonRow({ person, fotoUrl, onOpen }) {
         <VolAvatar person={person} url={fotoUrl} />
         <div className="min-w-0">
         <div className="aef-rh__row-name">{person.name}</div>
+        <TagChips person={person} />
         <div className="aef-rh__row-sub">{person.formation || (person.interesseSite ? `Quer ajudar em: ${person.interesseSite}` : "") || (person.cadastradoEm ? `Cadastro em ${new Date(person.cadastradoEm).toLocaleDateString("pt-BR", { month: "2-digit", year: "numeric" })}` : "")}</div>
         </div>
       </div>
@@ -211,6 +214,7 @@ export function RHNetwork({ mobile, members = [], user, acessos = null }) {
   const [filter, setFilter] = useState("Todos");
   const [statusFilter, setStatusFilter] = useState("todos");
   const [search, setSearch] = useState("");
+  const [tagsFiltro, setTagsFiltro] = useState([]); // all chosen tags must be present
   const [limit, setLimit] = useState(REDE_PAGE);
   const [criando, setCriando] = useState(false);
   const [parceiros, setParceiros] = useState([]);
@@ -231,6 +235,7 @@ export function RHNetwork({ mobile, members = [], user, acessos = null }) {
       rows: volunteers.filter(person =>
         (filter === "Todos" || person.area === filter) &&
         (statusFilter === "todos" || (statusFilter === "site" ? novoDoSite(person) : statusDoVoluntario(person) === statusFilter)) &&
+        (!tagsFiltro.length || tagsFiltro.every(t => todasAsTags(person).some(x => mesmaTag(x, t)))) &&
         matches([person.name, person.area, person.formation, person.telefone, person.whatsapp, person.email])),
     },
     membros: {
@@ -264,11 +269,20 @@ export function RHNetwork({ mobile, members = [], user, acessos = null }) {
     setParceiroAberto(null);
   };
   const novosDoSite = volunteers.filter(novoDoSite).length;
-  const filtered = filter !== "Todos" || statusFilter !== "todos" || normalizedSearch;
+  const filtered = filter !== "Todos" || statusFilter !== "todos" || normalizedSearch || tagsFiltro.length > 0;
+  // tags in use on someone, automatic ones first
+  const tagsEmUso = (() => {
+    if (entityType !== "voluntarios") return [];
+    const lista = [];
+    for (const v of volunteers) for (const t of todasAsTags(v)) if (!lista.some(x => mesmaTag(x, t))) lista.push(t);
+    const auto = ["Destaque", "Proativo", "Pontual", "Costuma atrasar", "Faltas"];
+    return [...auto.filter(a => lista.includes(a)), ...lista.filter(t => !auto.includes(t)).sort((a, b) => a.localeCompare(b))];
+  })();
+  const alternarTag = t => { setTagsFiltro(prev => (prev.includes(t) ? prev.filter(x => x !== t) : [...prev, t])); setLimit(REDE_PAGE); };
 
-  const changeType = value => { setCriando(false); setParceiroAberto(null); setEntityType(value); setFilter("Todos"); setStatusFilter("todos"); setSearch(""); setLimit(REDE_PAGE); };
+  const changeType = value => { setCriando(false); setParceiroAberto(null); setEntityType(value); setFilter("Todos"); setStatusFilter("todos"); setSearch(""); setTagsFiltro([]); setLimit(REDE_PAGE); };
   const changeFilter = value => { setFilter(value); setLimit(REDE_PAGE); };
-  const clearFilters = () => { setFilter("Todos"); setStatusFilter("todos"); setSearch(""); setLimit(REDE_PAGE); };
+  const clearFilters = () => { setFilter("Todos"); setStatusFilter("todos"); setSearch(""); setTagsFiltro([]); setLimit(REDE_PAGE); };
 
   const segmentos = (
     <nav className="aef-rh__segments aef-rh__segments--wide aef-rh__segments--sub" aria-label="Pessoas">
@@ -341,6 +355,12 @@ export function RHNetwork({ mobile, members = [], user, acessos = null }) {
           <div className="aef-rh__chips" role="group" aria-label={entityType === "parceiros" ? "Filtrar por segmento" : entityType === "membros" ? "Filtrar por departamento" : "Filtrar por área"}>
             <span className="aef-rh__chips-label" aria-hidden="true">{entityType === "parceiros" ? "Segmento" : entityType === "membros" ? "Departamento" : "Área"}</span>
             {filters.map(item => <button key={item} type="button" className="aef-rh__chip" aria-pressed={filter === item} onClick={() => changeFilter(item)}>{item}</button>)}
+          </div>
+        )}
+        {tagsEmUso.length > 0 && (
+          <div className="aef-rh__chips" role="group" aria-label="Filtrar por tag (pode escolher várias)">
+            <span className="aef-rh__chips-label" aria-hidden="true">Tags</span>
+            {tagsEmUso.map(t => <button key={t} type="button" className="aef-rh__chip" aria-pressed={tagsFiltro.includes(t)} onClick={() => alternarTag(t)}>{t}</button>)}
           </div>
         )}
       </div>
