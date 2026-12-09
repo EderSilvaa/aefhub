@@ -143,11 +143,9 @@ export function InvItemRow({ item, onOpen, sub }) {
             <span className="aef-inv__code">{invQtdLabel(item)}</span>
             {sub || <span>desde {invDataLabel(item.desde)}</span>}
           </span>
+          {alerta && <span className="aef-ops__tag aef-inv__alerta" data-tone={alerta.tone}>{alerta.label}</span>}
         </span>
-        <span className="aef-inv__item-side">
-          {alerta && <span className="aef-ops__tag" data-tone={alerta.tone}>{alerta.label}</span>}
-          <span aria-hidden="true" className="aef-inv__chev"><Icon name="chevronRight" size={16} /></span>
-        </span>
+        <span aria-hidden="true" className="aef-inv__chev"><Icon name="chevronRight" size={16} /></span>
       </button>
     </li>
   );
@@ -551,43 +549,35 @@ export function Inventario({ user, acoes = [] }) {
 
   return (
     <div className="aef-inv">
-      <ul className="aef-inv__figures">
-        {figuras.map(f => {
-          const corpo = (
-            <>
-              <span className="aef-inv__figure-label">{f.label}</span>
-              <span className="aef-inv__figure-value">{f.value}</span>
-              <span className="aef-inv__figure-detail">{f.detail}</span>
-            </>
-          );
-          return (
-            <li key={f.label} data-tone={f.tone}>
-              {f.onClick
-                ? <button type="button" className="aef-inv__figure aef-inv__figure--btn" onClick={f.onClick}>{corpo}</button>
-                : <div className="aef-inv__figure">{corpo}</div>}
-            </li>
-          );
-        })}
-      </ul>
+      <dl className="aef-ops__panel aef-inv__nums">
+        <div><dt>Patrimônio</dt><dd>{figuras[0].value}</dd></div>
+        <div><dt>Consumíveis</dt><dd>{figuras[1].value}</dd></div>
+        <div><dt>Doações</dt><dd>{figuras[2].value}</dd></div>
+      </dl>
 
-      <div className="aef-inv__toolbar">
-        <div className="aef-inv__views" role="tablist" aria-label="Visualização do inventário">
-          {[["pessoas", "Com quem está"], ["itens", "Todos os itens"], ["doacoes", "Doações"]].map(([v, label]) => (
-            <button key={v} type="button" role="tab" aria-selected={vista === v} className="aef-inv__view" onClick={() => setVista(v)}>{label}</button>
-          ))}
-        </div>
+      {atencao.length > 0 && (
+        <button type="button" className="aef-inv__atencao" aria-pressed={soAtencao} onClick={() => { if (!soAtencao && vista === "doacoes") setVista("itens"); setSoAtencao(v => !v); }}>
+          <Icon name="alert" size={16} />
+          <span><strong>{atencao.length}</strong> {atencao.length === 1 ? "item precisa" : "itens precisam"} de atenção{vencendo ? ` · ${vencendo} ${vencendo === 1 ? "doação vencendo" : "doações vencendo"}` : ""}</span>
+          <span className="aef-inv__atencao-acao">{soAtencao ? "Mostrar tudo" : "Ver"}</span>
+        </button>
+      )}
+
+      <div className="aef-inv__views" role="tablist" aria-label="Visualização do inventário">
+        {[["pessoas", "Com quem está"], ["itens", "Itens"], ["doacoes", "Doações"]].map(([v, label]) => (
+          <button key={v} type="button" role="tab" aria-selected={vista === v} className="aef-inv__view" onClick={() => setVista(v)}>{label}</button>
+        ))}
+      </div>
+      <div className="aef-inv__busca">
         <div className="aef-inv__search">
           <span aria-hidden="true"><Icon name="search" size={16} /></span>
-          <input className="aef-ops__input" type="search" aria-label="Buscar no inventário" placeholder="Buscar item, código, pessoa ou doador" value={busca} onChange={e => setBusca(e.target.value)} />
+          <input className="aef-ops__input" type="search" aria-label="Buscar no inventário" placeholder="Buscar item, código, pessoa…" value={busca} onChange={e => setBusca(e.target.value)} />
         </div>
-        <label className="aef-ops__checkline">
-          <input type="checkbox" checked={soAtencao} onChange={e => setSoAtencao(e.target.checked)} />
-          Só o que precisa de atenção
-        </label>
-        <button type="button" className="aef-ops__btn aef-ops__btn--primary" onClick={() => setNovo(true)}>
-          <span aria-hidden="true"><Icon name="plus" size={16} /></span>{vista === "doacoes" ? "Registrar doação" : "Novo item"}
+        <button type="button" className="aef-ops__btn aef-ops__btn--primary aef-inv__novo" onClick={() => setNovo(true)}>
+          <span aria-hidden="true"><Icon name="plus" size={16} /></span>{vista === "doacoes" ? "Doação" : "Item"}
         </button>
       </div>
+      {vista === "doacoes" && <p className="aef-inv__dica">O que vence primeiro fica no topo: use de cima para baixo.</p>}
 
       {lista.length === 0 ? (
         <div className="aef-ops__panel aef-ops__empty">
@@ -634,9 +624,6 @@ export function Inventario({ user, acoes = [] }) {
         </div>
       ) : vista === "doacoes" ? (
         <section className="aef-ops__panel" aria-label="Doações recebidas">
-          <div className="aef-ops__panel-head">
-            <p className="aef-ops__hint">O que vence primeiro está no topo: use de cima para baixo. Lotes esgotados ficam no fim, com o histórico de para onde foram.</p>
-          </div>
           <ul className="aef-ops__list">
             {doacoes.map(i => <InvItemRow key={i.id} item={i} onOpen={setDetalheId} sub={subDoacao(i)} />)}
           </ul>

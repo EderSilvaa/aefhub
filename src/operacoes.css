@@ -599,3 +599,44 @@
 .aef-pub__nota span { font-size: var(--text-base); }
 .aef-pub__nota small { font-size: 0.6875rem; font-weight: 500; line-height: 1.1; }
 .aef-ops__nota.aef-pub__nota[aria-checked="true"] { background: var(--color-accent); border-color: var(--color-accent); color: var(--color-accent-ink); }
+
+/* Operações: cabeçalho, lista de ações agrupada com a data em destaque */
+.aef-ops__head--lista { flex-direction: row !important; flex-wrap: nowrap !important; align-items: center; }
+.aef-ops__head--lista .aef-ops__btn { flex: none; width: auto !important; }
+.aef-ops__grupo { margin-bottom: var(--space-lg); }
+.aef-ops__grupo-t { display: flex; align-items: baseline; gap: var(--space-xs); margin: 0 0 var(--space-sm); font-family: var(--font-body); font-size: var(--text-base); font-weight: 700; }
+.aef-ops__grupo-t span { font-size: var(--text-sm); font-weight: 400; color: var(--color-muted); }
+.aef-ops__acao { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--space-sm) var(--space-md); width: 100%; padding: var(--space-sm) var(--space-md); border: 0; background: transparent; color: var(--color-ink); font: inherit; text-align: left; cursor: pointer; }
+.aef-ops__list > li + li .aef-ops__acao { border-top: var(--rule-hair) solid var(--color-rule); }
+.aef-ops__acao:hover { background: var(--color-paper-2); }
+.aef-ops__acao:focus-visible { outline: 2px solid var(--color-focus); outline-offset: -2px; }
+.aef-ops__acao[data-tema="natal"] { box-shadow: inset 3px 0 0 #15803d; }
+.aef-ops__dia { display: grid; place-items: center; width: 48px; padding: 6px 0; border-radius: var(--radius-control); background: var(--color-paper-2); line-height: 1.05; }
+.aef-ops__dia strong { font-size: var(--text-xl); font-variant-numeric: tabular-nums; }
+.aef-ops__dia span { font-size: 11px; font-weight: 600; text-transform: uppercase; color: var(--color-muted); }
+.aef-ops__acao-main { display: grid; gap: 3px; min-width: 0; }
+.aef-ops__acao-nome { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; line-height: 1.3; }
+.aef-ops__acao-nome svg { flex: none; color: #b45309; }
+.aef-ops__acao-meta { font-size: var(--text-sm); color: var(--color-muted); }
+.aef-ops__acao-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 2px; }
+.aef-ops__acao-seta { color: var(--color-muted); display: inline-flex; }
+
+/* Inventário: 3 números, aviso de atenção, visões, busca + botão */
+.aef-inv__nums { display: grid; grid-template-columns: repeat(3, 1fr); margin: 0 0 var(--space-sm); padding: 0; }
+.aef-inv__nums div { padding: var(--space-sm) var(--space-md); }
+.aef-inv__nums div + div { border-left: var(--rule-hair) solid var(--color-rule); }
+.aef-inv__nums dt { font-size: var(--text-xs); color: var(--color-muted); }
+.aef-inv__nums dd { margin: 2px 0 0; font-size: var(--text-xl); font-weight: 700; font-variant-numeric: tabular-nums; }
+.aef-inv__atencao { display: flex; align-items: center; gap: var(--space-xs); width: 100%; margin: 0 0 var(--space-md); padding: var(--space-sm) var(--space-md); border: 1px solid color-mix(in srgb, var(--color-accent) 25%, transparent); border-radius: var(--radius-control); background: var(--color-accent-wash); color: var(--color-accent-strong); font: inherit; font-size: var(--text-sm); text-align: left; cursor: pointer; }
+.aef-inv__atencao > span:nth-child(2) { flex: 1; }
+.aef-inv__atencao-acao { font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+.aef-inv__atencao[aria-pressed="true"] { background: var(--color-accent); color: #fff; }
+.aef-inv__views { display: flex !important; width: 100%; margin-bottom: var(--space-sm); }
+.aef-inv__views .aef-inv__view { flex: 1; }
+.aef-inv__busca { display: flex; gap: var(--space-xs); margin-bottom: var(--space-md); }
+.aef-inv__busca .aef-inv__search { min-width: 0; }
+.aef-inv__novo { flex: none; }
+.aef-inv__dica { margin: calc(var(--space-sm) * -1) 0 var(--space-sm); font-size: var(--text-xs); color: var(--color-muted); }
+.aef-inv__item { padding: var(--space-sm) var(--space-md) !important; }
+.aef-inv__alerta { justify-self: start; margin-top: 2px; }
+@media (min-width: 900px) { .aef-inv__views { width: auto; max-width: 460px; } }

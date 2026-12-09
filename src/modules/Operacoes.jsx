@@ -948,7 +948,7 @@ export function Operacoes({ mobile, user }) {
 
   return (
     <div className="aef-ops">
-      <div className="aef-ops__head">
+      <div className="aef-ops__head aef-ops__head--lista">
         <div>
           <h1 className="aef-ops__title">Operações</h1>
           <p className="aef-ops__desc">{aba === "acoes" ? (carregando ? "Carregando ações…" : `${acoes.length} ações registradas`) : "Tudo que a ONG usa nas ações, e com quem cada coisa está"}</p>
@@ -956,7 +956,7 @@ export function Operacoes({ mobile, user }) {
         {aba === "acoes" && podeOperar(user) && (
           <button type="button" className="aef-ops__btn aef-ops__btn--primary" onClick={() => { setErro(""); setShowNovaAcao(true); }}>
             <span aria-hidden="true"><Icon name="plus" size={16} /></span>
-            Nova Ação
+            {mobile ? "Nova" : "Nova ação"}
           </button>
         )}
       </div>
@@ -1020,35 +1020,46 @@ export function Operacoes({ mobile, user }) {
           <p className="aef-ops__hint">Crie a primeira em “Nova Ação”. Cada ação finalizada vira um relatório e entra no histórico de quem participou.</p>
         </div>
       )}
-      {aba === "acoes" && acoes.length > 0 && <ul className="aef-ops__panel aef-ops__list">
-        {acoes.map((a) => (
-          <li key={a.id}>
-            <button type="button" className="aef-ops__row" data-tema={OPS_TEMA[a.tipo]} onClick={() => { setSelected(a); setView("detail"); }}>
-              <div className="aef-ops__row-main">
-                <div className="aef-ops__row-title">
-                  {OPS_TEMA[a.tipo] === "natal" && <span className="aef-ops__tema-mark" aria-hidden="true"><Icon name="star" size={16} strokeWidth={1.75} /></span>}
-                  <span>{a.nome}</span>
-                  <span className="aef-ops__tone" data-tone={OPS_TIPO_TONE[a.tipo] || "neutral"}>{a.tipo}</span>
-                </div>
-                <div className="aef-ops__meta">
-                  <span className="aef-ops__meta-item"><span aria-hidden="true"><Icon name="clock" size={13} /></span>{a.data}</span>
-                  <span className="aef-ops__meta-item"><span aria-hidden="true"><Icon name="users" size={13} /></span>{plural(a.voluntarios, "voluntário", "voluntários")}</span>
-                  {a.relatorio?.publico != null && <span>{a.relatorio.publico} atendidos</span>}
-                  {a.responsavel && <span>{a.responsavel}</span>}
-                </div>
-              </div>
-              <div className="aef-ops__row-side">
-                {a.status !== "concluída" && a.planoStatus !== "rascunho" && (
-                  <span className="aef-ops__tag" data-tone={PLANO_STATUS[a.planoStatus]?.tone}>Plano: {PLANO_STATUS[a.planoStatus]?.label}</span>
-                )}
-                {semRelatorio(a) && <span className="aef-ops__tag" data-tone="amber">Relatório final pendente</span>}
-                <span className="aef-ops__tone aef-ops__cap" data-tone={OPS_STATUS_TONE[a.status] || "neutral"}>{a.status}</span>
-                <span aria-hidden="true"><Icon name="chevronRight" size={16} /></span>
-              </div>
-            </button>
-          </li>
-        ))}
-      </ul>}
+      {aba === "acoes" && acoes.length > 0 && [
+        ["Próximas e em andamento", acoes.filter(a => a.status !== "concluída").sort((x, y) => x.dataISO.localeCompare(y.dataISO))],
+        ["Concluídas", acoes.filter(a => a.status === "concluída")],
+      ].filter(([, lista]) => lista.length).map(([titulo, lista]) => (
+        <section key={titulo} className="aef-ops__grupo">
+          <h2 className="aef-ops__grupo-t">{titulo} <span>{lista.length}</span></h2>
+          <ul className="aef-ops__panel aef-ops__list">
+            {lista.map(a => {
+              const d = a.dataISO ? new Date(`${a.dataISO}T12:00`) : null;
+              return (
+                <li key={a.id}>
+                  <button type="button" className="aef-ops__acao" data-tema={OPS_TEMA[a.tipo]} onClick={() => { setSelected(a); setView("detail"); }}>
+                    <span className="aef-ops__dia" aria-hidden="true">
+                      <strong>{d ? d.getDate() : "?"}</strong>
+                      <span>{d ? d.toLocaleDateString("pt-BR", { month: "short" }).replace(".", "") : ""}</span>
+                    </span>
+                    <span className="aef-ops__acao-main">
+                      <span className="aef-ops__acao-nome">
+                        {OPS_TEMA[a.tipo] === "natal" && <Icon name="star" size={14} strokeWidth={1.75} />}
+                        {a.nome}
+                      </span>
+                      <span className="aef-ops__acao-meta">
+                        {[a.tipo !== a.nome && a.tipo, a.responsavel, plural(a.voluntarios, "voluntário", "voluntários"), a.relatorio?.publico != null && `${a.relatorio.publico} atendidos`].filter(Boolean).join(" · ")}
+                      </span>
+                      <span className="aef-ops__acao-tags">
+                        <span className="aef-ops__tag aef-ops__cap" data-tone={OPS_STATUS_TONE[a.status] || "neutral"}>{a.status}</span>
+                        {a.status !== "concluída" && a.planoStatus !== "rascunho" && PLANO_STATUS[a.planoStatus] && (
+                          <span className="aef-ops__tag" data-tone={PLANO_STATUS[a.planoStatus].tone}>Plano: {PLANO_STATUS[a.planoStatus].label}</span>
+                        )}
+                        {semRelatorio(a) && <span className="aef-ops__tag" data-tone="amber">Relatório final pendente</span>}
+                      </span>
+                    </span>
+                    <span className="aef-ops__acao-seta" aria-hidden="true"><Icon name="chevronRight" size={16} /></span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      ))}
     </div>
   );
 }
