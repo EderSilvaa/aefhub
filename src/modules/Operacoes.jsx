@@ -253,7 +253,12 @@ export function AcaoDetail({ acao, onBack, onChange, equipe, mobile, user, relat
 
   // drawn volunteers with a sign-up record go straight into the team
   const sorteadosParaEquipe = async () => {
-    const sorteados = sorteioStored?.resultado?.sorteados || [];
+    // drawn people minus who said they won't go, plus reserves who confirmed
+    const resp = sorteioStored?.respostas || {};
+    const sorteados = [
+      ...(sorteioStored?.resultado?.sorteados || []).filter(v => resp[v.key] !== "nao_vai"),
+      ...(sorteioStored?.resultado?.reserva || []).filter(v => resp[v.key] === "confirmou"),
+    ];
     const comCadastro = sorteados.filter(v => v.voluntarioId);
     const jaNaEquipe = new Set(parts.map(p => p.voluntarioId).filter(Boolean));
     const novos = comCadastro.filter(v => !jaNaEquipe.has(v.voluntarioId));
@@ -455,7 +460,8 @@ export function AcaoDetail({ acao, onBack, onChange, equipe, mobile, user, relat
                     <span>{sorteioStored.resultado.sorteados.length} sorteados</span>
                     <span>{sorteioStored.resultado.reserva.length} reserva</span>
                     <span>gerado em {sorteioStored.resultado.geradaEm}</span>
-                    {sorteioStored.resultado.sorteados.length > 0 && <span>{sorteioStored.resultado.sorteados.filter(v => sorteioStored.avisados?.[v.key]).length} de {sorteioStored.resultado.sorteados.length} avisados no WhatsApp</span>}
+                    {sorteioStored.resultado.sorteados.length > 0 && <span>{sorteioStored.resultado.sorteados.filter(v => sorteioStored.avisados?.[v.key]).length} de {sorteioStored.resultado.sorteados.length} avisados</span>}
+                    {sorteioStored.resultado.sorteados.length > 0 && <span>{[...sorteioStored.resultado.sorteados, ...sorteioStored.resultado.reserva].filter(v => sorteioStored.respostas?.[v.key] === "confirmou").length} confirmados</span>}
                   </div>
                   {sorteioStored.resultado.geradoPor && (
                     <p className="aef-ops__hint">Gerado por <strong style={{ color: "var(--color-ink)", fontWeight: 600 }}>{sorteioStored.resultado.geradoPor}</strong></p>
@@ -769,8 +775,10 @@ export function ModalSorteio({ acao, horario = "", user, onClose, mobile, sortei
   const [grupoLink, setGrupoLink] = useState(stored?.grupoLink || "");
   const [mensagem, setMensagem] = useState(stored?.mensagem || MSG_SORTEADO);
   const [avisados, setAvisados] = useState(stored?.avisados || {});
+  // answers after the message: { key: "confirmou" | "nao_vai" }
+  const [respostas, setRespostas] = useState(stored?.respostas || {});
   const salvarExtras = patch => {
-    onSave({ vagas, minNovatos, inscritos, resultado, grupoLink, mensagem, avisados, ...patch })
+    onSave({ vagas, minNovatos, inscritos, resultado, grupoLink, mensagem, avisados, respostas, ...patch })
       .catch(error => setSaveErro(`Não foi salvo: ${acaoErrorMessage(error)}`));
   };
   const quando = `${acao.data}${horario ? ` às ${horario.replace(":", "h")}` : ""}${acao.local ? `, em ${acao.local}` : ""}`;
@@ -782,6 +790,23 @@ export function ModalSorteio({ acao, horario = "", user, onClose, mobile, sortei
       .replaceAll("{quando}", quando)
       .replaceAll("{grupo}", grupo ? (reserva ? `\nGrupo da ação: ${grupo}` : `Entre no grupo da ação para receber as orientações:\n${grupo}\n\n`) : "")
       .trim();
+  };
+  const marcarResposta = (key, valor) => {
+    const novo = { ...respostas };
+    if (novo[key] === valor) delete novo[key]; else novo[key] = valor;
+    setRespostas(novo);
+    salvarExtras({ respostas: novo });
+  };
+  const botaoZap = (v, reserva) => {
+    const href = linkWhatsApp(v.telefone, textoPara(v, reserva));
+    if (!href) return <span className="aef-zap aef-zap--sem">Sem número</span>;
+    const feito = avisados[v.key];
+    return (
+      <a className="aef-zap" data-feito={feito || undefined} href={href} target="_blank" rel="noopener noreferrer"
+        onClick={() => marcarAvisado(v.key)} aria-label={`${feito ? "Mandar de novo" : "Mandar"} mensagem no WhatsApp para ${v.name}`}>
+        {feito ? <><Icon name="check" size={13} strokeWidth={2.5} />Avisado</> : <><Icon name="chat" size={13} />WhatsApp</>}
+      </a>
+    );
   };
   const marcarAvisado = key => {
     const novo = { ...avisados, [key]: true };
@@ -812,7 +837,8 @@ export function ModalSorteio({ acao, horario = "", user, onClose, mobile, sortei
     setEtapa("resultado");
     setSaveErro("");
     setAvisados({});
-    onSave({ vagas, minNovatos, inscritos, resultado: novoResultado, grupoLink, mensagem, avisados: {} })
+    setRespostas({});
+    onSave({ vagas, minNovatos, inscritos, resultado: novoResultado, grupoLink, mensagem, avisados: {}, respostas: {} })
       .catch(error => setSaveErro(`O sorteio não foi salvo: ${acaoErrorMessage(error)}`));
   };
 
@@ -859,23 +885,23 @@ export function ModalSorteio({ acao, horario = "", user, onClose, mobile, sortei
         {lista.length === 0 ? (
           <li className="aef-ops__draw-empty">{vazio}</li>
         ) : lista.map((v, i) => (
-          <li key={v.key || v.name} className="aef-ops__person" data-tone={tom}>
+          <li key={v.key || v.name} className="aef-ops__person" data-tone={tom} data-resposta={respostas[v.key] || undefined}>
             <span className="aef-ops__num">{i + 1}.</span>
             <div className="aef-ops__person-main">
               <div className="aef-ops__person-name">{v.name}{v.novato && <span className="aef-ops__tag" data-tone="green">Novato</span>}</div>
               {v.telefone && <div className="aef-ops__hint" style={{ marginTop: 0 }}>{v.telefone}</div>}
+              {(tipo !== "reserva" || avisados[v.key] || respostas[v.key]) && (
+                <div className="aef-zap__resp" role="group" aria-label={`Resposta de ${v.name}`}>
+                  <button type="button" aria-pressed={respostas[v.key] === "confirmou"} data-tipo="sim" onClick={() => marcarResposta(v.key, "confirmou")}>
+                    <Icon name="check" size={12} strokeWidth={2.5} />Confirmou
+                  </button>
+                  <button type="button" aria-pressed={respostas[v.key] === "nao_vai"} data-tipo="nao" onClick={() => marcarResposta(v.key, "nao_vai")}>
+                    <Icon name="x" size={12} strokeWidth={2.5} />Não vai
+                  </button>
+                </div>
+              )}
             </div>
-            {(() => {
-              const href = linkWhatsApp(v.telefone, textoPara(v, tipo === "reserva"));
-              if (!href) return <span className="aef-zap aef-zap--sem">Sem número</span>;
-              const feito = avisados[v.key];
-              return (
-                <a className="aef-zap" data-feito={feito || undefined} href={href} target="_blank" rel="noopener noreferrer"
-                  onClick={() => marcarAvisado(v.key)} aria-label={`${feito ? "Mandar de novo" : "Mandar"} mensagem no WhatsApp para ${v.name}`}>
-                  {feito ? <><Icon name="check" size={13} strokeWidth={2.5} />Avisado</> : <><Icon name="chat" size={13} />WhatsApp</>}
-                </a>
-              );
-            })()}
+            {botaoZap(v, tipo === "reserva")}
           </li>
         ))}
       </ul>
@@ -967,9 +993,35 @@ export function ModalSorteio({ acao, horario = "", user, onClose, mobile, sortei
                 <span className="aef-ops__hint">{"{nome}"} vira o primeiro nome, {"{acao}"} o nome da ação, {"{quando}"} a data, hora e local, {"{grupo}"} o link do grupo.</span>
                 {mensagem !== MSG_SORTEADO && <button type="button" className="aef-ops__link-btn" onClick={() => { setMensagem(MSG_SORTEADO); salvarExtras({ mensagem: MSG_SORTEADO }); }}>Voltar à mensagem padrão</button>}
               </details>
-              <p className="aef-zap__progresso">
-                <strong>{resultado.sorteados.filter(v => avisados[v.key]).length} de {resultado.sorteados.length}</strong> sorteados avisados. Toque em WhatsApp: a conversa abre com a mensagem pronta, é só enviar.
-              </p>
+              {(() => {
+                const vagasTotal = resultado.sorteados.length;
+                const naoVao = resultado.sorteados.filter(v => respostas[v.key] === "nao_vai");
+                const reservaSim = resultado.reserva.filter(v => respostas[v.key] === "confirmou");
+                const confirmados = resultado.sorteados.filter(v => respostas[v.key] === "confirmou").length + reservaSim.length;
+                const abertas = naoVao.length - reservaSim.length;
+                const proximo = resultado.reserva.find(v => !respostas[v.key]);
+                return (
+                  <>
+                    <ul className="aef-zap__placar">
+                      <li><strong>{resultado.sorteados.filter(v => avisados[v.key]).length}/{vagasTotal}</strong>avisados</li>
+                      <li data-tom="sim"><strong>{confirmados}/{vagasTotal}</strong>confirmados</li>
+                      {naoVao.length > 0 && <li data-tom="nao"><strong>{naoVao.length}</strong>não {naoVao.length === 1 ? "vai" : "vão"}</li>}
+                    </ul>
+                    {abertas > 0 && (
+                      <div className="aef-zap__vaga" role="status">
+                        <p><strong>{abertas === 1 ? "1 vaga aberta" : `${abertas} vagas abertas`}</strong>: {naoVao.map(v => v.name.split(" ")[0]).join(", ")} não {naoVao.length === 1 ? "vai" : "vão"}.</p>
+                        {proximo ? (
+                          <div className="aef-zap__proximo">
+                            <span>Próximo da reserva: <strong>{proximo.name}</strong>{avisados[proximo.key] ? " (esperando resposta)" : ""}</span>
+                            {botaoZap(proximo, true)}
+                          </div>
+                        ) : <p>A lista reserva acabou. Chame alguém pelo grupo ou pela aba Equipe.</p>}
+                      </div>
+                    )}
+                    <p className="aef-zap__progresso">Toque em WhatsApp: a conversa abre com a mensagem pronta, é só enviar. Quando a pessoa responder, marque <strong>Confirmou</strong> ou <strong>Não vai</strong>.</p>
+                  </>
+                );
+              })()}
             </div>
           )}
           {etapa === "resultado" && resultado && (
