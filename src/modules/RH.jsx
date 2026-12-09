@@ -202,7 +202,7 @@ function NovoVoluntario({ areas, volunteers, onCreated, onCancel }) {
   );
 }
 
-export function RHNetwork({ mobile, members = [], user }) {
+export function RHNetwork({ mobile, members = [], user, acessos = null }) {
   const volunteers = useVoluntarios();
   const voluntariosActions = useVoluntariosActions();
   const [openId, setOpenId] = useState(null);
@@ -249,7 +249,7 @@ export function RHNetwork({ mobile, members = [], user }) {
         matches([partner.nome, partner.segmento, partner.contribuicao, partner.contato, PARCEIRO_STATUS[partner.status]?.label])),
     },
   };
-  const current = lists[entityType];
+  const current = lists[entityType] || lists.voluntarios; // "acessos" has no list of its own
   const filters = ["Todos", ...new Set(current.all.map(current.groupOf).filter(Boolean))];
   const shown = current.rows.slice(0, limit);
   const fotoPaths = entityType === "voluntarios" ? shown.map(person => person.fotoPath).filter(Boolean).join("|") : "";
@@ -270,8 +270,23 @@ export function RHNetwork({ mobile, members = [], user }) {
   const changeFilter = value => { setFilter(value); setLimit(REDE_PAGE); };
   const clearFilters = () => { setFilter("Todos"); setStatusFilter("todos"); setSearch(""); setLimit(REDE_PAGE); };
 
+  const segmentos = (
+    <nav className="aef-rh__segments aef-rh__segments--wide aef-rh__segments--sub" aria-label="Pessoas">
+      {Object.entries(REDE_TIPOS).map(([value, cfg]) => (
+        <button key={value} type="button" className="aef-rh__segment" aria-pressed={entityType === value} onClick={() => changeType(value)}>
+          {cfg.label}<span className="aef-rh__segment-count">{lists[value].all.length}</span>
+        </button>
+      ))}
+      {acessos && (
+        <button type="button" className="aef-rh__segment" aria-pressed={entityType === "acessos"} onClick={() => changeType("acessos")}>Acessos</button>
+      )}
+    </nav>
+  );
+  if (entityType === "acessos" && acessos) return <div>{segmentos}{acessos}</div>;
+
   return (
     <div>
+      {segmentos}
       <div className="aef-rh__head">
         <div>
           <h1 className="aef-rh__title">Rede Amor em Foco</h1>
@@ -295,14 +310,6 @@ export function RHNetwork({ mobile, members = [], user }) {
         <NovoVoluntario areas={knownAreas} volunteers={volunteers} onCancel={() => setCriando(false)}
           onCreated={novo => { setCriando(false); clearFilters(); setOpenId(novo.id); }} />
       )}
-
-      <nav className="aef-rh__segments aef-rh__segments--wide" aria-label="Tipo de vínculo">
-        {Object.entries(REDE_TIPOS).map(([value, cfg]) => (
-          <button key={value} type="button" className="aef-rh__segment" aria-pressed={entityType === value} onClick={() => changeType(value)}>
-            {cfg.label}<span className="aef-rh__segment-count">{lists[value].all.length}</span>
-          </button>
-        ))}
-      </nav>
 
       {entityType === "voluntarios" && <RHPerfil />}
 
@@ -873,6 +880,23 @@ const frequenciaDasAcoes = (acoes, equipe) => acoes.filter(a => a.status === "co
 export function RH({ mobile, user, users, onSaveUser, onToggleUserStatus, onResetUsers }) {
   const refreshResumo = useRefreshResumo();
   const [section, setSection] = useState("visao");
+  const [sub, setSub] = useState({ feedbacks: "feedbacks", acompanhamento: "reconhecimento" });
+  // old shortcuts (Visão geral) still land in the right place inside the merged tabs
+  const irPara = alvo => {
+    if (alvo === "avaliacoes") { setSection("feedbacks"); setSub(v => ({ ...v, feedbacks: "avaliacoes" })); return; }
+    if (alvo === "ocorrencias" || alvo === "reconhecimento") { setSection("acompanhamento"); setSub(v => ({ ...v, acompanhamento: alvo })); return; }
+    if (alvo === "feedbacks") setSub(v => ({ ...v, feedbacks: "feedbacks" }));
+    setSection(alvo);
+  };
+  const subAbas = (aba, itens) => (
+    <nav className="aef-rh__segments aef-rh__segments--wide aef-rh__segments--sub" aria-label="Partes desta aba">
+      {itens.map(([id, label, conta]) => (
+        <button key={id} type="button" className="aef-rh__segment" aria-pressed={sub[aba] === id} onClick={() => setSub(v => ({ ...v, [aba]: id }))}>
+          {label}{conta ? <span className="aef-rh__segment-count">{conta}</span> : null}
+        </button>
+      ))}
+    </nav>
+  );
   const [acoes, setAcoes] = useState([]);
   const [equipe, setEquipe] = useState([]);
   const [feedbacks, setFeedbacks] = useState([]);
@@ -919,8 +943,9 @@ export function RH({ mobile, user, users, onSaveUser, onToggleUserStatus, onRese
     setOcorrencias(prev => prev.map(o => (o.id === id ? updated : o)));
   };
 
-  // Ocorrências and Reconhecimentos are confidential: only RH and Super Admin see the tabs (the database enforces it too)
-  const sections = [["visao", "Visão geral"], ["rede", "Rede"], ["participacao", "Participação"], ["feedbacks", "Feedbacks"], ...(canManageForms ? [["avaliacoes", "Avaliações"]] : []), ...(canAccessOccurrences ? [["ocorrencias", "Ocorrências"], ["reconhecimento", "Reconhecimentos"]] : []), ...(canManageAccess ? [["acessos", "Membros & acessos"]] : [])];
+  // Ocorrências and Reconhecimentos are confidential: only RH and Super Admin see Acompanhamento (the database enforces it too)
+  const sections = [["visao", "Visão geral"], ["pessoas", "Pessoas"], ["participacao", "Participação"], ["feedbacks", "Feedbacks"], ...(canAccessOccurrences ? [["acompanhamento", "Acompanhamento"]] : [])];
+  const subFeedback = canManageForms ? sub.feedbacks : "feedbacks";
   return (
     <div className="aef-rh">
       <nav className="aef-rh__tabs" aria-label="Seções do RH">
@@ -930,15 +955,17 @@ export function RH({ mobile, user, users, onSaveUser, onToggleUserStatus, onRese
           </button>
         ))}
       </nav>
-      {section === "visao" && <RHOverview attendance={attendance} acoes={acoes} equipe={equipe} feedbackPending={feedbackPending} openOccurrences={canAccessOccurrences ? openOccurrences : null} avaliacoesAbertas={avaliacoesAbertas} onNavigate={setSection} />}
-      {section === "rede" && <RHNetwork mobile={mobile} members={users} user={user} />}
+      {section === "visao" && <RHOverview attendance={attendance} acoes={acoes} equipe={equipe} feedbackPending={feedbackPending} openOccurrences={canAccessOccurrences ? openOccurrences : null} avaliacoesAbertas={avaliacoesAbertas} onNavigate={irPara} />}
+      {section === "pessoas" && <RHNetwork mobile={mobile} members={users} user={user}
+        acessos={canManageAccess ? <Acessos currentUser={user} users={users} onSaveUser={onSaveUser} onToggleUserStatus={onToggleUserStatus} onResetUsers={onResetUsers} /> : null} />}
       {section === "participacao" && <RHParticipation attendance={attendance} />}
-      {section === "feedbacks" && <RHFeedbacks feedbacks={feedbacks} acoes={acoes} ocorrencias={ocorrencias} pendentes={feedbackPending} avaliacoes={avaliacoes} />}
-      {section === "avaliacoes" && canManageForms && <RHFormularios acoes={acoes} equipe={equipe} onRelatorio={() => setRelatorio(true)} />}
+      {section === "feedbacks" && canManageForms && subAbas("feedbacks", [["feedbacks", "Feedbacks", feedbackPending], ["avaliacoes", "Avaliações", avaliacoesAbertas?.abertas]])}
+      {section === "feedbacks" && subFeedback === "feedbacks" && <RHFeedbacks feedbacks={feedbacks} acoes={acoes} ocorrencias={ocorrencias} pendentes={feedbackPending} avaliacoes={avaliacoes} />}
+      {section === "feedbacks" && subFeedback === "avaliacoes" && <RHFormularios acoes={acoes} equipe={equipe} onRelatorio={() => setRelatorio(true)} />}
       {relatorio && <RelatorioSetor user={user} onClose={() => setRelatorio(false)} />}
-      {section === "ocorrencias" && canAccessOccurrences && <RHOccurrences ocorrencias={ocorrencias} acoes={acoes} canAccess={canAccessOccurrences} onAdd={addOccurrence} onUpdate={updateOccurrence} />}
-      {section === "reconhecimento" && canAccessOccurrences && <RHReconhecimento user={user} equipe={equipe} />}
-      {section === "acessos" && canManageAccess && <Acessos currentUser={user} users={users} onSaveUser={onSaveUser} onToggleUserStatus={onToggleUserStatus} onResetUsers={onResetUsers} />}
+      {section === "acompanhamento" && canAccessOccurrences && subAbas("acompanhamento", [["reconhecimento", "Reconhecimentos"], ["ocorrencias", "Ocorrências", openOccurrences]])}
+      {section === "acompanhamento" && canAccessOccurrences && sub.acompanhamento === "reconhecimento" && <RHReconhecimento user={user} equipe={equipe} />}
+      {section === "acompanhamento" && canAccessOccurrences && sub.acompanhamento === "ocorrencias" && <RHOccurrences ocorrencias={ocorrencias} acoes={acoes} canAccess={canAccessOccurrences} onAdd={addOccurrence} onUpdate={updateOccurrence} />}
     </div>
   );
 }

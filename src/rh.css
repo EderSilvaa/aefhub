@@ -519,3 +519,9 @@
   .aef-rh__panel-head { flex-wrap: wrap; align-items: flex-start; }
   .aef-rh .aef-rh__chip { min-height: 40px; }
 }
+/* sub-abas dentro de uma aba do RH (Pessoas, Feedbacks, Acompanhamento) */
+.aef-rh__segments--sub { margin-bottom: var(--space-lg); }
+@media (max-width: 480px) {
+  .aef-rh__segments--sub:has(> :nth-child(4)) { display: grid; grid-template-columns: 1fr 1fr; overflow: visible; }
+  .aef-rh__segments--sub .aef-rh__segment { white-space: nowrap; }
+}
