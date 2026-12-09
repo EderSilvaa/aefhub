@@ -856,3 +856,31 @@ button.aef-insc__drop { font-size: var(--text-sm); font-weight: 600; color: var(
 .aef-insc__repetidos svg { flex: none; margin-top: 2px; color: var(--color-accent); }
 .aef-pub__aviso { font-size: var(--text-xs); }
 .aef-pub__card .aef-ops__dialog-body, .aef-pub__card .aef-ops__public-action { align-content: start; }
+.aef-insc__fecha { display: flex; align-items: center; gap: var(--space-xs); flex-wrap: wrap; margin-top: var(--space-xs); font-size: var(--text-sm); }
+.aef-insc__fecha label { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; color: var(--color-ink-2); }
+.aef-insc__fecha .aef-ops__input { width: auto; min-width: 0; flex: 1 1 180px; max-width: 230px; min-height: 38px; }
+.aef-pub__prazo { display: flex; align-items: center; gap: 6px; margin: 0; padding: 8px 12px; border-radius: var(--radius-control); background: #fff6e0; color: #7a5200; font-size: var(--text-sm); }
+
+/* Sorteio: avisar cada sorteado no WhatsApp */
+.aef-zap { flex: none; display: inline-flex; align-items: center; gap: 5px; min-height: 34px; padding: 0 12px; border-radius: 999px; background: #1fa855; color: #fff; font-size: var(--text-xs); font-weight: 700; text-decoration: none; white-space: nowrap; }
+.aef-zap:hover { background: #178a45; }
+.aef-zap[data-feito] { background: transparent; color: #178a45; border: 1.5px solid #9fd8b4; }
+.aef-zap--sem { background: transparent; color: var(--color-muted); font-weight: 500; padding: 0; }
+.aef-zap__painel { display: grid; gap: var(--space-sm); padding: var(--space-sm); border-radius: var(--radius-control); background: var(--color-paper-2); }
+.aef-zap__msg summary { cursor: pointer; font-size: var(--text-sm); font-weight: 600; color: var(--color-accent); }
+.aef-zap__msg[open] { display: grid; gap: 6px; }
+.aef-zap__msg .aef-ops__textarea { margin-top: 6px; font-size: var(--text-sm); }
+.aef-zap__progresso { margin: 0; font-size: var(--text-sm); color: var(--color-ink-2); }
+.aef-ops__draw-body .aef-ops__person { align-items: center; }
+
+/* Sorteio: avisar cada sorteado no WhatsApp */
+.aef-zap { flex: none; display: inline-flex; align-items: center; gap: 5px; min-height: 34px; padding: 0 12px; border-radius: 999px; background: #1fa855; color: #fff; font-size: var(--text-xs); font-weight: 700; text-decoration: none; white-space: nowrap; }
+.aef-zap:hover { background: #178a45; }
+.aef-zap[data-feito] { background: transparent; color: #178a45; border: 1.5px solid #9fd8b4; }
+.aef-zap--sem { background: transparent; color: var(--color-muted); font-weight: 500; padding: 0; }
+.aef-zap__painel { display: grid; gap: var(--space-sm); padding: var(--space-sm); border-radius: var(--radius-control); background: var(--color-paper-2); }
+.aef-zap__msg summary { cursor: pointer; font-size: var(--text-sm); font-weight: 600; color: var(--color-accent); }
+.aef-zap__msg[open] { display: grid; gap: 6px; }
+.aef-zap__msg .aef-ops__textarea { margin-top: 6px; font-size: var(--text-sm); }
+.aef-zap__progresso { margin: 0; font-size: var(--text-sm); color: var(--color-ink-2); }
+.aef-ops__draw-body .aef-ops__person { align-items: center; }

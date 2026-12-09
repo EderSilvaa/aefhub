@@ -3,6 +3,7 @@ import { Icon } from "@/components/Icon";
 import { contagemLabel, diasAte, OPS_STATUS_TONE, OPS_TIPO_TONE, OPS_TEMA, temContagem } from "@/data/operacoes";
 import { useRefreshResumo, useVoluntarios } from "@/data/VoluntariosContext";
 import { acaoErrorMessage, addParticipacao, cancelarAcao, createAcao, getAcao, listAcoes, listEquipe, listParticipacoes, reabrirAcao, setCoordena, updateAcao, volId } from "@/data/acoes";
+import { estaAberta, fechaEmDe, fechouSozinha, passouDoFechamento, quandoFecha } from "@/data/inscricoes";
 import { configDe, enviarCapa, linkDeInscricao, listInscricoes, perguntasDe, possiveisRepetidos, removerInscricao, salvarConfig, salvarSorteio, sorteioDe } from "@/data/inscricoes";
 import { EditorPerguntas } from "@/modules/EditorPerguntas";
 import { AcaoPlano } from "@/modules/PlanoAcao";
@@ -178,7 +179,17 @@ export function AcaoDetail({ acao, onBack, onChange, equipe, mobile, user, relat
       setTimeout(() => setCopiadoLink(false), 1800);
     });
   };
-  const abrirInscricoes = () => mudarConfig({ abertas: true });
+  // opening again after the closing time has passed drops that time
+  const abrirInscricoes = () => mudarConfig(passouDoFechamento(config)
+    ? { abertas: true, formulario: { ...(config.formulario || {}), fechaEm: "" } }
+    : { abertas: true });
+  const salvarFechamento = local => mudarConfig({ formulario: { ...(config.formulario || {}), fechaEm: local ? new Date(local).toISOString() : "" } });
+  // ISO -> value for <input type="datetime-local">, in local time
+  const paraCampoLocal = iso => {
+    if (!iso) return "";
+    const d = new Date(iso);
+    return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+  };
   const fecharInscricoes = () => {
     if (!confirm("Fechar inscrições? Novos voluntários não conseguirão mais se inscrever.")) return;
     mudarConfig({ abertas: false });
@@ -444,6 +455,7 @@ export function AcaoDetail({ acao, onBack, onChange, equipe, mobile, user, relat
                     <span>{sorteioStored.resultado.sorteados.length} sorteados</span>
                     <span>{sorteioStored.resultado.reserva.length} reserva</span>
                     <span>gerado em {sorteioStored.resultado.geradaEm}</span>
+                    {sorteioStored.resultado.sorteados.length > 0 && <span>{sorteioStored.resultado.sorteados.filter(v => sorteioStored.avisados?.[v.key]).length} de {sorteioStored.resultado.sorteados.length} avisados no WhatsApp</span>}
                   </div>
                   {sorteioStored.resultado.geradoPor && (
                     <p className="aef-ops__hint">Gerado por <strong style={{ color: "var(--color-ink)", fontWeight: 600 }}>{sorteioStored.resultado.geradoPor}</strong></p>
@@ -453,7 +465,7 @@ export function AcaoDetail({ acao, onBack, onChange, equipe, mobile, user, relat
                   {editable && !encerrada && (
                     <button type="button" className="aef-ops__btn aef-ops__btn--primary" onClick={sorteadosParaEquipe}>Colocar sorteados na equipe</button>
                   )}
-                  <button type="button" className="aef-ops__btn aef-ops__btn--outline" onClick={() => setShowSorteio(true)}>Abrir / Refazer</button>
+                  <button type="button" className="aef-ops__btn aef-ops__btn--outline" onClick={() => setShowSorteio(true)}>Avisar no WhatsApp / Refazer</button>
                 </div>
               </div>
               {equipeMsg && <p className="aef-ops__hint" role="status">{equipeMsg}</p>}
@@ -495,17 +507,19 @@ export function AcaoDetail({ acao, onBack, onChange, equipe, mobile, user, relat
         const q = semAcento(buscaInsc.trim());
         const lista = q ? inscritos.filter(i => semAcento(i.nome).includes(q) || (i.telefone || "").replace(/\D/g, "").includes(q.replace(/\D/g, "") || "#")) : inscritos;
         const podeMexerInsc = editable && !encerrada;
+        const aberta = estaAberta(config);
+        const fechaEm = fechaEmDe(config);
         const repetidos = possiveisRepetidos(inscritos);
         return (
           <div className="aef-insc">
-            <section className="aef-ops__panel aef-insc__status" data-aberta={config.abertas || undefined}>
+            <section className="aef-ops__panel aef-insc__status" data-aberta={aberta || undefined}>
               <div className="aef-insc__topo">
                 <span className="aef-insc__ponto" aria-hidden="true" />
                 <div className="aef-insc__estado">
-                  <strong>{config.abertas ? "Inscrições abertas" : "Inscrições fechadas"}</strong>
+                  <strong>{aberta ? "Inscrições abertas" : "Inscrições fechadas"}</strong>
                   <small>{plural(inscritos.length, "inscrito", "inscritos")}{novatos ? ` · ${plural(novatos, "novato", "novatos")}` : ""}</small>
                 </div>
-                {podeMexerInsc && (config.abertas ? (
+                {podeMexerInsc && (aberta ? (
                   <button type="button" className="aef-ops__btn aef-ops__btn--outline" disabled={inscBusy} onClick={fecharInscricoes}>Fechar</button>
                 ) : (
                   <button type="button" className="aef-ops__btn aef-ops__btn--primary" disabled={inscBusy} onClick={abrirInscricoes}>Abrir</button>
@@ -517,8 +531,17 @@ export function AcaoDetail({ acao, onBack, onChange, equipe, mobile, user, relat
                 <button type="button" className="aef-ops__btn aef-ops__btn--outline" data-done={copiadoLink ? "true" : undefined} onClick={copiarLink} aria-live="polite">{copiadoLink ? "Copiado" : "Copiar"}</button>
                 <a className="aef-ops__icon-btn" href={linkInscricao} target="_blank" rel="noopener noreferrer" aria-label="Ver a página de inscrição" title="Ver a página"><Icon name="eye" size={16} /></a>
               </div>
-              <p className="aef-insc__dica">{config.abertas ? "Mande o link no grupo do WhatsApp. Quem se inscreve aparece aqui embaixo." : "Fechadas: quem abrir o link vê o aviso \"Inscrições fechadas\"."}</p>
-              {config.abertas && (
+              {podeMexerInsc && (aberta || !config.abertas) && (
+                <div className="aef-insc__fecha">
+                  <label htmlFor={`ops-fecha-${acao.id}`}><Icon name="clock" size={14} />{fechaEm ? "Fecha sozinha" : "Fechar sozinha em"}</label>
+                  <input id={`ops-fecha-${acao.id}`} className="aef-ops__input" type="datetime-local" disabled={inscBusy}
+                    min={paraCampoLocal(new Date().toISOString())} value={paraCampoLocal(fechaEm)} onChange={e => salvarFechamento(e.target.value)} />
+                  {fechaEm && <button type="button" className="aef-ops__link-btn" disabled={inscBusy} onClick={() => salvarFechamento("")}>Tirar</button>}
+                </div>
+              )}
+              {fechouSozinha(config) && <p className="aef-insc__dica"><strong>Fecharam sozinhas {quandoFecha(fechaEm)}.</strong> Para abrir de novo, toque em Abrir.</p>}
+              <p className="aef-insc__dica">{aberta ? "Mande o link no grupo do WhatsApp. Quem se inscreve aparece aqui embaixo." : "Fechadas: quem abrir o link vê o aviso \"Inscrições fechadas\"."}</p>
+              {aberta && (
                 <details className="aef-insc__qr">
                   <summary>QR Code para story</summary>
                   <img alt="QR Code do link de inscrição" src={`https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=${encodeURIComponent(linkInscricao)}`} />
@@ -562,7 +585,7 @@ export function AcaoDetail({ acao, onBack, onChange, equipe, mobile, user, relat
                 </div>
               )}
               {inscritos.length === 0 ? (
-                <p className="aef-insc__vazio">{config.abertas ? "Ninguém ainda. Mande o link no grupo." : "Abra as inscrições para receber voluntários."}</p>
+                <p className="aef-insc__vazio">{aberta ? "Ninguém ainda. Mande o link no grupo." : "Abra as inscrições para receber voluntários."}</p>
               ) : lista.length === 0 ? (
                 <p className="aef-insc__vazio">Ninguém com esse nome.</p>
               ) : (
@@ -689,7 +712,7 @@ export function AcaoDetail({ acao, onBack, onChange, equipe, mobile, user, relat
         );
       })()}
 
-      {showSorteio && <ModalSorteio acao={acao} user={user} sorteio={sorteioStored} onSave={guardarSorteio} onClose={() => setShowSorteio(false)} mobile={mobile} inscritos={inscritos} />}
+      {showSorteio && <ModalSorteio acao={acao} horario={config.formulario?.horario || ""} user={user} sorteio={sorteioStored} onSave={guardarSorteio} onClose={() => setShowSorteio(false)} mobile={mobile} inscritos={inscritos} />}
     </div>
   );
 }
@@ -703,7 +726,18 @@ export function shuffle(arr) {
   return a;
 }
 
-export function ModalSorteio({ acao, user, onClose, mobile, sorteio: stored, onSave, inscritos: inscritosFonte }) {
+const MSG_SORTEADO = "Oi, {nome}! 💛 Aqui é do Amor em Foco.\nSeu nome saiu no sorteio do *{acao}*, {quando}.\n\n{grupo}Consegue confirmar sua presença respondendo aqui?";
+const MSG_RESERVA = "Oi, {nome}! 💛 Aqui é do Amor em Foco.\nAbriu uma vaga no *{acao}*, {quando}, e você está na lista reserva.\n\nAinda consegue ir? Responde aqui pra gente.\n{grupo}";
+
+// wa.me link to the person's WhatsApp with the message already written
+function linkWhatsApp(telefone, texto) {
+  let d = (telefone || "").replace(/\D/g, "");
+  if (d.length === 10 || d.length === 11) d = `55${d}`;
+  if (d.length < 12) return "";
+  return `https://wa.me/${d}?text=${encodeURIComponent(texto)}`;
+}
+
+export function ModalSorteio({ acao, horario = "", user, onClose, mobile, sorteio: stored, onSave, inscritos: inscritosFonte }) {
   const volunteers = useVoluntarios();
   const [saveErro, setSaveErro] = useState("");
 
@@ -731,6 +765,29 @@ export function ModalSorteio({ acao, user, onClose, mobile, sorteio: stored, onS
   });
   const [resultado, setResultado] = useState(stored?.resultado || null);
   const [copiado, setCopiado] = useState("");
+  // WhatsApp: the group invite link, the message, and who was already messaged
+  const [grupoLink, setGrupoLink] = useState(stored?.grupoLink || "");
+  const [mensagem, setMensagem] = useState(stored?.mensagem || MSG_SORTEADO);
+  const [avisados, setAvisados] = useState(stored?.avisados || {});
+  const salvarExtras = patch => {
+    onSave({ vagas, minNovatos, inscritos, resultado, grupoLink, mensagem, avisados, ...patch })
+      .catch(error => setSaveErro(`Não foi salvo: ${acaoErrorMessage(error)}`));
+  };
+  const quando = `${acao.data}${horario ? ` às ${horario.replace(":", "h")}` : ""}${acao.local ? `, em ${acao.local}` : ""}`;
+  const textoPara = (v, reserva) => {
+    const grupo = grupoLink.trim();
+    return (reserva ? MSG_RESERVA : mensagem)
+      .replaceAll("{nome}", (v.name || "").split(" ")[0])
+      .replaceAll("{acao}", acao.nome)
+      .replaceAll("{quando}", quando)
+      .replaceAll("{grupo}", grupo ? (reserva ? `\nGrupo da ação: ${grupo}` : `Entre no grupo da ação para receber as orientações:\n${grupo}\n\n`) : "")
+      .trim();
+  };
+  const marcarAvisado = key => {
+    const novo = { ...avisados, [key]: true };
+    setAvisados(novo);
+    salvarExtras({ avisados: novo });
+  };
 
   const elegiveis = pool.filter(v => inscritos[v.key] && !v.penalizado);
   const totalNovatos = elegiveis.filter(v => v.novato).length;
@@ -754,7 +811,8 @@ export function ModalSorteio({ acao, user, onClose, mobile, sorteio: stored, onS
     setResultado(novoResultado);
     setEtapa("resultado");
     setSaveErro("");
-    onSave({ vagas, minNovatos, inscritos, resultado: novoResultado })
+    setAvisados({});
+    onSave({ vagas, minNovatos, inscritos, resultado: novoResultado, grupoLink, mensagem, avisados: {} })
       .catch(error => setSaveErro(`O sorteio não foi salvo: ${acaoErrorMessage(error)}`));
   };
 
@@ -807,6 +865,17 @@ export function ModalSorteio({ acao, user, onClose, mobile, sorteio: stored, onS
               <div className="aef-ops__person-name">{v.name}{v.novato && <span className="aef-ops__tag" data-tone="green">Novato</span>}</div>
               {v.telefone && <div className="aef-ops__hint" style={{ marginTop: 0 }}>{v.telefone}</div>}
             </div>
+            {(() => {
+              const href = linkWhatsApp(v.telefone, textoPara(v, tipo === "reserva"));
+              if (!href) return <span className="aef-zap aef-zap--sem">Sem número</span>;
+              const feito = avisados[v.key];
+              return (
+                <a className="aef-zap" data-feito={feito || undefined} href={href} target="_blank" rel="noopener noreferrer"
+                  onClick={() => marcarAvisado(v.key)} aria-label={`${feito ? "Mandar de novo" : "Mandar"} mensagem no WhatsApp para ${v.name}`}>
+                  {feito ? <><Icon name="check" size={13} strokeWidth={2.5} />Avisado</> : <><Icon name="chat" size={13} />WhatsApp</>}
+                </a>
+              );
+            })()}
           </li>
         ))}
       </ul>
@@ -884,6 +953,25 @@ export function ModalSorteio({ acao, user, onClose, mobile, sorteio: stored, onS
           )}
 
           {saveErro && <p className="aef-ops__error" role="alert">{saveErro}</p>}
+          {etapa === "resultado" && resultado && (
+            <div className="aef-zap__painel">
+              <div className="aef-ops__field">
+                <label className="aef-ops__label" htmlFor="ops-grupo-link">Link do grupo da ação</label>
+                <input id="ops-grupo-link" className="aef-ops__input" type="url" inputMode="url" placeholder="https://chat.whatsapp.com/…" value={grupoLink}
+                  onChange={e => setGrupoLink(e.target.value)} onBlur={() => salvarExtras({})} />
+                <span className="aef-ops__hint" style={{ marginTop: 2 }}>Vai junto na mensagem. No grupo: Adicionar membros › Convidar via link.</span>
+              </div>
+              <details className="aef-zap__msg">
+                <summary>Ver ou mudar a mensagem</summary>
+                <textarea className="aef-ops__textarea" rows={6} value={mensagem} onChange={e => setMensagem(e.target.value)} onBlur={() => salvarExtras({})} />
+                <span className="aef-ops__hint">{"{nome}"} vira o primeiro nome, {"{acao}"} o nome da ação, {"{quando}"} a data, hora e local, {"{grupo}"} o link do grupo.</span>
+                {mensagem !== MSG_SORTEADO && <button type="button" className="aef-ops__link-btn" onClick={() => { setMensagem(MSG_SORTEADO); salvarExtras({ mensagem: MSG_SORTEADO }); }}>Voltar à mensagem padrão</button>}
+              </details>
+              <p className="aef-zap__progresso">
+                <strong>{resultado.sorteados.filter(v => avisados[v.key]).length} de {resultado.sorteados.length}</strong> sorteados avisados. Toque em WhatsApp: a conversa abre com a mensagem pronta, é só enviar.
+              </p>
+            </div>
+          )}
           {etapa === "resultado" && resultado && (
             <div className="aef-ops__draw">
               {renderResultList("Sorteados", resultado.sorteados, "sorteados", "green", "Sem sorteados",

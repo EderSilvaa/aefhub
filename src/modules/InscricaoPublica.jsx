@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "@/components/Icon";
-import { EXPERIENCIA_OPCOES, GENERO_OPCOES, getAcaoPublica, inscrever, inscricaoErrorMessage } from "@/data/inscricoes";
+import { EXPERIENCIA_OPCOES, GENERO_OPCOES, getAcaoPublica, inscrever, inscricaoErrorMessage, quandoFecha } from "@/data/inscricoes";
 import "../operacoes.css";
 
 const vazia = v => v == null || v === "" || (Array.isArray(v) && v.length === 0);
@@ -218,6 +218,7 @@ export function InscricaoPublica({ acaoId }) {
                 </div>
               ) : (
                 <>
+                  {acao.fechaEm && <p className="aef-pub__prazo"><Icon name="alert" size={14} />Inscrições até <strong>{quandoFecha(acao.fechaEm)}</strong></p>}
                   {acao.descricao && <div className="aef-ops__public-desc">{acao.descricao}</div>}
                   <form ref={formRef} className="aef-ops__form" onSubmit={submeter} noValidate>
                     <div className="aef-ops__field" data-campo="nome">

@@ -81,6 +81,20 @@ const capaUrl = path => {
 };
 
 // ─── Settings (open/closed, description, cover, questions) ───────────────────
+// Sign-ups can be set to close by themselves at a time (formulario.fechaEm, ISO).
+export const fechaEmDe = cfg => cfg?.formulario?.fechaEm || "";
+export const passouDoFechamento = cfg => !!fechaEmDe(cfg) && new Date(fechaEmDe(cfg)) <= new Date();
+export const estaAberta = cfg => !!cfg?.abertas && !passouDoFechamento(cfg);
+export const fechouSozinha = cfg => !!cfg?.abertas && passouDoFechamento(cfg);
+const DIAS_CURTOS = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
+// "sex, 12/12 às 18h" (18h30 when there are minutes)
+export function quandoFecha(iso) {
+  if (!iso) return "";
+  const d = new Date(iso);
+  const hora = `${d.getHours()}h${d.getMinutes() ? String(d.getMinutes()).padStart(2, "0") : ""}`;
+  return `${DIAS_CURTOS[d.getDay()]}, ${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")} às ${hora}`;
+}
+
 export function configDe(acao) {
   if (demo) {
     const cfg = { abertas: false, descricao: "", capaPath: "", formulario: null, ...readLS(DEMO_CFG(acao.id), {}) };
@@ -109,7 +123,7 @@ export async function salvarConfig(acao, mudancas, updateAcao) {
     inscricoes_abertas: proximo.abertas,
     descricao_publica: proximo.descricao.trim() || null,
     capa_path: proximo.capaPath || null,
-    formulario: perguntasDe(proximo.formulario).length || proximo.formulario?.horario ? proximo.formulario : null,
+    formulario: perguntasDe(proximo.formulario).length || proximo.formulario?.horario || proximo.formulario?.fechaEm ? proximo.formulario : null,
   };
   if (mudancas.abertas === true && !atual.abertas) fields.inscricoes_abertas_em = new Date().toISOString();
   if (mudancas.abertas === false && atual.abertas) fields.inscricoes_fechadas_em = new Date().toISOString();
@@ -180,8 +194,8 @@ export async function getAcaoPublica(acaoId) {
     if (!mock) return null;
     const cfg = configDe({ id: acaoId });
     return {
-      nome: mock.nome, tipo: mock.tipo, data: mock.data, local: mock.local || "", horario: cfg.formulario?.horario || "", descricao: cfg.descricao, capa: cfg.capa,
-      aberta: cfg.abertas && mock.status !== "concluída", concluida: mock.status === "concluída", perguntas: perguntasDe(cfg.formulario),
+      nome: mock.nome, tipo: mock.tipo, data: mock.data, local: mock.local || "", horario: cfg.formulario?.horario || "", fechaEm: fechaEmDe(cfg), descricao: cfg.descricao, capa: cfg.capa,
+      aberta: estaAberta(cfg) && mock.status !== "concluída", concluida: mock.status === "concluída", perguntas: perguntasDe(cfg.formulario),
     };
   }
   const { data, error } = await supabase.rpc("acao_publica", { p_acao: acaoId });
@@ -192,7 +206,7 @@ export async function getAcaoPublica(acaoId) {
   const row = data?.[0];
   if (!row) return null;
   return {
-    nome: row.nome, tipo: row.tipo, data: row.data.split("-").reverse().join("/"), local: row.local || "", horario: row.formulario?.horario || "",
+    nome: row.nome, tipo: row.tipo, data: row.data.split("-").reverse().join("/"), local: row.local || "", horario: row.formulario?.horario || "", fechaEm: row.formulario?.fechaEm || "",
     descricao: row.descricao || "", capa: capaUrl(row.capa_path), aberta: !!row.abertas, concluida: !!row.concluida,
     perguntas: perguntasDe(row.formulario),
   };
@@ -204,6 +218,7 @@ export async function inscrever(acaoId, form) {
   if (demo) {
     const acao = await getAcaoPublica(acaoId);
     if (!acao?.aberta) throw fail("As inscrições desta ação estão fechadas.");
+    if (acao.fechaEm && new Date(acao.fechaEm) <= new Date()) throw fail("As inscrições desta ação estão fechadas.");
     let tel = soDigitos(form.telefone).replace(/^55(?=\d{10,11}$)/, "");
     if (tel.length === 10 && "6789".includes(tel[2])) tel = `${tel.slice(0, 2)}9${tel.slice(2)}`;
     const vol = demoVolunteers.find(v => soDigitos(v.telefone) === tel);
