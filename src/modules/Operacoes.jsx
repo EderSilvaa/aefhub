@@ -883,6 +883,9 @@ export function Operacoes({ mobile, user }) {
   const [novaAcao, setNovaAcao] = useState(NOVA);
   const [acoes, setAcoes] = useState([]);
   const [equipe, setEquipe] = useState([]);
+  const sugestoesResp = buscaResp.trim()
+    ? equipe.filter(m => !novaAcao.responsaveis.includes(m.id) && semAcento(m.nome).includes(semAcento(buscaResp.trim()))).slice(0, 6)
+    : [];
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState("");
   const [criando, setCriando] = useState(false);
@@ -962,7 +965,7 @@ export function Operacoes({ mobile, user }) {
           <p className="aef-ops__desc">{aba === "acoes" ? (carregando ? "Carregando ações…" : `${acoes.length} ações registradas`) : "Tudo que a ONG usa nas ações, e com quem cada coisa está"}</p>
         </div>
         {aba === "acoes" && podeOperar(user) && (
-          <button type="button" className="aef-ops__btn aef-ops__btn--primary" onClick={() => { setErro(""); setShowNovaAcao(true); }}>
+          <button type="button" className="aef-ops__btn aef-ops__btn--primary" onClick={() => { setErro(""); setBuscaResp(""); setShowNovaAcao(true); }}>
             <span aria-hidden="true"><Icon name="plus" size={16} /></span>
             {mobile ? "Nova" : "Nova ação"}
           </button>
@@ -1006,21 +1009,37 @@ export function Operacoes({ mobile, user }) {
               </div>
               <div className="aef-ops__field">
                 <span className="aef-ops__label" id="ops-nova-resp">Responsáveis <span className="aef-ops__hint" style={{ fontWeight: 400 }}>· {novaAcao.responsaveis.length ? `${novaAcao.responsaveis.length} escolhido${novaAcao.responsaveis.length > 1 ? "s" : ""}` : "pode definir depois"}</span></span>
-                {equipe.length > 8 && (
-                  <input className="aef-ops__input aef-ops__resp-busca" type="search" placeholder="Buscar pelo nome" aria-label="Buscar responsável"
-                    value={buscaResp} onChange={e => setBuscaResp(e.target.value)} />
-                )}
-                <div className="aef-ops__resp" role="group" aria-labelledby="ops-nova-resp">
-                  {[...equipe.filter(m => novaAcao.responsaveis.includes(m.id)), ...equipe.filter(m => !novaAcao.responsaveis.includes(m.id) && semAcento(m.nome).includes(semAcento(buscaResp.trim())))].map(m => {
-                    const on = novaAcao.responsaveis.includes(m.id);
-                    return (
-                      <button key={m.id} type="button" className="aef-ops__resp-btn" aria-pressed={on}
-                        onClick={() => setNovaAcao(p => ({ ...p, responsaveis: on ? p.responsaveis.filter(x => x !== m.id) : [...p.responsaveis, m.id] }))}>
-                        {on && <Icon name="check" size={13} strokeWidth={2.5} />}{m.nome}
-                      </button>
-                    );
-                  })}
+                <div className="aef-ops__resp-campo">
+                  <input id="ops-nova-resp-busca" className="aef-ops__input" type="search" autoComplete="off" placeholder="Digite o nome da pessoa" aria-label="Buscar responsável"
+                    value={buscaResp} onChange={e => setBuscaResp(e.target.value)}
+                    onKeyDown={e => {
+                      if (e.key !== "Enter") return;
+                      e.preventDefault();
+                      const primeiro = sugestoesResp[0];
+                      if (primeiro) { setNovaAcao(p => ({ ...p, responsaveis: [...p.responsaveis, primeiro.id] })); setBuscaResp(""); }
+                    }} />
+                  {buscaResp.trim() && (
+                    <ul className="aef-ops__resp-sug" role="listbox" aria-label="Pessoas encontradas">
+                      {sugestoesResp.length === 0 ? <li className="aef-ops__resp-vazio">Ninguém com esse nome.</li> : sugestoesResp.map(m => (
+                        <li key={m.id}>
+                          <button type="button" role="option" aria-selected="false" onClick={() => { setNovaAcao(p => ({ ...p, responsaveis: [...p.responsaveis, m.id] })); setBuscaResp(""); document.getElementById("ops-nova-resp-busca")?.focus(); }}>
+                            <Icon name="plus" size={14} />{m.nome}{m.cargo && <small>{m.cargo}</small>}
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
                 </div>
+                {novaAcao.responsaveis.length > 0 && (
+                  <div className="aef-ops__resp" role="group" aria-labelledby="ops-nova-resp">
+                    {novaAcao.responsaveis.map(id => equipe.find(m => m.id === id)).filter(Boolean).map(m => (
+                      <span key={m.id} className="aef-ops__resp-chip">
+                        <Icon name="check" size={13} strokeWidth={2.5} />{m.nome}
+                        <button type="button" aria-label={`Tirar ${m.nome}`} onClick={() => setNovaAcao(p => ({ ...p, responsaveis: p.responsaveis.filter(x => x !== m.id) }))}><Icon name="x" size={12} /></button>
+                      </span>
+                    ))}
+                  </div>
+                )}
                 <p className="aef-ops__hint" style={{ marginTop: 4 }}>Entram na equipe como coordenação: assumem a ação e podem finalizar.</p>
               </div>
               {erro && <p className="aef-ops__error" role="alert">{erro}</p>}
