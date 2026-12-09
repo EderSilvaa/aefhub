@@ -240,15 +240,7 @@ export function Profile({ user, onClose, onLogout, onUpdateUser }) {
                 <Icon name="plus" size={14} /> Quando você entrou no Amor em Foco?
               </button>
             )}
-            {niver ? (
-              <button type="button" className="aef-prof__casa" onClick={abrirNiver} aria-expanded={editNiver} title="Clique para corrigir.">
-                <span aria-hidden="true">🎂</span> Aniversário: {aniversarioLabel(niver)}
-              </button>
-            ) : (
-              <button type="button" className="aef-prof__casa aef-prof__casa--vazio" onClick={abrirNiver} aria-expanded={editNiver}>
-                <Icon name="plus" size={14} /> Quando é seu aniversário?
-              </button>
-            )}
+
           </div>
         </header>
 
@@ -268,37 +260,6 @@ export function Profile({ user, onClose, onLogout, onUpdateUser }) {
                 <div className="aef-prof__form-actions">
                   <button type="button" className="aef-prof__btn aef-prof__btn--outline" onClick={() => setEditDesde(false)} disabled={salvandoDesde}>Cancelar</button>
                   <button type="submit" className="aef-prof__btn aef-prof__btn--primary" disabled={salvandoDesde}>{salvandoDesde ? "Salvando…" : "Salvar"}</button>
-                </div>
-              </form>
-            </section>
-          )}
-
-          {editNiver && (
-            <section className="aef-prof__card aef-prof__card--focus" aria-labelledby="prof-niver">
-              <h3 id="prof-niver" className="aef-prof__h3">Aniversário</h3>
-              <form className="aef-prof__form" onSubmit={salvarNiver}>
-                <div className="aef-prof__niver">
-                  <label className="aef-prof__field">
-                    <span className="aef-prof__label">Dia</span>
-                    <select className="aef-prof__input" value={draftNiver.dia} autoFocus onChange={e => setDraftNiver(d => ({ ...d, dia: e.target.value }))}>
-                      <option value="">Dia</option>
-                      {Array.from({ length: 31 }, (_, i) => <option key={i + 1} value={i + 1}>{i + 1}</option>)}
-                    </select>
-                  </label>
-                  <label className="aef-prof__field">
-                    <span className="aef-prof__label">Mês</span>
-                    <select className="aef-prof__input" value={draftNiver.mes} onChange={e => setDraftNiver(d => ({ ...d, mes: e.target.value }))}>
-                      <option value="">Mês</option>
-                      {MESES.map((m, i) => <option key={m} value={i + 1}>{m[0].toUpperCase() + m.slice(1)}</option>)}
-                    </select>
-                  </label>
-                </div>
-                <span className="aef-prof__hint">Só o dia e o mês. No dia, o Mural deseja feliz aniversário para você.</span>
-                {niverErro && <p className="aef-prof__error" role="alert">{niverErro}</p>}
-                <div className="aef-prof__form-actions">
-                  {niver && <button type="button" className="aef-prof__btn aef-prof__btn--outline" onClick={e => salvarNiver(e, true)} disabled={salvandoNiver}>Remover</button>}
-                  <button type="button" className="aef-prof__btn aef-prof__btn--outline" onClick={() => setEditNiver(false)} disabled={salvandoNiver}>Cancelar</button>
-                  <button type="submit" className="aef-prof__btn aef-prof__btn--primary" disabled={salvandoNiver}>{salvandoNiver ? "Salvando…" : "Salvar"}</button>
                 </div>
               </form>
             </section>
@@ -382,9 +343,45 @@ export function Profile({ user, onClose, onLogout, onUpdateUser }) {
                 <div><dt>E-mail</dt><dd>{user.email || "—"}</dd></div>
                 <div><dt>Telefone</dt><dd>{contato.telefone || <span className="aef-prof__missing">Não informado</span>}</dd></div>
                 <div><dt>Cidade</dt><dd>{contato.cidade || <span className="aef-prof__missing">Não informada</span>}</dd></div>
+                <div><dt>Aniversário</dt><dd>
+                  <button type="button" className="aef-prof__inline-btn" onClick={abrirNiver} aria-expanded={editNiver}>
+                    {niver ? aniversarioLabel(niver) : <span className="aef-prof__missing">Informar</span>}
+                  </button>
+                </dd></div>
               </dl>
             )}
           </section>
+          {editNiver && (
+            <section className="aef-prof__card aef-prof__card--focus" aria-labelledby="prof-niver">
+              <h3 id="prof-niver" className="aef-prof__h3">Aniversário</h3>
+              <form className="aef-prof__form" onSubmit={salvarNiver}>
+                <div className="aef-prof__niver">
+                  <label className="aef-prof__field">
+                    <span className="aef-prof__label">Dia</span>
+                    <select className="aef-prof__input" value={draftNiver.dia} autoFocus onChange={e => setDraftNiver(d => ({ ...d, dia: e.target.value }))}>
+                      <option value="">Dia</option>
+                      {Array.from({ length: 31 }, (_, i) => <option key={i + 1} value={i + 1}>{i + 1}</option>)}
+                    </select>
+                  </label>
+                  <label className="aef-prof__field">
+                    <span className="aef-prof__label">Mês</span>
+                    <select className="aef-prof__input" value={draftNiver.mes} onChange={e => setDraftNiver(d => ({ ...d, mes: e.target.value }))}>
+                      <option value="">Mês</option>
+                      {MESES.map((m, i) => <option key={m} value={i + 1}>{m[0].toUpperCase() + m.slice(1)}</option>)}
+                    </select>
+                  </label>
+                </div>
+                <span className="aef-prof__hint">Só o dia e o mês. No dia, o Mural deseja feliz aniversário para você.</span>
+                {niverErro && <p className="aef-prof__error" role="alert">{niverErro}</p>}
+                <div className="aef-prof__form-actions">
+                  {niver && <button type="button" className="aef-prof__btn aef-prof__btn--outline" onClick={e => salvarNiver(e, true)} disabled={salvandoNiver}>Remover</button>}
+                  <button type="button" className="aef-prof__btn aef-prof__btn--outline" onClick={() => setEditNiver(false)} disabled={salvandoNiver}>Cancelar</button>
+                  <button type="submit" className="aef-prof__btn aef-prof__btn--primary" disabled={salvandoNiver}>{salvandoNiver ? "Salvando…" : "Salvar"}</button>
+                </div>
+              </form>
+            </section>
+          )}
+
         </div>
 
         <footer className="aef-prof__foot">
