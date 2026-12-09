@@ -11,6 +11,8 @@ import { podeAvaliarPlano } from "@/data/planos";
 import { ParecerPlano } from "@/modules/PlanoAcao";
 import { apurar, listVotacoes, meuVoto, possoVotar } from "@/data/votacoes";
 import { ModalVotacao, NovaVotacao, prazoVotacao } from "@/modules/Votacoes";
+import { avisosVistosEm, listAvisos, marcarAvisosVistos } from "@/data/avisos";
+import { ApagarAviso, NovoAviso } from "@/modules/Avisos";
 import "../dashboard.css";
 
 // ─── DASHBOARD ────────────────────────────────────────────────────────────────
@@ -62,6 +64,7 @@ export function BalanceCard({ onClick, mobile }) {
 export const MURAL_TIPOS = {
   acao_iniciada: { icon: "settings", tone: "green", label: "Ação" },
   votacao: { icon: "shield", tone: "amber", label: "Votação" },
+  aviso: { icon: "bell", tone: "blue", label: "Aviso" },
   fotos: { icon: "camera", tone: "blue", label: "Marketing" },
   doc: { icon: "file", tone: "red", label: "Documentos" },
   voluntario: { icon: "users", tone: "purple", label: "RH" },
@@ -76,7 +79,7 @@ const quandoFoi = iso => (Date.now() - new Date(iso).getTime() > 30 * 86400000
   : tempoRelativo(iso));
 
 // What really happened, from the data each person can see: actions, documents, sign-ups from the site.
-function eventosReais({ acoes, documentos, voluntarios, votacoes = [], nomeMembro }) {
+function eventosReais({ acoes, documentos, voluntarios, votacoes = [], avisos = [], nomeMembro }) {
   const hoje = new Date().toLocaleDateString("sv-SE");
   const eventos = [];
   for (const a of acoes) {
@@ -94,6 +97,10 @@ function eventosReais({ acoes, documentos, voluntarios, votacoes = [], nomeMembr
     if (v.origem !== "site" || !v.cadastradoEm) continue;
     eventos.push({ id: `vol-${v.id}`, tipo: "voluntario", semPessoa: true, autor: v.name, texto: "se inscreveu pelo site", alvo: v.interesseSite ? `para ${v.interesseSite}` : "como voluntário", quando: v.cadastradoEm });
   }
+  for (const a of avisos) {
+    if (a.fixado) continue; // pinned ones sit at the top of the Mural
+    eventos.push({ id: `avi-${a.id}`, tipo: "aviso", autorId: a.criadoPor, autor: nomeMembro(a.criadoPor) || "Alguém", texto: "avisou:", alvo: a.texto, quando: a.criadoEm, aviso: a });
+  }
   for (const v of votacoes) {
     eventos.push({ id: `vot-${v.id}`, tipo: "votacao", autorId: v.criadaPor, autor: nomeMembro(v.criadaPor) || "Alguém", texto: "abriu votação:", alvo: v.titulo, quando: v.criadaEm, votacao: v });
     const r = apurar(v);
@@ -102,7 +109,7 @@ function eventosReais({ acoes, documentos, voluntarios, votacoes = [], nomeMembr
   return eventos;
 }
 
-export function Mural({ novaDemanda, votacoes, user, onAbrirVotacao }) {
+export function Mural({ novaDemanda, votacoes, avisos = [], user, onAbrirVotacao, onAvisosMudou }) {
   const voluntarios = useVoluntarios();
   const [acoes, setAcoes] = useState([]);
   const [documentos, setDocumentos] = useState([]);
@@ -153,11 +160,24 @@ export function Mural({ novaDemanda, votacoes, user, onAbrirVotacao }) {
     }, solicitacao];
   });
   // newest first
-  const reais = [...atividadesMarketing, ...eventosReais({ acoes, documentos, voluntarios: supabase ? voluntarios : [], votacoes, nomeMembro })]
+  const reais = [...atividadesMarketing, ...eventosReais({ acoes, documentos, voluntarios: supabase ? voluntarios : [], votacoes, avisos, nomeMembro })]
     .map(ev => ({ ...ev, tempo: ev.quando ? quandoFoi(ev.quando) : ev.tempo }))
     .sort((a, b) => String(b.quando || "").localeCompare(String(a.quando || "")))
     .slice(0, 40);
   const eventosMural = reais;
+  const fixados = avisos.filter(a => a.fixado);
+  const podeApagar = a => a.criadoPor === Number(user?.id) || user?.profileId === "super_admin";
+  // a team member did it: their photo (or initials); otherwise the sector icon
+  const avatarDe = (ev, cfg) => {
+    const membro = ev.semPessoa ? null
+      : equipe.find(m => (ev.autorId != null && Number(m.id) === Number(ev.autorId)) || (ev.autor && m.nome === ev.autor));
+    if (!membro) return <span className="aef-dash__icon" aria-hidden="true"><Icon name={cfg.icon} size={18} strokeWidth={2} /></span>;
+    return (
+      <span className="aef-dash__avatar" aria-hidden="true">
+        {membro.fotoUrl ? <img src={membro.fotoUrl} alt="" loading="lazy" /> : getInitials(membro.nome)}
+      </span>
+    );
+  };
   const limite = expandido ? eventosMural.length : 8;
   const visiveis = eventosMural.slice(0, limite);
   const restantes = eventosMural.length - limite;
@@ -170,7 +190,21 @@ export function Mural({ novaDemanda, votacoes, user, onAbrirVotacao }) {
           <p className="aef-dash__hint">Movimentações de todos os setores</p>
         </div>
       </div>
-      {eventosMural.length === 0 && <p className="aef-dash__hint">Nada por aqui ainda. Ações, documentos, pedidos ao Marketing e inscrições do site aparecem no Mural.</p>}
+      {fixados.length > 0 && (
+        <ul className="aef-avi__fixados" aria-label="Avisos fixados">
+          {fixados.map(a => (
+            <li key={a.id} className="aef-avi__fixado">
+              {avatarDe({ autorId: a.criadoPor }, MURAL_TIPOS.aviso)}
+              <div>
+                <p className="aef-avi__meta"><strong>{nomeMembro(a.criadoPor) || "Alguém"}</strong> · {quandoFoi(a.criadoEm)} <span className="aef-avi__pin">Fixado</span></p>
+                <p className="aef-avi__texto">{a.texto}</p>
+                {podeApagar(a) && <ApagarAviso aviso={a} onApagado={onAvisosMudou} />}
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+      {eventosMural.length === 0 && fixados.length === 0 && <p className="aef-dash__hint">Nada por aqui ainda. Ações, documentos, pedidos ao Marketing e inscrições do site aparecem no Mural.</p>}
       <ul className="aef-dash__feed">
         {visiveis.map((ev) => {
           const cfg = MURAL_TIPOS[ev.tipo] || MURAL_TIPOS.doc;
@@ -178,19 +212,9 @@ export function Mural({ novaDemanda, votacoes, user, onAbrirVotacao }) {
           const falta = clicavel && !apurar(ev.votacao).encerrada && possoVotar(ev.votacao, user) && !meuVoto(ev.votacao, user);
           return (
             <li key={ev.id} className="aef-dash__event" data-tone={cfg.tone} data-clickable={clicavel ? "true" : undefined} onClick={clicavel ? () => onAbrirVotacao(ev.votacao.id) : undefined}>
-              {(() => {
-                // a team member did it: their photo (or initials); otherwise the sector icon
-                const membro = ev.semPessoa ? null
-                  : equipe.find(m => (ev.autorId != null && Number(m.id) === Number(ev.autorId)) || m.nome === ev.autor);
-                if (!membro) return <span className="aef-dash__icon" aria-hidden="true"><Icon name={cfg.icon} size={18} strokeWidth={2} /></span>;
-                return (
-                  <span className="aef-dash__avatar" aria-hidden="true">
-                    {membro.fotoUrl ? <img src={membro.fotoUrl} alt="" loading="lazy" /> : getInitials(membro.nome)}
-                  </span>
-                );
-              })()}
+              {avatarDe(ev, cfg)}
               <div>
-                <p className="aef-dash__event-text">
+                <p className={ev.aviso ? "aef-dash__event-text aef-dash__event-text--full" : "aef-dash__event-text"}>
                   <span className="aef-dash__event-who">{ev.autor}</span>
                   <span className="aef-dash__event-verb"> {ev.texto} </span>
                   <span className="aef-dash__event-what">{ev.alvo}</span>
@@ -199,6 +223,7 @@ export function Mural({ novaDemanda, votacoes, user, onAbrirVotacao }) {
               </div>
               <div className="aef-dash__event-side">
                 <span className="aef-dash__event-time">{ev.tempo}</span>
+                {ev.aviso && podeApagar(ev.aviso) && <ApagarAviso aviso={ev.aviso} onApagado={onAvisosMudou} />}
                 {falta && (
                   <button type="button" className="aef-dash__btn aef-dash__btn--vote" onClick={(e) => { e.stopPropagation(); onAbrirVotacao(ev.votacao.id); }}>Votar</button>
                 )}
@@ -320,7 +345,7 @@ function prazoDocumento(validade) {
   return { texto: dias === 1 ? "Vence amanhã" : `Vence em ${dias} dias`, vencido: false };
 }
 
-function Notificacoes({ user, planos, setPlanos, documentos = [], votacoes = [], onAbrirVotacao, onAbrirJuridico, onClose }) {
+function Notificacoes({ user, planos, setPlanos, documentos = [], votacoes = [], avisos = [], nomeMembro = () => "", onAbrirVotacao, onAbrirJuridico, onClose }) {
   const [avaliando, setAvaliando] = useState(null);
   const [aviso, setAviso] = useState("");
   useEffect(() => {
@@ -338,6 +363,19 @@ function Notificacoes({ user, planos, setPlanos, documentos = [], votacoes = [],
         </div>
         <div className="aef-ops__dialog-body">
         {aviso && <p className="aef-dash__notif-aviso" role="status">{aviso}</p>}
+        {avisos.length > 0 && (
+          <section aria-labelledby="notif-avisos" className="aef-dash__notif-sec">
+            <h3 id="notif-avisos" className="aef-dash__notif-group">Avisos novos <span className="aef-dash__pending">{avisos.length}</span></h3>
+            <ul className="aef-avi__notif">
+              {avisos.map(a => (
+                <li key={a.id}>
+                  <p className="aef-avi__meta"><strong>{nomeMembro(a.criadoPor) || "Alguém"}</strong> · {quandoFoi(a.criadoEm)}</p>
+                  <p className="aef-avi__texto">{a.texto}</p>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
         {votacoes.length > 0 && (
           <section aria-labelledby="notif-votos" className="aef-dash__notif-sec">
             <h3 id="notif-votos" className="aef-dash__notif-group">Votações esperando seu voto <span className="aef-dash__pending">{votacoes.length}</span></h3>
@@ -354,7 +392,7 @@ function Notificacoes({ user, planos, setPlanos, documentos = [], votacoes = [],
             </ul>
           </section>
         )}
-        {votacoes.length === 0 && planos.length === 0 && documentos.length === 0 && <p className="aef-dash__notif-empty">Nada esperando por você agora.</p>}
+        {avisos.length === 0 && votacoes.length === 0 && planos.length === 0 && documentos.length === 0 && <p className="aef-dash__notif-empty">Nada esperando por você agora.</p>}
         {planos.length > 0 && (
           <section aria-labelledby="notif-planos" className="aef-dash__notif-sec">
             <h3 id="notif-planos" className="aef-dash__notif-group">Planos de Ação aguardando parecer <span className="aef-dash__pending">{planos.length}</span></h3>
@@ -503,14 +541,26 @@ export function Dashboard({ setActive, mobile, user }) {
     return () => clearInterval(t);
   }, []);
   const nomeMembro = id => equipe.find(m => Number(m.id) === Number(id))?.nome || "";
+  const [avisos, setAvisos] = useState([]);
+  const [novoAviso, setNovoAviso] = useState(false);
+  const [vistoEm, setVistoEm] = useState(() => avisosVistosEm(user));
+  const carregarAvisos = () => listAvisos().then(setAvisos).catch(() => {});
+  useEffect(() => {
+    carregarAvisos();
+    const t = setInterval(carregarAvisos, 60000);
+    return () => clearInterval(t);
+  }, []);
+  // new = written by someone else after I last opened the bell, in the last 7 days
+  const avisosNovos = avisos.filter(a => a.criadoPor !== Number(user?.id) && a.criadoEm > vistoEm && Date.now() - new Date(a.criadoEm).getTime() < 7 * 86400000);
+  const fecharNotif = () => { setNotifAberta(false); if (avisosNovos.length) { marcarAvisosVistos(user); setVistoEm(avisosVistosEm(user)); } };
   const votosPendentes = votacoes.filter(v => !apurar(v).encerrada && possoVotar(v, user) && !meuVoto(v, user));
-  const abrirVotacaoModal = id => { setNotifAberta(false); setVotacaoAberta(id); };
+  const abrirVotacaoModal = id => { fecharNotif(); setVotacaoAberta(id); };
   useEffect(() => {
     if (!pedidoAviso) return undefined;
     const t = setTimeout(() => setPedidoAviso(""), 5000);
     return () => clearTimeout(t);
   }, [pedidoAviso]);
-  const totalNotif = planosPendentes.length + docsVencendo.length + votosPendentes.length;
+  const totalNotif = planosPendentes.length + docsVencendo.length + votosPendentes.length + avisosNovos.length;
   useEffect(() => {
     let alive = true;
     listAcoes().then(rows => { if (alive) setAcoes(rows); }).catch(() => {}).finally(() => { if (alive) setCarregando(false); });
@@ -544,6 +594,9 @@ export function Dashboard({ setActive, mobile, user }) {
               <>
                 <div className="aef-dash__criar-fundo" onClick={() => setCriarAberto(false)} />
                 <div className="aef-dash__criar-menu" role="menu">
+                  <button type="button" role="menuitem" onClick={() => { setCriarAberto(false); setNovoAviso(true); }}>
+                    <Icon name="bell" size={16} strokeWidth={2} /><span><strong>Escrever aviso</strong><small>Aparece no Mural e no sino de todos</small></span>
+                  </button>
                   <button type="button" role="menuitem" onClick={() => { setCriarAberto(false); setNovaVotacao(true); }}>
                     <Icon name="shield" size={16} strokeWidth={2} /><span><strong>Abrir votação</strong><small>Os membros votam pelo Hub</small></span>
                   </button>
@@ -560,12 +613,13 @@ export function Dashboard({ setActive, mobile, user }) {
         </div>
       </header>
       {pedidoAberto && <PedidoMarketing user={user} onClose={() => setPedidoAberto(false)} onEnviado={nova => { setPedidoAberto(false); setNovaDemanda(nova); setPedidoAviso(`Pedido enviado ao Marketing: ${nova.titulo}`); }} />}
+      {novoAviso && <NovoAviso user={user} onClose={() => setNovoAviso(false)} onCriado={() => { setNovoAviso(false); carregarAvisos(); setPedidoAviso("Aviso publicado no Mural."); }} />}
       {novaVotacao && <NovaVotacao user={user} onClose={() => setNovaVotacao(false)} onAberta={titulo => { setNovaVotacao(false); carregarVotacoes(); setPedidoAviso(`Votação aberta: ${titulo}. Quem vota já foi avisado no sino.`); }} />}
       {votacaoAberta && votacoes.find(v => v.id === votacaoAberta) && (
         <ModalVotacao votacao={votacoes.find(v => v.id === votacaoAberta)} user={user} nomeMembro={nomeMembro} onClose={() => setVotacaoAberta(null)} onMudou={carregarVotacoes} />
       )}
       {pedidoAviso && <p className="aef-dash__toast" role="status">{pedidoAviso}</p>}
-      {notifAberta && <Notificacoes user={user} planos={planosPendentes} setPlanos={setPlanosPendentes} documentos={docsVencendo} votacoes={votosPendentes} onAbrirVotacao={abrirVotacaoModal} onAbrirJuridico={() => { setNotifAberta(false); setActive("juridico"); }} onClose={() => setNotifAberta(false)} />}
+      {notifAberta && <Notificacoes user={user} planos={planosPendentes} setPlanos={setPlanosPendentes} documentos={docsVencendo} votacoes={votosPendentes} avisos={avisosNovos} nomeMembro={nomeMembro} onAbrirVotacao={abrirVotacaoModal} onAbrirJuridico={() => { fecharNotif(); setActive("juridico"); }} onClose={fecharNotif} />}
       {relatorio && <RelatorioSetor user={user} onClose={() => setRelatorio(false)} />}
 
       <div className="aef-dash__grid">
@@ -578,7 +632,7 @@ export function Dashboard({ setActive, mobile, user }) {
           <AcoesEmAndamento acoes={acoes} carregando={carregando} podeAbrir={pode("operacoes")} onOpen={abrirAcao} />
         </div>
         <section className="aef-dash__main" aria-label="Mural de atividades">
-          <Mural novaDemanda={novaDemanda} votacoes={votacoes} user={user} onAbrirVotacao={setVotacaoAberta} />
+          <Mural novaDemanda={novaDemanda} votacoes={votacoes} avisos={avisos} user={user} onAbrirVotacao={setVotacaoAberta} onAvisosMudou={carregarAvisos} />
         </section>
       </div>
     </div>
