@@ -254,11 +254,7 @@ export function AcaoDetail({ acao, onBack, onChange, equipe, mobile, user, relat
   // drawn volunteers with a sign-up record go straight into the team
   const sorteadosParaEquipe = async () => {
     // drawn people minus who said they won't go, plus reserves who confirmed
-    const resp = sorteioStored?.respostas || {};
-    const sorteados = [
-      ...(sorteioStored?.resultado?.sorteados || []).filter(v => resp[v.key] !== "nao_vai"),
-      ...(sorteioStored?.resultado?.reserva || []).filter(v => resp[v.key] === "confirmou"),
-    ];
+    const sorteados = resumoSorteio(sorteioStored?.resultado, sorteioStored?.avisados, sorteioStored?.respostas).vao;
     const comCadastro = sorteados.filter(v => v.voluntarioId);
     const jaNaEquipe = new Set(parts.map(p => p.voluntarioId).filter(Boolean));
     const novos = comCadastro.filter(v => !jaNaEquipe.has(v.voluntarioId));
@@ -300,24 +296,36 @@ export function AcaoDetail({ acao, onBack, onChange, equipe, mobile, user, relat
   };
 
   const detailTabs = [...(concluida ? [["relatorio", "Relatório final"]] : []), ["plano", "Plano de Ação"], ["pop", "POP"], ["equipe", `Equipe (${parts.length})`], ["inscricoes", `Inscrições${inscritos.length > 0 ? ` (${inscritos.length})` : ""}`], ["sorteio", "Sorteio"]];
-  const renderDrawList = (titulo, lista, tom, vazio) => (
-    <div className="aef-ops__draw-list" data-tone={tom}>
-      <div className="aef-ops__draw-head"><span>{titulo} ({lista.length})</span></div>
-      <ul className="aef-ops__people aef-ops__draw-body">
-        {lista.length === 0 ? (
-          <li className="aef-ops__draw-empty">{vazio}</li>
-        ) : lista.map((v, i) => (
-          <li key={v.key || v.name} className="aef-ops__person" data-tone={tom}>
-            <span className="aef-ops__num">{i + 1}.</span>
-            <div className="aef-ops__person-main">
-              <div className="aef-ops__person-name">{v.name}{v.novato && <span className="aef-ops__tag" data-tone="green">Novato</span>}</div>
-              {v.telefone && <div className="aef-ops__hint" style={{ marginTop: 0 }}>{v.telefone}</div>}
-            </div>
-          </li>
-        ))}
-      </ul>
-    </div>
-  );
+  const renderDrawList = (titulo, lista, tom, vazio, reserva) => {
+    const resp = sorteioStored?.respostas || {};
+    const avis = sorteioStored?.avisados || {};
+    const situacao = v => (resp[v.key] === "confirmou" ? ["sim", "Confirmou"]
+      : resp[v.key] === "nao_vai" ? ["nao", "Não vai"]
+      : avis[v.key] ? ["espera", "Aguardando"]
+      : reserva ? null : ["falta", "Falta avisar"]);
+    return (
+      <div className="aef-ops__draw-list" data-tone={tom}>
+        <div className="aef-ops__draw-head"><span>{titulo} ({lista.length})</span></div>
+        <ul className="aef-ops__people aef-ops__draw-body">
+          {lista.length === 0 ? (
+            <li className="aef-ops__draw-empty">{vazio}</li>
+          ) : lista.map((v, i) => {
+            const st = situacao(v);
+            return (
+              <li key={v.key || v.name} className="aef-ops__person" data-tone={tom} data-resposta={resp[v.key] || undefined}>
+                <span className="aef-ops__num">{i + 1}.</span>
+                <div className="aef-ops__person-main">
+                  <div className="aef-ops__person-name">{v.name}{v.novato && <span className="aef-ops__tag" data-tone="green">Novato</span>}</div>
+                  {v.telefone && <div className="aef-ops__hint" style={{ marginTop: 0 }}>{v.telefone}</div>}
+                </div>
+                {st && <span className="aef-srt__st" data-st={st[0]}>{st[1]}</span>}
+              </li>
+            );
+          })}
+        </ul>
+      </div>
+    );
+  };
 
   return (
     <div className="aef-ops">
@@ -451,36 +459,46 @@ export function AcaoDetail({ acao, onBack, onChange, equipe, mobile, user, relat
 
       {tab === "sorteio" && (
         <div className="aef-ops__panel aef-ops__panel--pad">
-          {sorteioStored ? (
-            <div className="aef-ops__stack">
-              <div className="aef-ops__status-row">
-                <div>
-                  <p className="aef-ops__ok"><span aria-hidden="true"><Icon name="check" size={16} strokeWidth={2.5} /></span>Sorteio realizado</p>
-                  <div className="aef-ops__meta" style={{ marginTop: "var(--space-2xs)" }}>
-                    <span>{sorteioStored.resultado.sorteados.length} sorteados</span>
-                    <span>{sorteioStored.resultado.reserva.length} reserva</span>
-                    <span>gerado em {sorteioStored.resultado.geradaEm}</span>
-                    {sorteioStored.resultado.sorteados.length > 0 && <span>{sorteioStored.resultado.sorteados.filter(v => sorteioStored.avisados?.[v.key]).length} de {sorteioStored.resultado.sorteados.length} avisados</span>}
-                    {sorteioStored.resultado.sorteados.length > 0 && <span>{[...sorteioStored.resultado.sorteados, ...sorteioStored.resultado.reserva].filter(v => sorteioStored.respostas?.[v.key] === "confirmou").length} confirmados</span>}
-                  </div>
-                  {sorteioStored.resultado.geradoPor && (
-                    <p className="aef-ops__hint">Gerado por <strong style={{ color: "var(--color-ink)", fontWeight: 600 }}>{sorteioStored.resultado.geradoPor}</strong></p>
+          {sorteioStored ? (() => {
+            const rs = resumoSorteio(sorteioStored.resultado, sorteioStored.avisados, sorteioStored.respostas);
+            const podeMexer = editable && !encerrada;
+            return (
+              <div className="aef-srt">
+                <header className="aef-srt__cab">
+                  <p className="aef-ops__ok"><span aria-hidden="true"><Icon name="check" size={16} strokeWidth={2.5} /></span>Sorteio feito</p>
+                  <small>{sorteioStored.resultado.geradaEm}{sorteioStored.resultado.geradoPor ? ` · ${sorteioStored.resultado.geradoPor}` : ""}</small>
+                </header>
+                {rs.vagas > 0 && (
+                  <ul className="aef-zap__placar">
+                    <li data-tom="sim"><strong>{rs.confirmados}/{rs.vagas}</strong>confirmados</li>
+                    <li><strong>{rs.avisados}/{rs.vagas}</strong>avisados</li>
+                    {rs.naoVao.length > 0 && <li data-tom="nao"><strong>{rs.naoVao.length}</strong>não {rs.naoVao.length === 1 ? "vai" : "vão"}</li>}
+                  </ul>
+                )}
+                {rs.abertas > 0 && (
+                  <p className="aef-zap__vaga" role="status">
+                    <span><strong>{rs.abertas === 1 ? "1 vaga aberta" : `${rs.abertas} vagas abertas`}</strong>: {rs.naoVao.map(v => v.name.split(" ")[0]).join(", ")} não {rs.naoVao.length === 1 ? "vai" : "vão"}.
+                      {rs.proximo ? <> Próximo da reserva: <strong>{rs.proximo.name}</strong>.</> : " A reserva acabou."}</span>
+                  </p>
+                )}
+                <div className="aef-srt__acoes">
+                  <button type="button" className="aef-ops__btn aef-ops__btn--primary" onClick={() => setShowSorteio(true)}>
+                    {podeMexer ? <><Icon name="chat" size={15} />Avisar e confirmar</> : "Ver o sorteio"}
+                  </button>
+                  {podeMexer && rs.vao.length > 0 && (
+                    <button type="button" className="aef-ops__btn aef-ops__btn--outline" onClick={sorteadosParaEquipe}>
+                      <Icon name="users" size={15} />Colocar {rs.vao.length === 1 ? "1 pessoa" : `${rs.vao.length} pessoas`} na equipe
+                    </button>
                   )}
                 </div>
-                <div className="aef-ops__row-btns">
-                  {editable && !encerrada && (
-                    <button type="button" className="aef-ops__btn aef-ops__btn--primary" onClick={sorteadosParaEquipe}>Colocar sorteados na equipe</button>
-                  )}
-                  <button type="button" className="aef-ops__btn aef-ops__btn--outline" onClick={() => setShowSorteio(true)}>Avisar no WhatsApp / Refazer</button>
+                {equipeMsg && <p className="aef-ops__hint" role="status" style={{ marginTop: 0 }}>{equipeMsg}</p>}
+                <div className="aef-ops__draw">
+                  {renderDrawList("Sorteados", sorteioStored.resultado.sorteados, "green", "Sem sorteados")}
+                  {renderDrawList("Reserva", sorteioStored.resultado.reserva, undefined, "Sem reserva", true)}
                 </div>
               </div>
-              {equipeMsg && <p className="aef-ops__hint" role="status">{equipeMsg}</p>}
-              <div className="aef-ops__draw">
-                {renderDrawList("Sorteados", sorteioStored.resultado.sorteados, "green", "Sem sorteados")}
-                {renderDrawList("Reserva", sorteioStored.resultado.reserva, undefined, "Sem reserva")}
-              </div>
-            </div>
-          ) : (
+            );
+          })() : (
             <div className="aef-ops__empty">
               <span className="aef-ops__empty-icon" aria-hidden="true"><Icon name="users" size={24} strokeWidth={1.8} /></span>
               <h3 className="aef-ops__h2">Nenhum sorteio realizado</h3>
@@ -730,6 +748,23 @@ export function shuffle(arr) {
     [a[i], a[j]] = [a[j], a[i]];
   }
   return a;
+}
+
+// Where the draw stands: who was messaged, who confirmed, open spots and the next reserve.
+function resumoSorteio(resultado, avisados = {}, respostas = {}) {
+  const sorteados = resultado?.sorteados || [];
+  const reserva = resultado?.reserva || [];
+  const naoVao = sorteados.filter(v => respostas[v.key] === "nao_vai");
+  const reservaSim = reserva.filter(v => respostas[v.key] === "confirmou");
+  return {
+    vagas: sorteados.length,
+    avisados: sorteados.filter(v => avisados[v.key]).length,
+    confirmados: sorteados.filter(v => respostas[v.key] === "confirmou").length + reservaSim.length,
+    naoVao,
+    abertas: Math.max(0, naoVao.length - reservaSim.length),
+    proximo: reserva.find(v => !respostas[v.key]) || null,
+    vao: [...sorteados.filter(v => respostas[v.key] !== "nao_vai"), ...reservaSim],
+  };
 }
 
 const MSG_SORTEADO = "Oi, {nome}! 💛 Aqui é do Amor em Foco.\nSeu nome saiu no sorteio do *{acao}*, {quando}.\n\n{grupo}Consegue confirmar sua presença respondendo aqui?";
@@ -994,16 +1029,11 @@ export function ModalSorteio({ acao, horario = "", user, onClose, mobile, sortei
                 {mensagem !== MSG_SORTEADO && <button type="button" className="aef-ops__link-btn" onClick={() => { setMensagem(MSG_SORTEADO); salvarExtras({ mensagem: MSG_SORTEADO }); }}>Voltar à mensagem padrão</button>}
               </details>
               {(() => {
-                const vagasTotal = resultado.sorteados.length;
-                const naoVao = resultado.sorteados.filter(v => respostas[v.key] === "nao_vai");
-                const reservaSim = resultado.reserva.filter(v => respostas[v.key] === "confirmou");
-                const confirmados = resultado.sorteados.filter(v => respostas[v.key] === "confirmou").length + reservaSim.length;
-                const abertas = naoVao.length - reservaSim.length;
-                const proximo = resultado.reserva.find(v => !respostas[v.key]);
+                const { vagas: vagasTotal, naoVao, confirmados, abertas, proximo } = resumoSorteio(resultado, avisados, respostas);
                 return (
                   <>
                     <ul className="aef-zap__placar">
-                      <li><strong>{resultado.sorteados.filter(v => avisados[v.key]).length}/{vagasTotal}</strong>avisados</li>
+                      <li><strong>{resumoSorteio(resultado, avisados, respostas).avisados}/{vagasTotal}</strong>avisados</li>
                       <li data-tom="sim"><strong>{confirmados}/{vagasTotal}</strong>confirmados</li>
                       {naoVao.length > 0 && <li data-tom="nao"><strong>{naoVao.length}</strong>não {naoVao.length === 1 ? "vai" : "vão"}</li>}
                     </ul>
