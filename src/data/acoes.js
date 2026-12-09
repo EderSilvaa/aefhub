@@ -39,18 +39,19 @@ let equipeCache = null;
 
 export async function listEquipe() {
   if (demo) {
-    // demo: Rebeca completes 3 years today, so the Mural shows a house anniversary
+    // demo: Rebeca completes 3 years today and it is Camila's birthday, so the Mural shows both
     const hoje = new Date();
     const desde = { 1: "2019-03-15", 7: `${hoje.getFullYear() - 3}-${String(hoje.getMonth() + 1).padStart(2, "0")}-${String(hoje.getDate()).padStart(2, "0")}` };
-    equipeCache = DEMO_USERS.map(u => ({ id: u.id, nome: u.name, cargo: u.position || "", area: ACCESS_PROFILES[u.profileId]?.department || "", fotoUrl: null, noAmorDesde: desde[u.id] || null }));
+    equipeCache = DEMO_USERS.map(u => ({ id: u.id, nome: u.name, cargo: u.position || "", area: ACCESS_PROFILES[u.profileId]?.department || "", fotoUrl: null, noAmorDesde: desde[u.id] || null, aniversario: u.id === 2 ? `${String(hoje.getMonth() + 1).padStart(2, "0")}-${String(hoje.getDate()).padStart(2, "0")}` : null }));
     return equipeCache;
   }
   // foto_url comes with SQL 022 and no_amor_desde with 024; older databases still load the basic list
-  let { data, error } = await supabase.from("equipe").select("id, nome, cargo, area, foto_url, no_amor_desde").order("nome");
+  let { data, error } = await supabase.from("equipe").select("id, nome, cargo, area, foto_url, no_amor_desde, aniversario").order("nome");
+  if (error) ({ data, error } = await supabase.from("equipe").select("id, nome, cargo, area, foto_url, no_amor_desde").order("nome"));
   if (error) ({ data, error } = await supabase.from("equipe").select("id, nome, cargo, area, foto_url").order("nome"));
   if (error) ({ data, error } = await supabase.from("equipe").select("id, nome, cargo, area").order("nome"));
   if (error) throw error;
-  equipeCache = data.map(m => ({ ...m, cargo: m.cargo || "", area: m.area || "", fotoUrl: m.foto_url || null, noAmorDesde: m.no_amor_desde || null }));
+  equipeCache = data.map(m => ({ ...m, cargo: m.cargo || "", area: m.area || "", fotoUrl: m.foto_url || null, noAmorDesde: m.no_amor_desde || null, aniversario: m.aniversario || null }));
   return equipeCache;
 }
 

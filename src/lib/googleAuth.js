@@ -49,5 +49,6 @@ export async function loadMember(session) {
     allowedModules: data.modulos,
     noAmorDesde: data.no_amor_desde,
     fotoUrl: data.foto_url || null,
+    aniversario: data.aniversario || null,
   });
 }

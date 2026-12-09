@@ -71,3 +71,6 @@ body {
 @keyframes spin {
   to { transform: rotate(360deg); }
 }
+
+/* Chapéu de festa ao lado do nome de quem faz aniversário hoje */
+.aef-chapeu { display: inline-flex; vertical-align: -0.12em; line-height: 0; }

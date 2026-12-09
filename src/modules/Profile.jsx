@@ -5,6 +5,9 @@ import { supabase } from "@/lib/supabase";
 import { FeedbackDialog } from "@/modules/AcaoEquipe";
 import { Icon } from "@/components/Icon";
 import "../profile.css";
+import { ChapeuAniversario } from "@/components/ChapeuAniversario";
+import { MESES, aniversarioLabel, ehAniversario } from "@/lib/aniversario";
+import { definirAniversario } from "@/data/membros";
 
 // ─── PROFILE DRAWER ──────────────────────────────────────────────────────────
 export const CARGOS_OPCOES = [
@@ -143,6 +146,38 @@ export function Profile({ user, onClose, onLogout, onUpdateUser }) {
   };
   const abrirDesde = () => { setDraftDesde(desde || ""); setDesdeErro(""); setEditDesde(true); };
 
+  // ── birthday, day and month only
+  const niver = user.aniversario || null;
+  const [editNiver, setEditNiver] = useState(false);
+  const [draftNiver, setDraftNiver] = useState({ dia: "", mes: "" });
+  const [niverErro, setNiverErro] = useState("");
+  const [salvandoNiver, setSalvandoNiver] = useState(false);
+  const abrirNiver = () => {
+    const [m, d] = (niver || "-").split("-");
+    setDraftNiver({ dia: d ? String(Number(d)) : "", mes: m ? String(Number(m)) : "" });
+    setNiverErro(""); setEditNiver(true);
+  };
+  const salvarNiver = async (e, limpar = false) => {
+    e?.preventDefault();
+    let valor = null;
+    if (!limpar) {
+      const dia = Number(draftNiver.dia), mes = Number(draftNiver.mes);
+      if (!dia || !mes) { setNiverErro("Escolha o dia e o mês."); return; }
+      if (dia > new Date(2024, mes, 0).getDate()) { setNiverErro("Esse dia não existe nesse mês."); return; }
+      valor = `${String(mes).padStart(2, "0")}-${String(dia).padStart(2, "0")}`;
+    }
+    setSalvandoNiver(true); setNiverErro("");
+    try {
+      const salvo = supabase ? await definirAniversario(valor) : valor;
+      onUpdateUser({ ...user, aniversario: salvo });
+      setEditNiver(false);
+    } catch (error) {
+      setNiverErro(/definir_aniversario|schema cache/i.test(error?.message || "") ? "O aniversário ainda não foi ativado no banco (falta rodar o SQL 025)." : acaoErrorMessage(error));
+    } finally {
+      setSalvandoNiver(false);
+    }
+  };
+
   // ── the member's own actions, from Operações (organized, took part, coming up)
   const [historico, setHistorico] = useState(null);
   const [meusFeedbacks, setMeusFeedbacks] = useState([]);
@@ -193,7 +228,7 @@ export function Profile({ user, onClose, onLogout, onUpdateUser }) {
             <input ref={fotoInput} type="file" accept="image/*" hidden onChange={aoEscolherFoto} />
           </div>
           <div className="aef-prof__who">
-            <h2 id="prof-name" className="aef-prof__name">{user.name}</h2>
+            <h2 id="prof-name" className="aef-prof__name">{user.name}{ehAniversario(niver) && <> <ChapeuAniversario size={22} title="Hoje é seu aniversário! Feliz aniversário!" /></>}</h2>
             {subtitulo && <p className="aef-prof__role">{subtitulo}</p>}
             {tempo ? (
               <button type="button" className="aef-prof__casa" onClick={abrirDesde} aria-expanded={editDesde}
@@ -203,6 +238,15 @@ export function Profile({ user, onClose, onLogout, onUpdateUser }) {
             ) : (
               <button type="button" className="aef-prof__casa aef-prof__casa--vazio" onClick={abrirDesde} aria-expanded={editDesde}>
                 <Icon name="plus" size={14} /> Quando você entrou no Amor em Foco?
+              </button>
+            )}
+            {niver ? (
+              <button type="button" className="aef-prof__casa" onClick={abrirNiver} aria-expanded={editNiver} title="Clique para corrigir.">
+                <span aria-hidden="true">🎂</span> Aniversário: {aniversarioLabel(niver)}
+              </button>
+            ) : (
+              <button type="button" className="aef-prof__casa aef-prof__casa--vazio" onClick={abrirNiver} aria-expanded={editNiver}>
+                <Icon name="plus" size={14} /> Quando é seu aniversário?
               </button>
             )}
           </div>
@@ -224,6 +268,37 @@ export function Profile({ user, onClose, onLogout, onUpdateUser }) {
                 <div className="aef-prof__form-actions">
                   <button type="button" className="aef-prof__btn aef-prof__btn--outline" onClick={() => setEditDesde(false)} disabled={salvandoDesde}>Cancelar</button>
                   <button type="submit" className="aef-prof__btn aef-prof__btn--primary" disabled={salvandoDesde}>{salvandoDesde ? "Salvando…" : "Salvar"}</button>
+                </div>
+              </form>
+            </section>
+          )}
+
+          {editNiver && (
+            <section className="aef-prof__card aef-prof__card--focus" aria-labelledby="prof-niver">
+              <h3 id="prof-niver" className="aef-prof__h3">Aniversário</h3>
+              <form className="aef-prof__form" onSubmit={salvarNiver}>
+                <div className="aef-prof__niver">
+                  <label className="aef-prof__field">
+                    <span className="aef-prof__label">Dia</span>
+                    <select className="aef-prof__input" value={draftNiver.dia} autoFocus onChange={e => setDraftNiver(d => ({ ...d, dia: e.target.value }))}>
+                      <option value="">Dia</option>
+                      {Array.from({ length: 31 }, (_, i) => <option key={i + 1} value={i + 1}>{i + 1}</option>)}
+                    </select>
+                  </label>
+                  <label className="aef-prof__field">
+                    <span className="aef-prof__label">Mês</span>
+                    <select className="aef-prof__input" value={draftNiver.mes} onChange={e => setDraftNiver(d => ({ ...d, mes: e.target.value }))}>
+                      <option value="">Mês</option>
+                      {MESES.map((m, i) => <option key={m} value={i + 1}>{m[0].toUpperCase() + m.slice(1)}</option>)}
+                    </select>
+                  </label>
+                </div>
+                <span className="aef-prof__hint">Só o dia e o mês. No dia, o Mural deseja feliz aniversário para você.</span>
+                {niverErro && <p className="aef-prof__error" role="alert">{niverErro}</p>}
+                <div className="aef-prof__form-actions">
+                  {niver && <button type="button" className="aef-prof__btn aef-prof__btn--outline" onClick={e => salvarNiver(e, true)} disabled={salvandoNiver}>Remover</button>}
+                  <button type="button" className="aef-prof__btn aef-prof__btn--outline" onClick={() => setEditNiver(false)} disabled={salvandoNiver}>Cancelar</button>
+                  <button type="submit" className="aef-prof__btn aef-prof__btn--primary" disabled={salvandoNiver}>{salvandoNiver ? "Salvando…" : "Salvar"}</button>
                 </div>
               </form>
             </section>

@@ -17,6 +17,7 @@ function fromRow(row) {
     createdAt: row.criado_em,
     noAmorDesde: row.no_amor_desde,
     fotoUrl: row.foto_url || null,
+    aniversario: row.aniversario || null,
   });
 }
 
@@ -69,6 +70,13 @@ export async function definirEntrada(dataISO) {
   const { error } = await supabase.rpc("definir_entrada", { p_data: dataISO || null });
   if (error) throw error;
   return dataISO || null;
+}
+
+// The signed-in member sets their own birthday, day and month only ("MM-DD").
+export async function definirAniversario(mmdd) {
+  const { error } = await supabase.rpc("definir_aniversario", { p_aniversario: mmdd || null });
+  if (error) throw error;
+  return mmdd || null;
 }
 
 // "3 anos", "1 ano", "Primeiro ano" from a yyyy-mm-dd date; null when not set.

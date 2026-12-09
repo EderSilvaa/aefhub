@@ -14,6 +14,8 @@ import { ModalVotacao, NovaVotacao, prazoVotacao } from "@/modules/Votacoes";
 import { avisosVistosEm, listAvisos, marcarAvisosVistos } from "@/data/avisos";
 import { ApagarAviso, NovoAviso } from "@/modules/Avisos";
 import { listReacoes, reagir } from "@/data/reacoes";
+import { ehAniversario } from "@/lib/aniversario";
+import { ChapeuAniversario } from "@/components/ChapeuAniversario";
 import "../dashboard.css";
 
 // ─── DASHBOARD ────────────────────────────────────────────────────────────────
@@ -67,6 +69,7 @@ export const MURAL_TIPOS = {
   votacao: { icon: "shield", tone: "amber", label: "Votação" },
   aviso: { icon: "bell", tone: "blue", label: "Aviso" },
   tempo_casa: { icon: "star", tone: "amber", label: "Tempo de casa" },
+  aniversario: { icon: "heart", tone: "red", label: "Aniversário" },
   fotos: { icon: "camera", tone: "blue", label: "Marketing" },
   doc: { icon: "file", tone: "red", label: "Documentos" },
   voluntario: { icon: "users", tone: "purple", label: "RH" },
@@ -105,6 +108,11 @@ function eventosReais({ acoes, documentos, voluntarios, votacoes = [], avisos = 
   }
   // house anniversaries: shown from the day itself for 3 days
   const inicioDoDia = new Date(); inicioDoDia.setHours(0, 0, 0, 0);
+  // birthdays: on the day itself, at the top of the Mural
+  for (const m of equipe) {
+    if (!ehAniversario(m.aniversario)) continue;
+    eventos.push({ id: `niver-${m.id}-${inicioDoDia.getFullYear()}`, tipo: "aniversario", autorId: m.id, autor: "Hoje é aniversário de", texto: "", alvo: `${m.nome}! Feliz aniversário 🎂🎉`, quando: `${inicioDoDia.toLocaleDateString("sv-SE")}T23:59:59`, tempoFixo: "hoje" });
+  }
   for (const m of equipe) {
     if (!m.noAmorDesde) continue;
     const [ano, mes, dia] = m.noAmorDesde.split("-").map(Number);
@@ -219,8 +227,11 @@ export function Mural({ novaDemanda, votacoes, avisos = [], user, onAbrirVotacao
       : equipe.find(m => (ev.autorId != null && Number(m.id) === Number(ev.autorId)) || (ev.autor && m.nome === ev.autor));
     if (!membro) return <span className="aef-dash__icon" aria-hidden="true"><Icon name={cfg.icon} size={18} strokeWidth={2} /></span>;
     return (
-      <span className="aef-dash__avatar" aria-hidden="true">
-        {membro.fotoUrl ? <img src={membro.fotoUrl} alt="" loading="lazy" /> : getInitials(membro.nome)}
+      <span className="aef-dash__avatar-wrap">
+        <span className="aef-dash__avatar" aria-hidden="true">
+          {membro.fotoUrl ? <img src={membro.fotoUrl} alt="" loading="lazy" /> : getInitials(membro.nome)}
+        </span>
+        {ehAniversario(membro.aniversario) && <span className="aef-dash__avatar-hat"><ChapeuAniversario size={16} title={`Hoje é aniversário de ${membro.nome}!`} /></span>}
       </span>
     );
   };
@@ -260,7 +271,7 @@ export function Mural({ novaDemanda, votacoes, avisos = [], user, onAbrirVotacao
           const clicavel = !!ev.votacao;
           const falta = clicavel && !apurar(ev.votacao).encerrada && possoVotar(ev.votacao, user) && !meuVoto(ev.votacao, user);
           return (
-            <li key={ev.id} className="aef-dash__event" data-tone={cfg.tone} data-clickable={clicavel ? "true" : undefined} onClick={clicavel ? () => onAbrirVotacao(ev.votacao.id) : undefined}>
+            <li key={ev.id} className="aef-dash__event" data-tone={cfg.tone} data-tipo={ev.tipo} data-clickable={clicavel ? "true" : undefined} onClick={clicavel ? () => onAbrirVotacao(ev.votacao.id) : undefined}>
               {avatarDe(ev, cfg)}
               <div>
                 <p className={ev.aviso ? "aef-dash__event-text aef-dash__event-text--full" : "aef-dash__event-text"}>

@@ -1,3 +1,5 @@
+import { ChapeuAniversario } from "@/components/ChapeuAniversario";
+import { ehAniversario } from "@/lib/aniversario";
 import { useEffect, useState } from "react";
 import { Icon } from "@/components/Icon";
 import { ACCESS_PROFILES, NAV_ITEMS, normalizeEmail, sanitizeAllowedModules } from "@/lib/access";
@@ -216,7 +218,7 @@ export function Acessos({ currentUser, users, onSaveUser, onToggleUserStatus, on
                 >
                   <div style={{ display: "flex", justifyContent: "space-between", gap: 10, alignItems: "flex-start" }}>
                     <div>
-                      <div style={{ fontSize: 14, fontWeight: 700, color: C.text, marginBottom: 4 }}>{item.name}</div>
+                      <div style={{ fontSize: 14, fontWeight: 700, color: C.text, marginBottom: 4 }}>{item.name}{ehAniversario(item.aniversario) && <> <ChapeuAniversario size={15} title={`Hoje é aniversário de ${item.name}!`} /></>}</div>
                       <div style={{ fontSize: 12, color: C.textSecondary, marginBottom: 6 }}>{item.email}</div>
                     </div>
                     <span style={{

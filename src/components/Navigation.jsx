@@ -1,3 +1,5 @@
+import { ChapeuAniversario } from "@/components/ChapeuAniversario";
+import { ehAniversario } from "@/lib/aniversario";
 import { Icon } from "@/components/Icon";
 import "../nav.css";
 
@@ -28,7 +30,7 @@ export function Sidebar({ active, setActive, user, onOpenProfile, navItems }) {
       <button type="button" className="aef-nav__user" onClick={onOpenProfile} aria-label={"Abrir perfil de " + user.name}>
         <span className="aef-nav__avatar" aria-hidden="true">{user.fotoUrl ? <img src={user.fotoUrl} alt="" /> : user.initials}</span>
         <span className="aef-nav__user-main">
-          <span className="aef-nav__user-name">{user.name}</span>
+          <span className="aef-nav__user-name">{user.name}{ehAniversario(user.aniversario) && <> <ChapeuAniversario size={14} title="Hoje é seu aniversário!" /></>}</span>
           <span className="aef-nav__user-role">{user.position}</span>
           <span className="aef-nav__user-role">{user.profileLabel}</span>
         </span>

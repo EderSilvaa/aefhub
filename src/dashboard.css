@@ -444,3 +444,7 @@ button.aef-dash__acao:focus-visible { outline: 2px solid var(--color-focus); out
 .aef-dash__like[aria-pressed="true"] svg { fill: currentColor; }
 .aef-dash__like:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
 @media (pointer: coarse) { .aef-dash__like { min-height: 36px; min-width: 44px; } }
+.aef-dash__avatar-wrap { position: relative; display: inline-flex; flex-shrink: 0; }
+.aef-dash__avatar-hat { position: absolute; top: -10px; right: -6px; transform: rotate(18deg); pointer-events: auto; }
+.aef-dash__event[data-tipo="aniversario"] .aef-dash__event-what { color: var(--color-accent-strong); }
+.aef-dash__event[data-tipo="aniversario"] { background: color-mix(in srgb, var(--color-accent) 5%, var(--color-surface)); }
