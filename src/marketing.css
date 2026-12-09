@@ -433,3 +433,32 @@
 .aef-acv__trilha button:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
 .aef-acv__bloco { display: grid; gap: var(--space-xs); }
 .aef-acv__bloco-titulo { font-size: var(--text-xs); font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--color-muted); }
+
+/* Calendário no celular: mês compacto + postagens do dia escolhido embaixo */
+.aef-mkt__cal-box { container-type: inline-size; }
+.aef-mkt__cal-pick, .aef-mkt__cal-dia { display: none; }
+/* compact whenever the calendar itself is narrow (phone, tablet, or a desktop with the form beside it) */
+@container (max-width: 52rem) {
+  .aef-mkt__cal-scroll { overflow: visible; }
+  .aef-mkt__cal { min-width: 0; }
+  .aef-mkt__cal-bar { flex-wrap: wrap; gap: var(--space-xs); padding-block: var(--space-sm); }
+  .aef-mkt__cal-bar .aef-mkt__hint { display: none; }
+  .aef-mkt__cal-week span { padding: 6px 0; font-size: var(--text-xs); }
+  .aef-mkt__cal-day { min-height: 0; padding: 2px; }
+  .aef-mkt__cal-day > .aef-mkt__cal-num, .aef-mkt__cal-day > .aef-mkt__cal-posts { display: none; }
+  .aef-mkt__cal-pick { display: grid; justify-items: center; align-content: start; gap: 3px; width: 100%; min-height: 3rem; padding: 4px 0; border: 0; border-radius: 10px; background: transparent; font: inherit; color: var(--color-ink-2); cursor: pointer; }
+  .aef-mkt__cal-pick-num { display: inline-grid; place-items: center; width: 1.9rem; height: 1.9rem; border-radius: 50%; font-size: var(--text-sm); font-weight: 600; font-variant-numeric: tabular-nums; }
+  .aef-mkt__cal-day[data-today="true"] .aef-mkt__cal-pick-num { color: var(--color-accent); font-weight: 800; }
+  .aef-mkt__cal-pick[aria-pressed="true"] .aef-mkt__cal-pick-num { background: var(--color-accent); color: var(--color-accent-ink); }
+  .aef-mkt__cal-dots { display: flex; gap: 3px; }
+  .aef-mkt__cal-dots span { width: 6px; height: 6px; border-radius: 50%; background: #2f6fd6; }
+  .aef-mkt__cal-dots span[data-tone="green"] { background: #1fa855; }
+  .aef-mkt__cal-dia { display: grid; gap: var(--space-xs); padding: var(--space-sm) var(--space-md) var(--space-md); border-top: var(--rule-hair) solid var(--color-rule); }
+  .aef-mkt__cal-dia-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-xs); }
+  .aef-mkt__cal-dia-head h4 { margin: 0; font-size: var(--text-base); font-weight: 700; }
+  .aef-mkt__cal-dia-head h4::first-letter { text-transform: uppercase; }
+  .aef-mkt__cal-dia .aef-mkt__cal-post-title { white-space: normal; font-size: var(--text-sm); }
+  .aef-mkt__cal-dia .aef-mkt__cal-post { padding: var(--space-xs) var(--space-sm); }
+  .aef-mkt__cal-dia .aef-mkt__cal-send { font-size: var(--text-sm); }
+  .aef-mkt__cal-dia .aef-mkt__cal-remove { width: 32px; height: 32px; }
+}

@@ -18,6 +18,8 @@ export function Marketing({ mobile, user }) {
   const [salvandoNoDrive, setSalvandoNoDrive] = useState(false);
   const [posts, setPosts] = useState([]);
   const [diaAberto, setDiaAberto] = useState("");
+  // phone: the month is compact and the chosen day's posts show below it
+  const [diaEscolhido, setDiaEscolhido] = useState(() => marketingDateKey(new Date()));
   const [acervo, setAcervo] = useState(() => readMarketingStore(MARKETING_STORAGE_KEYS.acervo, ACERVO_MOCK));
   const [calendarCursor, setCalendarCursor] = useState(() => {
     const today = new Date();
@@ -122,8 +124,29 @@ export function Marketing({ mobile, user }) {
     if (day < 1 || day > daysInMonth) return null;
     const date = new Date(calendarYear, calendarMonth, day);
     const key = marketingDateKey(date);
-    return { day, key, posts: posts.filter(post => post.scheduledDate === key) };
+    return { day, key, posts: posts.filter(post => post.scheduledDate === key).sort((x, y) => (x.scheduledTime || "09:00").localeCompare(y.scheduledTime || "09:00")) };
   });
+
+  const diaNoMes = calendarCells.find(c => c?.key === diaEscolhido) || calendarCells.find(c => c?.posts.length) || calendarCells.find(Boolean);
+  const cartaoPost = post => (
+    <div key={post.id} className="aef-mkt__cal-post" data-tone={post.googleCalendarSent ? "green" : "blue"}>
+      <div className="aef-mkt__cal-post-meta"><span>{post.scheduledTime || "09:00"}</span><span>{post.canal}</span></div>
+      <div title={post.acao} className="aef-mkt__cal-post-title">{post.acao}</div>
+      <div className="aef-mkt__cal-post-actions">
+        <button type="button" className="aef-mkt__cal-send" onClick={() => enviarGoogleAgenda(post)}>
+          {post.googleCalendarSent ? "Enviado ao Agenda" : "Enviar ao Agenda"}
+        </button>
+        <button type="button" className="aef-mkt__cal-remove" onClick={() => tirarDoCalendario(post)} aria-label={`Tirar ${post.acao} do calendário`} title="Tirar do calendário">
+          <Icon name="trash" size={12} />
+        </button>
+      </div>
+    </div>
+  );
+  const agendarNoDia = key => {
+    setCalendarForm(prev => ({ ...prev, scheduledDate: key }));
+    document.getElementById("mkt-cal-titulo")?.scrollIntoView({ behavior: "smooth", block: "center" });
+    setTimeout(() => document.getElementById("mkt-cal-titulo")?.focus({ preventScroll: true }), 400);
+  };
 
   const agendarPost = async (event) => {
     event.preventDefault();
@@ -541,7 +564,7 @@ export function Marketing({ mobile, user }) {
           )}
 
           <div className="aef-mkt__split aef-mkt__split--form-last">
-            <section className="aef-mkt__panel" style={{ overflow: "hidden" }}>
+            <section className="aef-mkt__panel aef-mkt__cal-box" style={{ overflow: "hidden" }}>
               <div className="aef-mkt__cal-bar">
                 <div>
                   <h3 className="aef-mkt__cal-month">{calendarCursor.toLocaleDateString("pt-BR", { month: "long", year: "numeric" })}</h3>
@@ -566,22 +589,19 @@ export function Marketing({ mobile, user }) {
                         <div key={cell?.key || `empty-${index}`} className="aef-mkt__cal-day" data-empty={cell ? undefined : "true"} data-today={isToday ? "true" : undefined} data-last-row={index >= calendarCellCount - 7 ? "true" : undefined}>
                           {cell && (
                             <>
+                              <button type="button" className="aef-mkt__cal-pick" aria-pressed={diaNoMes?.key === cell.key}
+                                aria-label={`${cell.day}${cell.posts.length ? `, ${cell.posts.length} ${cell.posts.length === 1 ? "postagem" : "postagens"}` : ""}`}
+                                onClick={() => setDiaEscolhido(cell.key)}>
+                                <span className="aef-mkt__cal-pick-num">{cell.day}</span>
+                                {cell.posts.length > 0 && (
+                                  <span className="aef-mkt__cal-dots" aria-hidden="true">
+                                    {cell.posts.slice(0, 3).map(p => <span key={p.id} data-tone={p.googleCalendarSent ? "green" : "blue"} />)}
+                                  </span>
+                                )}
+                              </button>
                               <div className="aef-mkt__cal-num">{cell.day}</div>
                               <div className="aef-mkt__cal-posts">
-                                {(diaAberto === cell.key ? cell.posts : cell.posts.slice(0, 2)).map(post => (
-                                  <div key={post.id} className="aef-mkt__cal-post" data-tone={post.googleCalendarSent ? "green" : "blue"}>
-                                    <div className="aef-mkt__cal-post-meta"><span>{post.scheduledTime || "09:00"}</span><span>{post.canal}</span></div>
-                                    <div title={post.acao} className="aef-mkt__cal-post-title">{post.acao}</div>
-                                    <div className="aef-mkt__cal-post-actions">
-                                      <button type="button" className="aef-mkt__cal-send" onClick={() => enviarGoogleAgenda(post)}>
-                                        {post.googleCalendarSent ? "Enviado ao Agenda" : "Enviar ao Agenda"}
-                                      </button>
-                                      <button type="button" className="aef-mkt__cal-remove" onClick={() => tirarDoCalendario(post)} aria-label={`Tirar ${post.acao} do calendário`} title="Tirar do calendário">
-                                        <Icon name="trash" size={12} />
-                                      </button>
-                                    </div>
-                                  </div>
-                                ))}
+                                {(diaAberto === cell.key ? cell.posts : cell.posts.slice(0, 2)).map(cartaoPost)}
                                 {cell.posts.length > 2 && (
                                   <button type="button" className="aef-mkt__cal-more" aria-expanded={diaAberto === cell.key} onClick={() => setDiaAberto(diaAberto === cell.key ? "" : cell.key)}>
                                     {diaAberto === cell.key ? "Mostrar menos" : `+${cell.posts.length - 2} ${cell.posts.length - 2 === 1 ? "postagem" : "postagens"}`}
@@ -596,6 +616,16 @@ export function Marketing({ mobile, user }) {
                   </div>
                 </div>
               </div>
+
+              {diaNoMes && (
+                <div className="aef-mkt__cal-dia" aria-live="polite">
+                  <div className="aef-mkt__cal-dia-head">
+                    <h4>{new Date(`${diaNoMes.key}T12:00`).toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long" })}</h4>
+                    <button type="button" className="aef-mkt__btn aef-mkt__btn--outline" onClick={() => agendarNoDia(diaNoMes.key)}>+ Agendar</button>
+                  </div>
+                  {diaNoMes.posts.length ? <div className="aef-mkt__cal-posts">{diaNoMes.posts.map(cartaoPost)}</div> : <p className="aef-mkt__hint">Nada agendado neste dia.</p>}
+                </div>
+              )}
             </section>
 
             <form onSubmit={agendarPost} className="aef-mkt__panel aef-mkt__panel--pad aef-mkt__form">
