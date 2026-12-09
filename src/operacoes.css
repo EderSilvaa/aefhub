@@ -756,3 +756,5 @@
 .aef-ops__picker-add { margin-left: auto; }
 .aef-ops__picker-option .aef-tags { order: 3; flex-basis: 100%; }
 .aef-eq__txt .aef-tags { margin-top: 4px; }
+.aef-ops__cancelar-fim { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px; margin-top: var(--space-lg); padding-top: var(--space-md); border-top: var(--rule-hair) solid var(--color-rule); font-size: var(--text-sm); color: var(--color-muted); }
+.aef-ops__detail-actions:empty { display: none; }

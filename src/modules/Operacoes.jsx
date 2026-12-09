@@ -323,12 +323,10 @@ export function AcaoDetail({ acao, onBack, onChange, equipe, mobile, user, relat
                 Finalizar ação
               </button>
             )}
-            {!encerrada && podeFinalizar && (
-              <button type="button" className={diasFalta > 0 ? "aef-ops__btn aef-ops__btn--outline" : "aef-ops__link-btn"} disabled={acaoBusy} onClick={() => setShowCancelar(true)}>
-                {diasFalta > 0 ? "A ação não vai acontecer" : "A ação não aconteceu"}
-              </button>
+            {!encerrada && podeFinalizar && diasFalta != null && diasFalta <= 0 && (
+              <button type="button" className="aef-ops__link-btn" disabled={acaoBusy} onClick={() => setShowCancelar(true)}>A ação não aconteceu</button>
             )}
-            {!encerrada && !podeFinalizar && <p className="aef-ops__hint" style={{ alignSelf: "center", marginTop: 0 }}>Quem finaliza é a coordenação desta ação.</p>}
+            {!encerrada && !podeFinalizar && diasFalta != null && diasFalta <= 0 && <p className="aef-ops__hint" style={{ alignSelf: "center", marginTop: 0 }}>Quem finaliza é a coordenação desta ação.</p>}
             {encerrada && user?.profileId === "super_admin" && (
               <button type="button" className="aef-ops__btn aef-ops__btn--outline" disabled={acaoBusy} onClick={reabrir}>Reabrir ação</button>
             )}
@@ -364,6 +362,12 @@ export function AcaoDetail({ acao, onBack, onChange, equipe, mobile, user, relat
       )}
 
       {tab === "plano" && <AcaoPlano acao={acao} onChange={onChange} user={user} editable={editable} relatoriosPendentes={relatoriosPendentes} />}
+      {tab === "plano" && editable && !encerrada && podeFinalizar && !(diasFalta != null && diasFalta <= 0) && (
+        <div className="aef-ops__cancelar-fim">
+          <span>Os planos mudaram?</span>
+          <button type="button" className="aef-ops__link-btn" disabled={acaoBusy} onClick={() => setShowCancelar(true)}>A ação não vai acontecer</button>
+        </div>
+      )}
 
       {tab === "equipe" && <AcaoEquipe acao={acao} parts={parts} setParts={setParts} equipe={equipe} editable={editable} />}
 
