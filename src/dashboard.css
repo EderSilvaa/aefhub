@@ -333,6 +333,13 @@ button.aef-dash__acao:focus-visible { outline: 2px solid var(--color-focus); out
 .aef-dash__side { display: grid; gap: var(--space-md); min-width: 0; }
 .aef-dash__side > section { display: grid; min-width: 0; }
 .aef-dash__main { min-width: 0; }
+/* two columns as soon as the dashboard (not the window) is wide enough: Mural left, finances and actions right */
+.aef-dash { container-type: inline-size; }
+@container (min-width: 640px) {
+  .aef-dash__grid { grid-template-columns: minmax(0, 3fr) minmax(260px, 2fr); }
+  .aef-dash__main { grid-column: 1; grid-row: 1; }
+  .aef-dash__side { grid-column: 2; grid-row: 1; position: sticky; top: var(--space-md); }
+}
 @media (min-width: 1100px) {
   .aef-dash__grid { grid-template-columns: minmax(0, 7fr) minmax(0, 4fr); }
   .aef-dash__main { grid-column: 1; grid-row: 1; }
@@ -448,3 +455,10 @@ button.aef-dash__acao:focus-visible { outline: 2px solid var(--color-focus); out
 .aef-dash__avatar-hat { position: absolute; top: -10px; right: -6px; transform: rotate(18deg); pointer-events: auto; }
 .aef-dash__event[data-tipo="aniversario"] .aef-dash__event-what { color: var(--color-accent-strong); }
 .aef-dash__event[data-tipo="aniversario"] { background: color-mix(in srgb, var(--color-accent) 5%, var(--color-surface)); }
+/* Resumo financeiro na coluna da direita: quebra em linhas quando a coluna é estreita */
+.aef-dash__side { container-type: inline-size; }
+@container (max-width: 380px) {
+  .aef-dash__flows { flex-wrap: wrap; }
+  .aef-dash__flows .aef-dash__btn { flex: 1 1 100%; }
+  .aef-dash__balance-head { flex-wrap: wrap; }
+}
