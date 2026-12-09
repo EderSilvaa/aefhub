@@ -709,3 +709,8 @@
 .aef-pop__funcao-cab[aria-expanded="true"] .aef-ops__chev { transform: rotate(90deg); }
 .aef-pop__funcao[data-aberta] .aef-ops__tasks { margin-top: var(--space-xs); border-top: var(--rule-hair) solid var(--color-rule); }
 .aef-pop__funcoes { gap: var(--space-xs); }
+
+/* Nova ação: vários responsáveis */
+.aef-ops__resp { display: flex; flex-wrap: wrap; gap: 6px; max-height: 12rem; overflow-y: auto; }
+.aef-ops__resp-btn { display: inline-flex; align-items: center; gap: 4px; min-height: 36px; padding: 4px 12px; border: 1px solid var(--color-rule); border-radius: var(--radius-pill); background: var(--color-surface); color: var(--color-ink-2); font: inherit; font-size: var(--text-sm); cursor: pointer; }
+.aef-ops__resp-btn[aria-pressed="true"] { border-color: var(--color-accent); background: var(--color-accent-wash); color: var(--color-accent-strong); font-weight: 600; }

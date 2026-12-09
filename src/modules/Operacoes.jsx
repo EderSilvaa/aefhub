@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Icon } from "@/components/Icon";
 import { contagemLabel, diasAte, OPS_STATUS_TONE, OPS_TIPO_TONE, OPS_TEMA, temContagem } from "@/data/operacoes";
 import { useRefreshResumo, useVoluntarios } from "@/data/VoluntariosContext";
-import { acaoErrorMessage, addParticipacao, cancelarAcao, createAcao, listAcoes, listEquipe, listParticipacoes, reabrirAcao, updateAcao, volId } from "@/data/acoes";
+import { acaoErrorMessage, addParticipacao, cancelarAcao, createAcao, getAcao, listAcoes, listEquipe, listParticipacoes, reabrirAcao, setCoordena, updateAcao, volId } from "@/data/acoes";
 import { configDe, enviarCapa, linkDeInscricao, listInscricoes, perguntasDe, removerInscricao, salvarConfig, salvarSorteio, sorteioDe } from "@/data/inscricoes";
 import { EditorPerguntas } from "@/modules/EditorPerguntas";
 import { AcaoPlano } from "@/modules/PlanoAcao";
@@ -13,6 +13,9 @@ import { marcarNoPop, popDeOutra, POPEditor, popModelo, popVazio, POPView, taref
 import { Inventario } from "@/modules/Inventario";
 import { copiarTexto } from "@/lib/copiar";
 import "../operacoes.css";
+
+// "Ana, Bruno +2" for the list rows
+const nomesCurtos = nomes => (!nomes?.length ? "" : nomes.length <= 2 ? nomes.map(n => n.split(" ")[0]).join(", ") : `${nomes.slice(0, 2).map(n => n.split(" ")[0]).join(", ")} +${nomes.length - 2}`);
 
 const podeOperar = user => !!user && (["super_admin", "rh"].includes(user.profileId) || (user.allowedModules || []).includes("operacoes"));
 
@@ -292,7 +295,7 @@ export function AcaoDetail({ acao, onBack, onChange, equipe, mobile, user, relat
                 onSalvar={local => updateAcao(acao.id, { local: local || null }).then(onChange)} />
             )}
             <span>{plural(parts.filter(p => p.papel === "voluntario").length, "voluntário", "voluntários")}</span>
-            {acao.responsavel && <span>{acao.responsavel}</span>}
+            {acao.responsaveis?.length > 0 && <span>{acao.responsaveis.join(", ")}</span>}
           </div>
         </div>
 
@@ -874,7 +877,7 @@ export function Operacoes({ mobile, user }) {
   const [view, setView] = useState("list");
   const [selected, setSelected] = useState(null);
   const [showNovaAcao, setShowNovaAcao] = useState(false);
-  const NOVA = { nome: "", tipo: "Ceia de Natal", data: "", local: "", responsavelId: "" };
+  const NOVA = { nome: "", tipo: "Ceia de Natal", data: "", local: "", responsaveis: [] };
   const [novaAcao, setNovaAcao] = useState(NOVA);
   const [acoes, setAcoes] = useState([]);
   const [equipe, setEquipe] = useState([]);
@@ -921,7 +924,14 @@ export function Operacoes({ mobile, user }) {
     try {
       const anterior = acoes.filter(a => a.tipo === novaAcao.tipo && a.pop && a.status !== "cancelada").sort((x, y) => y.dataISO.localeCompare(x.dataISO))[0];
       const pop = anterior ? popDeOutra(anterior.pop, `${anterior.nome} (${anterior.data})`) : popModelo(novaAcao.tipo);
-      const nova = await createAcao({ ...novaAcao, pop, responsavelId: novaAcao.responsavelId ? Number(novaAcao.responsavelId) : null });
+      const ids = novaAcao.responsaveis;
+      let nova = await createAcao({ ...novaAcao, pop, responsavelId: ids[0] ?? null });
+      // the chosen ones join the team as the action's coordination
+      for (const membroId of ids) {
+        const part = await addParticipacao(nova.id, { membroId });
+        await setCoordena(part.id, true);
+      }
+      if (ids.length) nova = await getAcao(nova.id);
       setAcoes(prev => [nova, ...prev].sort((a, b) => b.dataISO.localeCompare(a.dataISO)));
       setShowNovaAcao(false);
       setNovaAcao(NOVA);
@@ -993,11 +1003,19 @@ export function Operacoes({ mobile, user }) {
                 </select>
               </div>
               <div className="aef-ops__field">
-                <label className="aef-ops__label" htmlFor="ops-nova-resp">Responsável</label>
-                <select id="ops-nova-resp" className="aef-ops__select" value={novaAcao.responsavelId} onChange={e => setNovaAcao(p => ({ ...p, responsavelId: e.target.value }))}>
-                  <option value="">Definir depois</option>
-                  {equipe.map(m => <option key={m.id} value={m.id}>{m.nome}</option>)}
-                </select>
+                <span className="aef-ops__label" id="ops-nova-resp">Responsáveis <span className="aef-ops__hint" style={{ fontWeight: 400 }}>· {novaAcao.responsaveis.length ? `${novaAcao.responsaveis.length} escolhido${novaAcao.responsaveis.length > 1 ? "s" : ""}` : "pode definir depois"}</span></span>
+                <div className="aef-ops__resp" role="group" aria-labelledby="ops-nova-resp">
+                  {equipe.map(m => {
+                    const on = novaAcao.responsaveis.includes(m.id);
+                    return (
+                      <button key={m.id} type="button" className="aef-ops__resp-btn" aria-pressed={on}
+                        onClick={() => setNovaAcao(p => ({ ...p, responsaveis: on ? p.responsaveis.filter(x => x !== m.id) : [...p.responsaveis, m.id] }))}>
+                        {on && <Icon name="check" size={13} strokeWidth={2.5} />}{m.nome}
+                      </button>
+                    );
+                  })}
+                </div>
+                <p className="aef-ops__hint" style={{ marginTop: 4 }}>Entram na equipe como coordenação: assumem a ação e podem finalizar.</p>
               </div>
               {erro && <p className="aef-ops__error" role="alert">{erro}</p>}
               <button type="button" className="aef-ops__btn aef-ops__btn--primary aef-ops__btn--block" disabled={criando} onClick={criarAcao}>
@@ -1038,7 +1056,7 @@ export function Operacoes({ mobile, user }) {
                         {a.nome}
                       </span>
                       <span className="aef-ops__acao-meta">
-                        {[a.tipo !== a.nome && a.tipo, a.responsavel, plural(a.voluntarios, "voluntário", "voluntários"), a.relatorio?.publico != null && `${a.relatorio.publico} atendidos`].filter(Boolean).join(" · ")}
+                        {[a.tipo !== a.nome && a.tipo, nomesCurtos(a.responsaveis), plural(a.voluntarios, "voluntário", "voluntários"), a.relatorio?.publico != null && `${a.relatorio.publico} atendidos`].filter(Boolean).join(" · ")}
                       </span>
                       <span className="aef-ops__acao-tags">
                         <span className="aef-ops__tag aef-ops__cap" data-tone={OPS_STATUS_TONE[a.status] || "neutral"}>{a.status}</span>

@@ -96,6 +96,11 @@ function fromRow(row) {
     cancelamento: row.status === "cancelada" ? { motivo: row.cancelada_motivo || "", em: row.cancelada_em, por: nomeMembro(row.cancelada_por) } : null,
     responsavelId: row.responsavel_id,
     responsavel: nomeMembro(row.responsavel_id),
+    // who leads: the coordination marked on the team, or the single responsible of older actions
+    responsaveis: (() => {
+      const coord = orgs.filter(p => p.coordena).map(p => nomeMembro(p.membro_id)).filter(Boolean);
+      return coord.length ? coord : [nomeMembro(row.responsavel_id)].filter(Boolean);
+    })(),
     pop: row.pop || null,
     inscricoesAbertas: !!row.inscricoes_abertas,
     descricaoPublica: row.descricao_publica || "",
