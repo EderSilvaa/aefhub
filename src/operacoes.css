@@ -942,3 +942,8 @@ button.aef-insc__drop { font-size: var(--text-sm); font-weight: 600; color: var(
 .aef-fin__baixa .aef-ops__select { flex: 1; min-width: 0; }
 .aef-fin__tem { font-size: var(--text-xs); color: var(--color-muted); padding-left: 2px; }
 .aef-fin__tem[data-passou] { color: #b42318; font-weight: 600; }
+
+/* Finalizar: frequência que veio da chamada */
+.aef-fin__freq { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-radius: var(--radius-md, 10px); background: #e6f6ec; color: #146c38; font-size: var(--text-sm); }
+.aef-fin__freq span { flex: 1; min-width: 0; }
+.aef-fin__freq .aef-ops__link-btn { flex: none; font-weight: 700; }

@@ -390,8 +390,10 @@ export function FeedbackDialog({ acao, user, atual, onClose, onSaved }) {
 // ─── Finish: attendance, then the report ─────────────────────────────────────
 export function FinalizarAcao({ acao, parts, equipe, user, onClose, onDone }) {
   const nomeDe = useNomeParticipante(equipe);
-  const [passo, setPasso] = useState(1);
-  const [presencas, setPresencas] = useState(() => Object.fromEntries(parts.map(p => [p.id, p.presenca || ""])));
+  // a roll call was taken during the action: it is the attendance, whoever wasn't marked didn't come, go straight to the report
+  const houveChamada = parts.some(p => p.presenca);
+  const [passo, setPasso] = useState(houveChamada ? 2 : 1);
+  const [presencas, setPresencas] = useState(() => Object.fromEntries(parts.map(p => [p.id, p.presenca || (houveChamada ? "falta" : "")])));
   const [rel, setRel] = useState(() => ({
     publico: "",
     servido: (popNormalizado(acao.pop)?.cardapio || []).map(c => ({ item: c.item, qtd: c.qtd && c.qtd !== "—" ? c.qtd : "" })),
@@ -410,8 +412,6 @@ export function FinalizarAcao({ acao, parts, equipe, user, onClose, onDone }) {
 
   const voluntariosAcao = parts.filter(p => p.voluntarioId).map(p => ({ id: p.voluntarioId, nome: nomeDe(p).nome }));
   const faltam = parts.filter(p => !presencas[p.id]).length;
-  // a roll call was taken during the action: whoever wasn't marked didn't come
-  const houveChamada = parts.some(p => p.presenca);
   const resto = houveChamada ? "falta" : "presente";
   const ordenadas = [...parts].sort((a, b) => (a.papel === b.papel ? 0 : a.papel === "organizador" ? -1 : 1));
   const setServido = (i, campo, valor) => setRel(r => ({ ...r, servido: r.servido.map((s, j) => (j === i ? { ...s, [campo]: valor } : s)) }));
@@ -452,7 +452,7 @@ export function FinalizarAcao({ acao, parts, equipe, user, onClose, onDone }) {
         <div className="aef-ops__dialog-head">
           <div>
             <h2 id="ops-fin-title" className="aef-ops__dialog-title">Finalizar {acao.nome}</h2>
-            <p className="aef-ops__hint">Passo {passo} de 2: {passo === 1 ? "quem foi" : "como foi a ação"}</p>
+            <p className="aef-ops__hint">{houveChamada ? (passo === 1 ? "Ajustar a frequência" : "Relatório da ação") : `Passo ${passo} de 2: ${passo === 1 ? "quem foi" : "como foi a ação"}`}</p>
           </div>
           <button type="button" className="aef-ops__btn aef-ops__btn--outline" onClick={onClose} disabled={busy}>Fechar</button>
         </div>
@@ -497,6 +497,17 @@ export function FinalizarAcao({ acao, parts, equipe, user, onClose, onDone }) {
 
           {passo === 2 && (
             <>
+              {houveChamada && (() => {
+                const conta = id => parts.filter(p => presencas[p.id] === id).length;
+                const [foi, faltou, just] = ["presente", "falta", "justificada"].map(conta);
+                return (
+                  <div className="aef-fin__freq">
+                    <Icon name="check" size={16} strokeWidth={2.5} />
+                    <span><strong>Frequência da chamada:</strong> {foi} {foi === 1 ? "foi" : "foram"} · {faltou} {faltou === 1 ? "faltou" : "faltaram"}{just ? ` · ${just} justificou` : ""}</span>
+                    <button type="button" className="aef-ops__link-btn" onClick={() => setPasso(1)}>Ajustar</button>
+                  </div>
+                );
+              })()}
               <div className="aef-ops__field">
                 <label className="aef-ops__label" htmlFor="ops-fin-publico">Pessoas atendidas</label>
                 <input id="ops-fin-publico" className="aef-ops__input aef-ops__input--short" type="number" min="0" inputMode="numeric" placeholder="Ex: 180" value={rel.publico} onChange={e => setRel(r => ({ ...r, publico: e.target.value }))} />
@@ -562,11 +573,11 @@ export function FinalizarAcao({ acao, parts, equipe, user, onClose, onDone }) {
         <div className="aef-ops__dialog-foot">
           {passo === 1 ? (
             <button type="button" className="aef-ops__btn aef-ops__btn--primary aef-ops__btn--grow" disabled={faltam > 0} onClick={() => setPasso(2)}>
-              Próximo: relatório
+              {houveChamada ? "Voltar ao relatório" : "Próximo: relatório"}
             </button>
           ) : (
             <>
-              <button type="button" className="aef-ops__btn aef-ops__btn--outline" disabled={busy} onClick={() => setPasso(1)}>Voltar</button>
+              {!houveChamada && <button type="button" className="aef-ops__btn aef-ops__btn--outline" disabled={busy} onClick={() => setPasso(1)}>Voltar</button>}
               <button type="button" className="aef-ops__btn aef-ops__btn--primary aef-ops__btn--grow" disabled={busy} onClick={finalizar}>
                 {busy ? "Finalizando…" : "Finalizar ação"}
               </button>
