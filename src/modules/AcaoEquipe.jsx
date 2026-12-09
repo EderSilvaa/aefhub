@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { TagChips } from "@/components/TagsVoluntario";
+import { todasAsTags } from "@/lib/tagsVoluntario";
 import { popNormalizado } from "@/modules/POPEditor";
 import { createPortal } from "react-dom";
 import { Icon } from "@/components/Icon";
@@ -47,25 +49,27 @@ export function useNomeParticipante(equipe) {
   return nomeDe;
 }
 
-function PessoaPicker({ id, label, options, onPick, disabled }) {
+function PessoaPicker({ id, label, options, onPick, disabled, placeholder = "Digite pelo menos 2 letras do nome" }) {
   const [query, setQuery] = useState("");
   const q = semAcento(query.trim());
-  const matches = q.length < 2 ? [] : options.filter(o => semAcento(o.label).includes(q)).slice(0, 6);
+  // by name, or by tag ("carro" finds who has "Tem carro")
+  const matches = q.length < 2 ? [] : options.filter(o => semAcento(o.label).includes(q) || (o.tagsBusca || []).some(t => semAcento(t).includes(q))).slice(0, 8);
   return (
     <div className="aef-ops__picker">
       <label className="aef-ops__label" htmlFor={id}>{label}</label>
       <div className="aef-ops__picker-box">
         <span className="aef-ops__picker-icon" aria-hidden="true"><Icon name="search" size={15} /></span>
-        <input id={id} className="aef-ops__input" type="search" autoComplete="off" placeholder="Digite pelo menos 2 letras do nome" value={query} disabled={disabled} onChange={e => setQuery(e.target.value)} />
+        <input id={id} className="aef-ops__input" type="search" autoComplete="off" placeholder={placeholder} value={query} disabled={disabled} onChange={e => setQuery(e.target.value)} />
       </div>
       {q.length >= 2 && (
         <ul className="aef-ops__picker-list">
-          {matches.length === 0 && <li className="aef-ops__picker-empty">Ninguém com esse nome, ou já está na ação.</li>}
+          {matches.length === 0 && <li className="aef-ops__picker-empty">Ninguém encontrado, ou já está na ação.</li>}
           {matches.map(o => (
             <li key={o.key}>
               <button type="button" className="aef-ops__picker-option" onClick={() => { onPick(o); setQuery(""); }}>
                 <span className="aef-ops__picker-name">{o.label}</span>
                 {o.sub && <span className="aef-ops__picker-sub">{o.sub}</span>}
+                {o.person && <TagChips person={o.person} max={2} />}
                 <span className="aef-ops__picker-add" aria-hidden="true"><Icon name="plus" size={15} /></span>
               </button>
             </li>
@@ -87,7 +91,8 @@ export function AcaoEquipe({ acao, parts, setParts, equipe, editable }) {
   const naAcao = new Set(parts.map(p => (p.membroId ? `m${p.membroId}` : `v${p.voluntarioId}`)));
   const opcoesMembros = equipe.filter(m => !naAcao.has(`m${m.id}`)).map(m => ({ key: `m${m.id}`, label: m.nome, sub: m.cargo, membroId: m.id }));
   const opcoesVols = volunteers.filter(v => !naAcao.has(`v${volId(v)}`) && v.status !== "penalizado" && !v.penalizado)
-    .map(v => ({ key: `v${volId(v)}`, label: v.name, sub: v.area !== "Sem área" ? v.area : "", voluntarioId: volId(v) }));
+    .map(v => ({ key: `v${volId(v)}`, label: v.name, sub: v.area !== "Sem área" ? v.area : "", voluntarioId: volId(v), person: v, tagsBusca: todasAsTags(v).map(t => t.label || t) }));
+  const volDe = part => (part.voluntarioId ? volunteers.find(v => volId(v) === part.voluntarioId) : null);
 
   const adicionar = async opt => {
     setBusy(true); setErro("");
@@ -130,6 +135,7 @@ export function AcaoEquipe({ acao, parts, setParts, equipe, editable }) {
         <span className="aef-eq__txt">
           <strong>{nome}</strong>
           {sub && <small>{sub}</small>}
+          {!organizador && volDe(part) && <TagChips person={volDe(part)} max={3} />}
         </span>
         <span className="aef-eq__lado">
           {pres && <span className="aef-ops__tag" data-tone={pres[2]}>{pres[1]}</span>}
@@ -170,7 +176,7 @@ export function AcaoEquipe({ acao, parts, setParts, equipe, editable }) {
         "Ninguém da organização escalado ainda.",
         orgs.length ? `${coord} na coordenação (decide e finaliza) · ${orgs.length - coord} de apoio. Toque no papel para trocar.` : "Coordenação (2 a 4 pessoas) decide e finaliza; o apoio ajuda e dá feedback depois.")}
       {grupo("Voluntários", vols, false,
-        <PessoaPicker id="ops-add-vol" label="Adicionar voluntário" options={opcoesVols} onPick={adicionar} disabled={busy} />,
+        <PessoaPicker id="ops-add-vol" label="Adicionar voluntário" placeholder="Nome ou tag (ex.: carro)" options={opcoesVols} onPick={adicionar} disabled={busy} />,
         "Nenhum voluntário escalado ainda. Depois do sorteio, adicione aqui quem vai.")}
     </div>
   );
