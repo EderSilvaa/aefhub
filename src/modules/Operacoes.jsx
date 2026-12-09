@@ -6,7 +6,7 @@ import { acaoErrorMessage, addParticipacao, cancelarAcao, createAcao, listAcoes,
 import { configDe, enviarCapa, linkDeInscricao, listInscricoes, perguntasDe, removerInscricao, salvarConfig, salvarSorteio, sorteioDe } from "@/data/inscricoes";
 import { EditorPerguntas } from "@/modules/EditorPerguntas";
 import { AcaoPlano } from "@/modules/PlanoAcao";
-import { PLANO_STATUS, RELATORIO_FINAL_DESDE } from "@/data/planos";
+import { gerarTermoCancelamento, PLANO_STATUS, RELATORIO_FINAL_DESDE } from "@/data/planos";
 import { listDocumentos } from "@/data/juridico";
 import { AcaoEquipe, AcaoRelatorio, FinalizarAcao, useNomeParticipante } from "@/modules/AcaoEquipe";
 import { POP_SECOES, POPEditor, popModelo } from "@/modules/POPEditor";
@@ -116,15 +116,22 @@ function LocalDaAcao({ local, podeEditar, onSalvar }) {
 }
 
 // The action did not (or will not) happen: close it with what happened, instead of the final report.
-function CancelarAcao({ acao, user, futura, onClose, onDone }) {
+function CancelarAcao({ acao, user, futura, equipe, onClose, onDone }) {
   const [motivo, setMotivo] = useState("");
+  const [gastos, setGastos] = useState("");
   const [erro, setErro] = useState("");
   const [busy, setBusy] = useState(false);
   const enviar = async () => {
     if (motivo.trim().length < 10) { setErro("Explique em uma frase o que houve."); return; }
     setBusy(true); setErro("");
-    try { onDone(await cancelarAcao(acao.id, motivo, user?.id)); }
-    catch (error) { setErro(acaoErrorMessage(error)); setBusy(false); }
+    let updated;
+    try { updated = await cancelarAcao(acao.id, motivo, user?.id); }
+    catch (error) { setErro(acaoErrorMessage(error)); setBusy(false); return; }
+    // the record goes to Documentos; if that fails the action stays cancelled and we say so
+    let aviso = "";
+    try { await gerarTermoCancelamento(acao, { motivo, gastos, equipe, user }); }
+    catch { aviso = "A ação foi encerrada, mas o documento não foi salvo em Documentos. Tente de novo mais tarde."; }
+    onDone(updated, aviso);
   };
   return (
     <div className="aef-ops__scrim" onClick={busy ? undefined : onClose}>
@@ -134,10 +141,13 @@ function CancelarAcao({ acao, user, futura, onClose, onDone }) {
           <button type="button" className="aef-ops__btn aef-ops__btn--outline" onClick={onClose} disabled={busy}>Fechar</button>
         </div>
         <div className="aef-ops__dialog-body aef-ops__form">
-          <p className="aef-ops__hint" style={{ marginTop: 0 }}>{acao.nome} fica encerrada como <strong>cancelada</strong>, com o seu relato. Não entra em frequência nem nos relatórios. O plano e a equipe continuam guardados.</p>
+          <p className="aef-ops__hint" style={{ marginTop: 0 }}>{acao.nome} fica encerrada como <strong>cancelada</strong> e um documento com o seu relato vai para <strong>Documentos › Ações</strong>. Não entra em frequência nem nos relatórios.</p>
           <label className="aef-ops__label" htmlFor="ops-cancel-motivo">O que houve? *</label>
           <textarea id="ops-cancel-motivo" className="aef-ops__input" rows={4} value={motivo} onChange={e => setMotivo(e.target.value)}
             placeholder="Ex.: o parceiro desistiu do local e não conseguimos outro a tempo." autoFocus />
+          <label className="aef-ops__label" htmlFor="ops-cancel-gastos">Já houve algum gasto ou compromisso? (opcional)</label>
+          <textarea id="ops-cancel-gastos" className="aef-ops__input" rows={2} value={gastos} onChange={e => setGastos(e.target.value)}
+            placeholder="Ex.: sinal de R$ 200 do aluguel das mesas, não reembolsável." />
           {erro && <p className="aef-ops__error" role="alert">{erro}</p>}
         </div>
         <div className="aef-ops__dialog-foot" style={{ display: "flex", gap: 8 }}>
@@ -361,7 +371,7 @@ export function AcaoDetail({ acao, onBack, onChange, equipe, mobile, user, relat
           <div className="aef-ops__note aef-ops__cancelada">
             <strong>Esta ação não aconteceu.</strong>
             <p>{acao.cancelamento?.motivo}</p>
-            {acao.cancelamento?.por && <small>Encerrada por {acao.cancelamento.por}{acao.cancelamento.em ? ` em ${new Date(acao.cancelamento.em).toLocaleDateString("pt-BR")}` : ""}</small>}
+            {acao.cancelamento?.por && <small>Encerrada por {acao.cancelamento.por}{acao.cancelamento.em ? ` em ${new Date(acao.cancelamento.em).toLocaleDateString("pt-BR")}` : ""} · documento em Documentos › Ações</small>}
           </div>
         )}
 
@@ -435,8 +445,8 @@ export function AcaoDetail({ acao, onBack, onChange, equipe, mobile, user, relat
       {tab === "relatorio" && <AcaoRelatorio acao={acao} parts={parts} equipe={equipe} user={user} />}
 
       {showCancelar && (
-        <CancelarAcao acao={acao} user={user} futura={diasFalta > 0} onClose={() => setShowCancelar(false)}
-          onDone={updated => { setShowCancelar(false); onChange(updated); setTab("plano"); }} />
+        <CancelarAcao acao={acao} user={user} futura={diasFalta > 0} equipe={parts.map(p => nomeDe(p).nome).filter(Boolean)} onClose={() => setShowCancelar(false)}
+          onDone={(updated, aviso) => { setShowCancelar(false); onChange(updated); setAcaoErro(aviso || ""); setTab("plano"); }} />
       )}
 
       {showFinalizar && (

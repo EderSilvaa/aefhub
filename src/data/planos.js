@@ -164,3 +164,32 @@ export async function gerarRelatorioFinal(acao, { presentes, ausentes, respostas
     categoria: "acoes", origem: "relatorio_final", acaoId: acao.id, responsavel: user?.name || "", dados: { relatorio: respostas },
   });
 }
+
+// An action that did not happen: a cancellation record goes to Documentos (Ações), like the final report.
+export async function gerarTermoCancelamento(acao, { motivo, gastos, equipe, user }) {
+  const plano = PLANO_STATUS[acao.planoStatus] || PLANO_STATUS.rascunho;
+  const orcado = acao.plano?.orcamento;
+  const pdf = await gerarDocumentoPdf({
+    titulo: "Ação cancelada",
+    subtitulo: `${acao.nome} · prevista para ${acao.data}${acao.local ? ` · ${acao.local}` : ""}`,
+    secoes: [
+      { titulo: "A ação", linhas: [
+        ["Tipo", acao.tipo || "—"], ["Data prevista", acao.data], ["Local", acao.local || "—"], ["Responsável", acao.responsavel || "—"],
+        ["Equipe escalada", equipe.join(", ") || "Ninguém escalado"],
+      ] },
+      { titulo: "Plano de Ação", linhas: [
+        ["Situação do plano", plano.label],
+        ...(orcado ? [["Orçamento previsto", brl(orcado)]] : []),
+        ...(acao.planoParecer ? [["Parecer do Financeiro", acao.planoParecer]] : []),
+      ] },
+      { titulo: "O que houve", linhas: [
+        ["Motivo", motivo.trim()],
+        ["Gastos ou compromissos já feitos", (gastos || "").trim() || "Nenhum informado"],
+      ] },
+    ],
+    rodape: `Encerrada por ${user?.name || "—"} em ${hoje()} · AEF Hub`,
+  });
+  return enviarDocumento(arquivo(pdf, `Ação cancelada — ${acao.nome} (${acao.data}).pdf`), {
+    categoria: "acoes", origem: "cancelamento", acaoId: acao.id, responsavel: user?.name || "", dados: { motivo: motivo.trim(), gastos: (gastos || "").trim() },
+  });
+}
