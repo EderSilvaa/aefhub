@@ -13,6 +13,8 @@ import { marcarNoPop, popDeOutra, POPEditor, popModelo, popVazio, POPView, taref
 import { Inventario } from "@/modules/Inventario";
 import { copiarTexto } from "@/lib/copiar";
 import { TagChips } from "@/components/TagsVoluntario";
+import { EscolherDoAcervo } from "@/components/EscolherDoAcervo";
+import { acervoDemo, urlDaImagem } from "@/data/acervo";
 import "../operacoes.css";
 
 const semAcento = t => (t || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
@@ -146,6 +148,7 @@ export function AcaoDetail({ acao, onBack, onChange, equipe, mobile, user, relat
   const [inscBusy, setInscBusy] = useState(false);
   const [showEditor, setShowEditor] = useState(false);
   const [buscaInsc, setBuscaInsc] = useState("");
+  const [showAcervo, setShowAcervo] = useState(false);
   const [abertoInsc, setAbertoInsc] = useState(null);
   const volsRede = useVoluntarios();
   const [equipeMsg, setEquipeMsg] = useState("");
@@ -203,6 +206,27 @@ export function AcaoDetail({ acao, onBack, onChange, equipe, mobile, user, relat
     }
   };
   const removerImagem = () => mudarConfig({ capaPath: "" });
+  // a photo from Marketing's Acervo: copied into the action's covers, since the Drive is private and the sign-up page is public
+  const usarDoAcervo = async arquivo => {
+    setInscBusy(true); setInscErro("");
+    try {
+      if (acervoDemo) {
+        setInscBusy(false);
+        await mudarConfig({ capaPath: arquivo.demoUrl });
+      } else {
+        const url = await urlDaImagem(arquivo.id, 1600);
+        const blob = await (await fetch(url)).blob();
+        const file = new File([blob], arquivo.nome || "capa.jpg", { type: blob.type || "image/jpeg" });
+        setInscBusy(false);
+        await handleImagemUpload(file);
+      }
+      setShowAcervo(false);
+    } catch (error) {
+      setInscErro(error?.message || acaoErrorMessage(error));
+      setInscBusy(false);
+    }
+  };
+  const podeAcervo = user?.profileId === "super_admin" || (user?.allowedModules || []).includes("marketing");
   const salvarDescricao = () => mudarConfig({ descricao: descDraft });
   const perguntas = perguntasDe(config.formulario);
   const textoPergunta = id => perguntas.find(q => q.id === id)?.texto;
@@ -573,6 +597,8 @@ export function AcaoDetail({ acao, onBack, onChange, equipe, mobile, user, relat
               )}
             </section>
 
+            {showAcervo && <EscolherDoAcervo busy={inscBusy} onEscolher={usarDoAcervo} onFechar={() => setShowAcervo(false)} />}
+
             {showEditor && (
               <div className="aef-ops__scrim" onClick={inscBusy ? undefined : () => setShowEditor(false)}>
                 <div className="aef-ops__dialog aef-ops__dialog--wide" role="dialog" aria-modal="true" aria-labelledby="insc-pag-title" onClick={e => e.stopPropagation()}>
@@ -594,16 +620,26 @@ export function AcaoDetail({ acao, onBack, onChange, equipe, mobile, user, relat
                               {inscBusy ? "Enviando…" : "Trocar"}
                               <input className="aef-ops__file" type="file" accept="image/*" disabled={inscBusy} onChange={(e) => { handleImagemUpload(e.target.files?.[0]); e.target.value = ""; }} />
                             </label>
+                            {podeAcervo && <button type="button" className="aef-ops__btn aef-ops__btn--outline" disabled={inscBusy} onClick={() => setShowAcervo(true)}>Do Acervo</button>}
                             <button type="button" className="aef-ops__link-btn" disabled={inscBusy} onClick={removerImagem}>Remover</button>
                           </div>
                         </div>
                       ) : (
-                        <label className="aef-insc__drop">
-                          <Icon name="camera" size={18} />
-                          <span>{inscBusy ? "Enviando…" : "Adicionar foto de capa"}</span>
-                          <small>JPG ou PNG, até 10 MB</small>
-                          <input className="aef-ops__file" type="file" accept="image/*" disabled={inscBusy} onChange={(e) => { handleImagemUpload(e.target.files?.[0]); e.target.value = ""; }} />
-                        </label>
+                        <div className="aef-insc__capa-opcoes" data-dois={podeAcervo || undefined}>
+                          {podeAcervo && (
+                            <button type="button" className="aef-insc__drop" disabled={inscBusy} onClick={() => setShowAcervo(true)}>
+                              <Icon name="star" size={18} />
+                              <span>Escolher do Acervo</span>
+                              <small>Fotos do Marketing</small>
+                            </button>
+                          )}
+                          <label className="aef-insc__drop">
+                            <Icon name="camera" size={18} />
+                            <span>{inscBusy ? "Enviando…" : "Enviar do aparelho"}</span>
+                            <small>JPG ou PNG, até 10 MB</small>
+                            <input className="aef-ops__file" type="file" accept="image/*" disabled={inscBusy} onChange={(e) => { handleImagemUpload(e.target.files?.[0]); e.target.value = ""; }} />
+                          </label>
+                        </div>
                       )}
                     </section>
 
