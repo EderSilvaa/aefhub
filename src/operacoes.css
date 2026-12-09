@@ -915,3 +915,4 @@ button.aef-insc__drop { font-size: var(--text-sm); font-weight: 600; color: var(
 .aef-ops__draw-body .aef-ops__person[data-resposta="nao_vai"] .aef-ops__person-name { text-decoration: line-through; color: var(--color-muted); }
 .aef-srt .aef-zap__placar li { border: 1px solid var(--color-rule); }
 .aef-ops__draw-body .aef-ops__person .aef-ops__hint { white-space: nowrap; }
+.aef-ops__base { padding: var(--space-sm); border-radius: var(--radius-control); background: var(--color-paper-2); }

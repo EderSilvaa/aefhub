@@ -106,7 +106,7 @@ function CancelarAcao({ acao, user, futura, equipe, onClose, onDone }) {
   );
 }
 
-export function AcaoDetail({ acao, onBack, onChange, equipe, mobile, user, relatoriosPendentes = [] }) {
+export function AcaoDetail({ acao, onBack, onChange, onRepetir, equipe, mobile, user, relatoriosPendentes = [] }) {
   const refreshResumo = useRefreshResumo();
   const concluida = acao.status === "concluída";
   const cancelada = acao.status === "cancelada";
@@ -382,6 +382,11 @@ export function AcaoDetail({ acao, onBack, onChange, equipe, mobile, user, relat
               <button type="button" className="aef-ops__link-btn" disabled={acaoBusy} onClick={() => setShowCancelar(true)}>A ação não aconteceu</button>
             )}
             {!encerrada && !podeFinalizar && diasFalta != null && diasFalta <= 0 && <p className="aef-ops__hint" style={{ alignSelf: "center", marginTop: 0 }}>Quem finaliza é a coordenação desta ação.</p>}
+            {encerrada && onRepetir && (
+              <button type="button" className="aef-ops__btn aef-ops__btn--primary" onClick={() => onRepetir(acao)}>
+                <Icon name="plus" size={15} strokeWidth={2.25} />Repetir esta ação
+              </button>
+            )}
             {encerrada && user?.profileId === "super_admin" && (
               <button type="button" className="aef-ops__btn aef-ops__btn--outline" disabled={acaoBusy} onClick={reabrir}>Reabrir ação</button>
             )}
@@ -1122,7 +1127,8 @@ export function Operacoes({ mobile, user }) {
   const [view, setView] = useState("list");
   const [selected, setSelected] = useState(null);
   const [showNovaAcao, setShowNovaAcao] = useState(false);
-  const NOVA = { nome: "", tipo: "Ceia de Natal", data: "", local: "", responsaveis: [] };
+  // baseId: the action to copy from ("" = the latest of the same type, "nenhuma" = start clean)
+  const NOVA = { nome: "", tipo: "Ceia de Natal", data: "", local: "", responsaveis: [], baseId: "" };
   const [buscaResp, setBuscaResp] = useState("");
   const [novaAcao, setNovaAcao] = useState(NOVA);
   const [acoes, setAcoes] = useState([]);
@@ -1167,14 +1173,43 @@ export function Operacoes({ mobile, user }) {
     setAcoes(prev => prev.map(a => (a.id === updated.id ? updated : a)));
     setSelected(updated);
   };
+  // earlier actions of the chosen type that a new one can copy from (latest first)
+  const basesPossiveis = acoes.filter(a => a.tipo === novaAcao.tipo && a.status !== "cancelada").sort((x, y) => y.dataISO.localeCompare(x.dataISO)).slice(0, 6);
+  const base = novaAcao.baseId === "nenhuma" ? null : (basesPossiveis.find(a => a.id === novaAcao.baseId) || basesPossiveis[0] || null);
+  const cfgBase = base ? configDe(base) : null;
+  const vemDaBase = base ? [
+    base.pop && "POP",
+    base.local && "local",
+    cfgBase.formulario?.horario && "horário",
+    perguntasDe(cfgBase.formulario).length && `${perguntasDe(cfgBase.formulario).length} ${perguntasDe(cfgBase.formulario).length === 1 ? "pergunta extra" : "perguntas extras"}`,
+    cfgBase.descricao && "descrição",
+    cfgBase.capaPath && "capa",
+  ].filter(Boolean) : [];
+  const repetirAcao = acao => {
+    setNovaAcao({ ...NOVA, nome: acao.nome.replace(/\s*[-–—,]?\s*\d{1,2}\/\d{1,2}(\/\d{2,4})?\s*$/, ""), tipo: acao.tipo, baseId: acao.id });
+    setErro(""); setBuscaResp("");
+    setView("list"); setSelected(null);
+    setShowNovaAcao(true);
+  };
+
   const criarAcao = async () => {
     if (!novaAcao.nome.trim() || !novaAcao.data) { setErro("Preencha o nome e a data da ação."); return; }
     setCriando(true); setErro("");
     try {
-      const anterior = acoes.filter(a => a.tipo === novaAcao.tipo && a.pop && a.status !== "cancelada").sort((x, y) => y.dataISO.localeCompare(x.dataISO))[0];
+      const anterior = base?.pop ? base : null;
       const pop = anterior ? popDeOutra(anterior.pop, `${anterior.nome} (${anterior.data})`) : popModelo(novaAcao.tipo);
       const ids = novaAcao.responsaveis;
-      let nova = await createAcao({ ...novaAcao, pop, responsavelId: ids[0] ?? null });
+      const local = novaAcao.local.trim() || base?.local || "";
+      let nova = await createAcao({ ...novaAcao, local, pop, responsavelId: ids[0] ?? null });
+      // the sign-up page comes along too: arrival time, extra questions, description and cover (closing time doesn't)
+      if (cfgBase && (cfgBase.descricao || cfgBase.capaPath || perguntasDe(cfgBase.formulario).length || cfgBase.formulario?.horario)) {
+        const { acao: comPagina } = await salvarConfig(nova, {
+          descricao: cfgBase.descricao || "",
+          capaPath: cfgBase.capaPath || "",
+          formulario: { perguntas: perguntasDe(cfgBase.formulario), horario: cfgBase.formulario?.horario || "" },
+        }, updateAcao);
+        nova = comPagina;
+      }
       // the chosen ones join the team as the action's coordination
       for (const membroId of ids) {
         const part = await addParticipacao(nova.id, { membroId });
@@ -1198,7 +1233,7 @@ export function Operacoes({ mobile, user }) {
 
   if (view === "detail" && selected) {
     const pendentes = acoes.filter(a => a.id !== selected.id && semRelatorio(a) && a.responsavelId && a.responsavelId === selected.responsavelId);
-    return <AcaoDetail key={selected.id} acao={selected} onChange={trocarAcao} equipe={equipe} onBack={() => { setView("list"); setSelected(null); carregarLista(); }} mobile={mobile} user={user} relatoriosPendentes={pendentes} />;
+    return <AcaoDetail key={selected.id} acao={selected} onChange={trocarAcao} onRepetir={repetirAcao} equipe={equipe} onBack={() => { setView("list"); setSelected(null); carregarLista(); }} mobile={mobile} user={user} relatoriosPendentes={pendentes} />;
   }
 
   return (
@@ -1236,7 +1271,7 @@ export function Operacoes({ mobile, user }) {
               {[
                 { label: "Nome da ação", key: "nome", type: "text", placeholder: "Ex: Café de Rua, Abril" },
                 { label: "Data", key: "data", type: "date", placeholder: "" },
-                { label: "Local", key: "local", type: "text", placeholder: "Ex.: Praça da República (pode definir depois)" },
+                { label: "Local", key: "local", type: "text", placeholder: base?.local ? `${base.local} (o mesmo da anterior)` : "Ex.: Praça da República (pode definir depois)" },
               ].map(f => (
                 <div key={f.key} className="aef-ops__field">
                   <label className="aef-ops__label" htmlFor={`ops-nova-${f.key}`}>{f.label}</label>
@@ -1247,10 +1282,24 @@ export function Operacoes({ mobile, user }) {
               ))}
               <div className="aef-ops__field">
                 <label className="aef-ops__label" htmlFor="ops-nova-tipo">Tipo de ação</label>
-                <select id="ops-nova-tipo" className="aef-ops__select" value={novaAcao.tipo} onChange={e => setNovaAcao(p => ({ ...p, tipo: e.target.value }))}>
+                <select id="ops-nova-tipo" className="aef-ops__select" value={novaAcao.tipo} onChange={e => setNovaAcao(p => ({ ...p, tipo: e.target.value, baseId: "" }))}>
                   {TIPOS.map(t => <option key={t}>{t}</option>)}
                 </select>
               </div>
+              {basesPossiveis.length > 0 && (
+                <div className="aef-ops__field aef-ops__base">
+                  <label className="aef-ops__label" htmlFor="ops-nova-base">Copiar de uma ação anterior</label>
+                  <select id="ops-nova-base" className="aef-ops__select" value={base ? base.id : "nenhuma"} onChange={e => setNovaAcao(p => ({ ...p, baseId: e.target.value }))}>
+                    {basesPossiveis.map(a => <option key={a.id} value={a.id}>{a.nome} · {a.data}</option>)}
+                    <option value="nenhuma">Não copiar, começar do zero</option>
+                  </select>
+                  <p className="aef-ops__hint" style={{ marginTop: 4 }}>
+                    {base
+                      ? (vemDaBase.length ? <>Vem junto: <strong>{vemDaBase.join(", ")}</strong>. Inscritos, sorteio e equipe não vêm.</> : "Essa ação não tem nada para copiar.")
+                      : `Começa com o modelo de ${novaAcao.tipo}.`}
+                  </p>
+                </div>
+              )}
               <div className="aef-ops__field">
                 <span className="aef-ops__label" id="ops-nova-resp">Responsáveis <span className="aef-ops__hint" style={{ fontWeight: 400 }}>· {novaAcao.responsaveis.length ? `${novaAcao.responsaveis.length} escolhido${novaAcao.responsaveis.length > 1 ? "s" : ""}` : "pode definir depois"}</span></span>
                 <div className="aef-ops__resp-campo">
