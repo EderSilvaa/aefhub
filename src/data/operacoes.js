@@ -66,7 +66,22 @@ export const tipoCfg = {
   "Social":      { bg: "#F0FDF4", text: "#166534" },
 };
 
-export const OPS_STATUS_TONE = { "em andamento": "amber", "concluída": "green", "planejamento": "blue" };
+export const OPS_STATUS_TONE = { "em andamento": "amber", "concluída": "green", "planejamento": "blue", "cancelada": "neutral" };
+
+// days from today to the action (negative when past)
+export const diasAte = dataISO => {
+  if (!dataISO) return null;
+  const hoje = new Date(); hoje.setHours(12, 0, 0, 0);
+  return Math.round((new Date(`${dataISO}T12:00`) - hoje) / 86400000);
+};
+// countdown only for actions planned at least a month ahead (created 30+ days before the date)
+export const temContagem = a => {
+  const dias = diasAte(a.dataISO);
+  if (dias == null || dias <= 0 || a.status === "concluída" || a.status === "cancelada") return false;
+  if (!a.criadoEm) return dias >= 30;
+  return (new Date(`${a.dataISO}T12:00`) - new Date(a.criadoEm)) / 86400000 >= 30;
+};
+export const contagemLabel = dias => (dias === 1 ? "Falta 1 dia" : `Faltam ${dias} dias`);
 export const OPS_TIPO_TONE = { "Ceia de Natal": "pine", "Café de Rua": "orange", "Saúde": "red", "Orfanato": "purple", "Jurídico": "blue", "Social": "green" };
 export const OPS_AREA_TONE = { "Saúde": "red", "Jurídico": "blue", "Operações": "green", "Logística": "orange", "Alimentação": "purple" };
 

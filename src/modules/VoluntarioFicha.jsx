@@ -293,7 +293,7 @@ export function VoluntarioFicha({ person, canEdit, areas, onClose, userId }) {
             ) : (
               <ul className="aef-vol__hist">
                 {historico.map(h => {
-                  const [texto, tom] = h.status !== "concluída" ? ["Escalado", "blue"] : PRESENCA_LABEL[h.presenca] || ["Sem registro", "neutral"];
+                  const [texto, tom] = h.status === "cancelada" ? ["Não aconteceu", "neutral"] : h.status !== "concluída" ? ["Escalado", "blue"] : PRESENCA_LABEL[h.presenca] || ["Sem registro", "neutral"];
                   return (
                     <li key={h.acaoId}>
                       <div className="aef-vol__hist-main">

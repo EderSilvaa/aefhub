@@ -24,9 +24,10 @@ const contatoDe = user => ({
 
 // what this person did in one action, in a word
 const hojeISO = () => new Date().toLocaleDateString("sv-SE");
-const ehProxima = h => h.status !== "concluída" && h.dataISO >= hojeISO();
+const ehProxima = h => !["concluída", "cancelada"].includes(h.status) && h.dataISO >= hojeISO();
 const situacao = h => {
   if (ehProxima(h)) return { texto: "Vai participar", tom: "proxima" };
+  if (h.status === "cancelada") return { texto: "Não aconteceu", tom: "neutra" };
   if (h.status !== "concluída") return { texto: "Falta finalizar", tom: "neutra" };
   if (h.presenca === "presente") return { texto: h.papel === "organizador" ? "Organizou" : "Participou", tom: "feita" };
   if (h.presenca === "justificada") return { texto: "Justificou", tom: "neutra" };

@@ -81,7 +81,7 @@ export function AcaoEquipe({ acao, parts, setParts, equipe, editable }) {
   const nomeDe = useNomeParticipante(equipe);
   const [erro, setErro] = useState("");
   const [busy, setBusy] = useState(false);
-  const concluida = acao.status === "concluída";
+  const concluida = acao.status === "concluída" || acao.status === "cancelada";
 
   const naAcao = new Set(parts.map(p => (p.membroId ? `m${p.membroId}` : `v${p.voluntarioId}`)));
   const opcoesMembros = equipe.filter(m => !naAcao.has(`m${m.id}`)).map(m => ({ key: `m${m.id}`, label: m.nome, sub: m.cargo, membroId: m.id }));

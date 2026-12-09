@@ -94,7 +94,7 @@ function eventosReais({ acoes, documentos, voluntarios, votacoes = [], avisos = 
       const presentes = a.frequencia?.presentes || 0;
       const impacto = [publico && `${publico.toLocaleString("pt-BR")} ${publico === 1 ? "pessoa atendida" : "pessoas atendidas"}`, presentes && `${presentes} ${presentes === 1 ? "voluntário" : "voluntários"}`].filter(Boolean).join(" · ");
       eventos.push({ id: `acao-fim-${a.id}`, tipo: "acao_concluida", autor: a.relatorio.finalizadaPor || "Coordenação", texto: "finalizou a ação", alvo: a.nome, quando: a.relatorio.finalizadaEm, destaque: impacto });
-    } else if (a.status !== "concluída" && a.dataISO === hoje) {
+    } else if (!["concluída", "cancelada"].includes(a.status) && a.dataISO === hoje) {
       eventos.push({ id: `acao-dia-${a.id}`, tipo: "acao_iniciada", autor: a.responsavel || "Operações", texto: "está com ação hoje:", alvo: a.nome, quando: `${a.dataISO}T08:00:00` });
     }
   }
@@ -379,7 +379,7 @@ function usePendencias(user) {
   useEffect(() => {
     if (!avalia) return undefined;
     let alive = true;
-    listAcoes().then(lista => { if (alive) setPlanos(lista.filter(a => a.planoStatus === "enviado")); }).catch(() => {});
+    listAcoes().then(lista => { if (alive) setPlanos(lista.filter(a => a.planoStatus === "enviado" && a.status !== "cancelada")); }).catch(() => {});
     return () => { alive = false; };
   }, [avalia]);
   return [planos, setPlanos];
@@ -518,7 +518,7 @@ function Notificacoes({ user, planos, setPlanos, documentos = [], votacoes = [],
 // The actions that need attention now: happening, about to happen, or past and not finished.
 function AcoesEmAndamento({ acoes, carregando, podeAbrir, onOpen }) {
   const hoje = new Date().toLocaleDateString("sv-SE");
-  const abertas = acoes.filter(a => a.status !== "concluída")
+  const abertas = acoes.filter(a => !["concluída", "cancelada"].includes(a.status))
     .sort((a, b) => (a.dataISO || "").localeCompare(b.dataISO || ""));
   // past ones first (they still need the final report), then today and the next ones
   const lista = [...abertas.filter(a => a.dataISO < hoje), ...abertas.filter(a => a.dataISO >= hoje)].slice(0, 3);

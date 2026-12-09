@@ -137,7 +137,7 @@ export function AcaoPlano({ acao, onChange, user, editable, relatoriosPendentes 
   const [avaliando, setAvaliando] = useState(false);
   const status = acao.planoStatus || "rascunho";
   const info = PLANO_STATUS[status] || PLANO_STATUS.rascunho;
-  const concluida = acao.status === "concluída";
+  const concluida = acao.status === "concluída" || acao.status === "cancelada";
   const podeEditar = editable && !concluida && status === "rascunho";
   const mudou = JSON.stringify(respostas) !== JSON.stringify(acao.plano || {});
   const dias = diasAte(acao.dataISO);
@@ -165,7 +165,7 @@ export function AcaoPlano({ acao, onChange, user, editable, relatoriosPendentes 
           </p>
         </div>
         <div className="aef-ops__row-btns">
-          {status === "enviado" && podeAvaliarPlano(user) && (
+          {status === "enviado" && acao.status !== "cancelada" && podeAvaliarPlano(user) && (
             <button type="button" className="aef-ops__btn aef-ops__btn--primary" onClick={() => setAvaliando(true)}>Dar parecer</button>
           )}
           {editable && !concluida && ["enviado", "aprovado_ajustes", "nao_recomendado"].includes(status) && (

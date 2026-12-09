@@ -17,6 +17,8 @@ const demo = supabase ? null : {
     id: `demo-${a.id}`, nome: a.nome, tipo: a.tipo, data: brToIso(a.data), local: null, status: a.status,
     responsavel_id: DEMO_USERS.find(u => u.name === a.responsavel)?.id ?? null, pop: copy(a.pop),
     publico_atendido: null, servido: null, resumo: null, ocorrencias: null, finalizada_em: null, finalizada_por: null,
+    // a Ceia foi aberta dois meses antes: o demo mostra a contagem regressiva
+    criado_em: new Date(Date.now() - (a.nome === "Ceia de Natal 2026" ? 60 : 3) * 86400000).toISOString(),
     // a Ação de Saúde já finalizada com público atendido, para o demo mostrar o impacto no Mural
     ...(a.nome === "Ação de Saúde — Guamá" ? { status: "concluída", publico_atendido: 85, finalizada_em: new Date(Date.now() - 2 * 86400000).toISOString(), finalizada_por: 4 } : {}),
     // dois Planos de Ação já enviados (um atrasado), para o demo mostrar as notificações de parecer
@@ -76,7 +78,7 @@ const nomeMembro = id => equipeCache?.find(m => m.id === id)?.nome || "";
 // Status follows the date: before the day it is planning, from the day on it is
 // under way, and only finishing it (the coordination) makes it concluded.
 const hojeISO = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
-export const statusDaAcao = (status, dataISO) => status === "concluída" ? status : dataISO && dataISO <= hojeISO() ? "em andamento" : "planejamento";
+export const statusDaAcao = (status, dataISO) => status === "concluída" || status === "cancelada" ? status : dataISO && dataISO <= hojeISO() ? "em andamento" : "planejamento";
 
 function fromRow(row) {
   const parts = row.participacoes || [];
@@ -90,6 +92,8 @@ function fromRow(row) {
     data: isoToBr(row.data),
     local: row.local || "",
     status: statusDaAcao(row.status, row.data),
+    criadoEm: row.criado_em || null,
+    cancelamento: row.status === "cancelada" ? { motivo: row.cancelada_motivo || "", em: row.cancelada_em, por: nomeMembro(row.cancelada_por) } : null,
     responsavelId: row.responsavel_id,
     responsavel: nomeMembro(row.responsavel_id),
     pop: row.pop || null,
@@ -146,7 +150,7 @@ export async function getAcao(id) {
 export async function createAcao({ nome, tipo, data, local, responsavelId }) {
   const fields = { nome: nome.trim(), tipo, data, local: local?.trim() || null, responsavel_id: responsavelId || null };
   if (demo) {
-    const row = { id: `demo-n${demo.seq++}`, local: null, status: "planejamento", pop: null, publico_atendido: null, servido: null, resumo: null, ocorrencias: null, finalizada_em: null, finalizada_por: null, ...fields };
+    const row = { id: `demo-n${demo.seq++}`, criado_em: new Date().toISOString(), local: null, status: "planejamento", pop: null, publico_atendido: null, servido: null, resumo: null, ocorrencias: null, finalizada_em: null, finalizada_por: null, ...fields };
     demo.acoes.push(row);
     return fromRow(demoRow(row));
   }
@@ -257,9 +261,23 @@ export async function finalizarAcao(acaoId, presencas, relatorio, userId) {
   return getAcao(acaoId);
 }
 
+// the action did not happen: closed as "cancelada", with what happened (coordination or Operações)
+export async function cancelarAcao(acaoId, motivo, userId) {
+  if (demo) {
+    const row = demo.acoes.find(a => a.id === acaoId);
+    if (["concluída", "cancelada"].includes(row.status)) throw demoFail("Esta ação já foi encerrada.");
+    if (motivo.trim().length < 10) throw demoFail("Explique em uma frase o que houve.");
+    Object.assign(row, { status: "cancelada", cancelada_motivo: motivo.trim(), cancelada_em: new Date().toISOString(), cancelada_por: userId ?? null });
+    return getAcao(acaoId);
+  }
+  const { error } = await supabase.rpc("cancelar_acao", { p_acao: acaoId, p_motivo: motivo });
+  if (error) throw error;
+  return getAcao(acaoId);
+}
+
 export async function reabrirAcao(acaoId) {
   if (demo) {
-    Object.assign(demo.acoes.find(a => a.id === acaoId), { status: "em andamento", finalizada_em: null, finalizada_por: null });
+    Object.assign(demo.acoes.find(a => a.id === acaoId), { status: "em andamento", finalizada_em: null, finalizada_por: null, cancelada_motivo: null, cancelada_em: null, cancelada_por: null });
     return getAcao(acaoId);
   }
   const { error } = await supabase.rpc("reabrir_acao", { p_acao: acaoId });

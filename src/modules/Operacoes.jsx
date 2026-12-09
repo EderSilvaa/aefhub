@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Icon } from "@/components/Icon";
-import { OPS_STATUS_TONE, OPS_TIPO_TONE, OPS_TEMA } from "@/data/operacoes";
+import { contagemLabel, diasAte, OPS_STATUS_TONE, OPS_TIPO_TONE, OPS_TEMA, temContagem } from "@/data/operacoes";
 import { useRefreshResumo, useVoluntarios } from "@/data/VoluntariosContext";
-import { acaoErrorMessage, addParticipacao, createAcao, listAcoes, listEquipe, listParticipacoes, reabrirAcao, updateAcao, volId } from "@/data/acoes";
+import { acaoErrorMessage, addParticipacao, cancelarAcao, createAcao, listAcoes, listEquipe, listParticipacoes, reabrirAcao, updateAcao, volId } from "@/data/acoes";
 import { configDe, enviarCapa, linkDeInscricao, listInscricoes, perguntasDe, removerInscricao, salvarConfig, salvarSorteio, sorteioDe } from "@/data/inscricoes";
 import { EditorPerguntas } from "@/modules/EditorPerguntas";
 import { AcaoPlano } from "@/modules/PlanoAcao";
@@ -115,9 +115,47 @@ function LocalDaAcao({ local, podeEditar, onSalvar }) {
   );
 }
 
+// The action did not (or will not) happen: close it with what happened, instead of the final report.
+function CancelarAcao({ acao, user, futura, onClose, onDone }) {
+  const [motivo, setMotivo] = useState("");
+  const [erro, setErro] = useState("");
+  const [busy, setBusy] = useState(false);
+  const enviar = async () => {
+    if (motivo.trim().length < 10) { setErro("Explique em uma frase o que houve."); return; }
+    setBusy(true); setErro("");
+    try { onDone(await cancelarAcao(acao.id, motivo, user?.id)); }
+    catch (error) { setErro(acaoErrorMessage(error)); setBusy(false); }
+  };
+  return (
+    <div className="aef-ops__scrim" onClick={busy ? undefined : onClose}>
+      <div className="aef-ops__dialog" role="dialog" aria-modal="true" aria-labelledby="ops-cancel-title" onClick={e => e.stopPropagation()}>
+        <div className="aef-ops__dialog-head">
+          <h2 id="ops-cancel-title" className="aef-ops__dialog-title">{futura ? "A ação não vai acontecer" : "A ação não aconteceu"}</h2>
+          <button type="button" className="aef-ops__btn aef-ops__btn--outline" onClick={onClose} disabled={busy}>Fechar</button>
+        </div>
+        <div className="aef-ops__dialog-body aef-ops__form">
+          <p className="aef-ops__hint" style={{ marginTop: 0 }}>{acao.nome} fica encerrada como <strong>cancelada</strong>, com o seu relato. Não entra em frequência nem nos relatórios. O plano e a equipe continuam guardados.</p>
+          <label className="aef-ops__label" htmlFor="ops-cancel-motivo">O que houve? *</label>
+          <textarea id="ops-cancel-motivo" className="aef-ops__input" rows={4} value={motivo} onChange={e => setMotivo(e.target.value)}
+            placeholder="Ex.: o parceiro desistiu do local e não conseguimos outro a tempo." autoFocus />
+          {erro && <p className="aef-ops__error" role="alert">{erro}</p>}
+        </div>
+        <div className="aef-ops__dialog-foot" style={{ display: "flex", gap: 8 }}>
+            <button type="button" className="aef-ops__btn aef-ops__btn--outline" onClick={onClose} disabled={busy}>Voltar</button>
+            <button type="button" className="aef-ops__btn aef-ops__btn--primary aef-ops__btn--grow" onClick={enviar} disabled={busy}>{busy ? "Encerrando…" : "Encerrar ação"}</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function AcaoDetail({ acao, onBack, onChange, equipe, mobile, user, relatoriosPendentes = [] }) {
   const refreshResumo = useRefreshResumo();
   const concluida = acao.status === "concluída";
+  const cancelada = acao.status === "cancelada";
+  const encerrada = concluida || cancelada;
+  const diasFalta = diasAte(acao.dataISO);
+  const [showCancelar, setShowCancelar] = useState(false);
   const editable = podeOperar(user);
   const [pop, setPop] = useState(acao.pop ? JSON.parse(JSON.stringify(acao.pop)) : null);
   const [tab, setTab] = useState(concluida ? "relatorio" : "plano");
@@ -241,7 +279,7 @@ export function AcaoDetail({ acao, onBack, onChange, equipe, mobile, user, relat
   };
 
   const toggleTask = (section, idx) => {
-    if (concluida || !editable) return;
+    if (encerrada || !editable) return;
     const next = JSON.parse(JSON.stringify(pop));
     const t = next[section][idx];
     t.status = t.status === "concluído" ? "pendente" : "concluído";
@@ -254,7 +292,7 @@ export function AcaoDetail({ acao, onBack, onChange, equipe, mobile, user, relat
   const progress = totalTasks > 0 ? Math.round((doneTasks / totalTasks) * 100) : 0;
 
   const sections = pop ? POP_SECOES.filter(s => (pop[s.key] || []).length > 0) : [];
-  const podeEditarPop = editable && !concluida;
+  const podeEditarPop = editable && !encerrada;
   // names for the "Responsável" suggestions: the action's team first, then the organization
   const pessoasPop = [...new Set([...parts.map(p => nomeDe(p).nome), ...equipe.map(m => m.nome)].filter(n => n && !/removid/.test(n)))];
   const salvarPop = async next => {
@@ -303,8 +341,8 @@ export function AcaoDetail({ acao, onBack, onChange, equipe, mobile, user, relat
           </div>
           <div className="aef-ops__detail-facts">
             <span>{acao.data}</span>
-            {(acao.local || (editable && !concluida)) && (
-              <LocalDaAcao local={acao.local} podeEditar={editable && !concluida}
+            {(acao.local || (editable && !encerrada)) && (
+              <LocalDaAcao local={acao.local} podeEditar={editable && !encerrada}
                 onSalvar={local => updateAcao(acao.id, { local: local || null }).then(onChange)} />
             )}
             <span>{plural(parts.filter(p => p.papel === "voluntario").length, "voluntário", "voluntários")}</span>
@@ -312,16 +350,36 @@ export function AcaoDetail({ acao, onBack, onChange, equipe, mobile, user, relat
           </div>
         </div>
 
+        {temContagem(acao) && (
+          <div className="aef-ops__contagem" role="status">
+            <strong>{diasFalta}</strong>
+            <span>{diasFalta === 1 ? "dia para a ação" : "dias para a ação"}<small>{acao.data}</small></span>
+          </div>
+        )}
+
+        {cancelada && (
+          <div className="aef-ops__note aef-ops__cancelada">
+            <strong>Esta ação não aconteceu.</strong>
+            <p>{acao.cancelamento?.motivo}</p>
+            {acao.cancelamento?.por && <small>Encerrada por {acao.cancelamento.por}{acao.cancelamento.em ? ` em ${new Date(acao.cancelamento.em).toLocaleDateString("pt-BR")}` : ""}</small>}
+          </div>
+        )}
+
         {editable && (
           <div className="aef-ops__detail-actions">
-            {!concluida && podeFinalizar && (
+            {!encerrada && podeFinalizar && diasFalta != null && diasFalta <= 0 && (
               <button type="button" className="aef-ops__btn aef-ops__btn--primary" disabled={acaoBusy} onClick={() => setShowFinalizar(true)}>
                 <span aria-hidden="true"><Icon name="check" size={16} strokeWidth={2.25} /></span>
                 Finalizar ação
               </button>
             )}
-            {!concluida && !podeFinalizar && <p className="aef-ops__hint" style={{ alignSelf: "center", marginTop: 0 }}>Quem finaliza é a coordenação desta ação.</p>}
-            {concluida && user?.profileId === "super_admin" && (
+            {!encerrada && podeFinalizar && (
+              <button type="button" className={diasFalta > 0 ? "aef-ops__btn aef-ops__btn--outline" : "aef-ops__link-btn"} disabled={acaoBusy} onClick={() => setShowCancelar(true)}>
+                {diasFalta > 0 ? "A ação não vai acontecer" : "A ação não aconteceu"}
+              </button>
+            )}
+            {!encerrada && !podeFinalizar && <p className="aef-ops__hint" style={{ alignSelf: "center", marginTop: 0 }}>Quem finaliza é a coordenação desta ação.</p>}
+            {encerrada && user?.profileId === "super_admin" && (
               <button type="button" className="aef-ops__btn aef-ops__btn--outline" disabled={acaoBusy} onClick={reabrir}>Reabrir ação</button>
             )}
           </div>
@@ -376,6 +434,11 @@ export function AcaoDetail({ acao, onBack, onChange, equipe, mobile, user, relat
 
       {tab === "relatorio" && <AcaoRelatorio acao={acao} parts={parts} equipe={equipe} user={user} />}
 
+      {showCancelar && (
+        <CancelarAcao acao={acao} user={user} futura={diasFalta > 0} onClose={() => setShowCancelar(false)}
+          onDone={updated => { setShowCancelar(false); onChange(updated); setTab("plano"); }} />
+      )}
+
       {showFinalizar && (
         <FinalizarAcao acao={{ ...acao, pop }} parts={parts} equipe={equipe} user={user} onClose={() => setShowFinalizar(false)}
           onDone={(updated, aviso) => {
@@ -417,7 +480,7 @@ export function AcaoDetail({ acao, onBack, onChange, equipe, mobile, user, relat
                   )}
                 </div>
                 <div className="aef-ops__row-btns">
-                  {editable && !concluida && (
+                  {editable && !encerrada && (
                     <button type="button" className="aef-ops__btn aef-ops__btn--primary" onClick={sorteadosParaEquipe}>Colocar sorteados na equipe</button>
                   )}
                   <button type="button" className="aef-ops__btn aef-ops__btn--outline" onClick={() => setShowSorteio(true)}>Abrir / Refazer</button>
@@ -468,7 +531,7 @@ export function AcaoDetail({ acao, onBack, onChange, equipe, mobile, user, relat
                   {inscritos.length} {inscritos.length === 1 ? "pessoa inscrita" : "pessoas inscritas"}
                 </p>
               </div>
-              {editable && !concluida && (config.abertas ? (
+              {editable && !encerrada && (config.abertas ? (
                 <button type="button" className="aef-ops__btn aef-ops__btn--outline" disabled={inscBusy} onClick={fecharInscricoes}>Fechar inscrições</button>
               ) : (
                 <button type="button" className="aef-ops__btn aef-ops__btn--primary" disabled={inscBusy} onClick={abrirInscricoes}>Abrir inscrições</button>
@@ -499,7 +562,7 @@ export function AcaoDetail({ acao, onBack, onChange, equipe, mobile, user, relat
               </div>
             )}
 
-            {editable && !concluida && (
+            {editable && !encerrada && (
               <>
                 <button type="button" className="aef-ops__disclosure" aria-expanded={showEditor} onClick={() => setShowEditor(s => !s)}>
                   <span className="aef-ops__disclosure-label">
@@ -566,7 +629,7 @@ export function AcaoDetail({ acao, onBack, onChange, equipe, mobile, user, relat
               <h2 className="aef-ops__h3">Inscritos ({inscritos.length})</h2>
               <div className="aef-ops__row-btns">
                 <button type="button" className="aef-ops__btn aef-ops__btn--outline" onClick={carregarInscritos}>Atualizar lista</button>
-                {inscritos.length > 0 && editable && !concluida && (
+                {inscritos.length > 0 && editable && !encerrada && (
                   <button type="button" className="aef-ops__btn aef-ops__btn--primary" onClick={() => setShowSorteio(true)}>
                     <span aria-hidden="true"><Icon name="users" size={13} strokeWidth={2} /></span>
                     Sortear destes
@@ -601,7 +664,7 @@ export function AcaoDetail({ acao, onBack, onChange, equipe, mobile, user, relat
                         <div key={id} className="aef-ops__hint aef-perg__resp"><strong>{textoPergunta(id)}</strong> {respostaTexto(v)}</div>
                       ))}
                     </div>
-                    {editable && !concluida && (
+                    {editable && !encerrada && (
                       <button type="button" className="aef-ops__icon-btn" title="Remover" aria-label={"Remover " + i.nome} onClick={() => removerInscrito(i.id)}>
                         <Icon name="trash" size={14} />
                       </button>
@@ -1021,8 +1084,8 @@ export function Operacoes({ mobile, user }) {
         </div>
       )}
       {aba === "acoes" && acoes.length > 0 && [
-        ["Próximas e em andamento", acoes.filter(a => a.status !== "concluída").sort((x, y) => x.dataISO.localeCompare(y.dataISO))],
-        ["Concluídas", acoes.filter(a => a.status === "concluída")],
+        ["Próximas e em andamento", acoes.filter(a => !["concluída", "cancelada"].includes(a.status)).sort((x, y) => x.dataISO.localeCompare(y.dataISO))],
+        ["Encerradas", acoes.filter(a => ["concluída", "cancelada"].includes(a.status))],
       ].filter(([, lista]) => lista.length).map(([titulo, lista]) => (
         <section key={titulo} className="aef-ops__grupo">
           <h2 className="aef-ops__grupo-t">{titulo} <span>{lista.length}</span></h2>
@@ -1046,7 +1109,8 @@ export function Operacoes({ mobile, user }) {
                       </span>
                       <span className="aef-ops__acao-tags">
                         <span className="aef-ops__tag aef-ops__cap" data-tone={OPS_STATUS_TONE[a.status] || "neutral"}>{a.status}</span>
-                        {a.status !== "concluída" && a.planoStatus !== "rascunho" && PLANO_STATUS[a.planoStatus] && (
+                        {temContagem(a) && <span className="aef-ops__tag aef-ops__tag--contagem">{contagemLabel(diasAte(a.dataISO))}</span>}
+                        {!["concluída", "cancelada"].includes(a.status) && a.planoStatus !== "rascunho" && PLANO_STATUS[a.planoStatus] && (
                           <span className="aef-ops__tag" data-tone={PLANO_STATUS[a.planoStatus].tone}>Plano: {PLANO_STATUS[a.planoStatus].label}</span>
                         )}
                         {semRelatorio(a) && <span className="aef-ops__tag" data-tone="amber">Relatório final pendente</span>}

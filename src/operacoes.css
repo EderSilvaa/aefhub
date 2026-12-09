@@ -640,3 +640,15 @@
 .aef-inv__item { padding: var(--space-sm) var(--space-md) !important; }
 .aef-inv__alerta { justify-self: start; margin-top: 2px; }
 @media (min-width: 900px) { .aef-inv__views { width: auto; max-width: 460px; } }
+
+/* Contagem regressiva (ações planejadas com 1 mês ou mais) e ação cancelada */
+.aef-ops__contagem { display: flex; align-items: center; gap: var(--space-sm); margin-top: var(--space-md); padding: var(--space-sm) var(--space-md); border-radius: var(--radius-card); background: var(--color-paper-2); }
+.aef-ops__contagem strong { font-family: var(--font-display, inherit); font-size: 2.25rem; line-height: 1; font-variant-numeric: tabular-nums; color: var(--color-accent); }
+.aef-ops__contagem span { display: grid; font-weight: 600; line-height: 1.25; }
+.aef-ops__contagem small { font-size: var(--text-xs); font-weight: 400; color: var(--color-muted); }
+.aef-ops__tag--contagem { background: var(--color-accent-wash); color: var(--color-accent-strong); }
+.aef-ops__cancelada { display: grid; gap: 4px; margin-top: var(--space-md); }
+.aef-ops__cancelada p { margin: 0; white-space: pre-wrap; }
+.aef-ops__cancelada small { color: var(--color-muted); }
+.aef-ops__link-btn { align-self: center; padding: var(--space-2xs) var(--space-xs); border: 0; background: none; color: var(--color-muted); font: inherit; font-size: var(--text-sm); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.aef-ops__link-btn:hover { color: var(--color-ink); }
