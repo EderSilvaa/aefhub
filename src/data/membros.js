@@ -97,16 +97,20 @@ export function desdeLabel(dataISO) {
 }
 
 // ─── Profile photo ───────────────────────────────────────────────────────────
-// a centered square, small enough for an avatar, as JPEG
-async function fotoQuadrada(file, lado = 320) {
+// a square, small enough for an avatar, as JPEG. "corte" is the part the person chose
+// (x, y and size in the image's own pixels); without it, the centered square.
+async function fotoQuadrada(file, corte, lado = 400) {
   if (!file.type.startsWith("image/")) throw new Error("Escolha um arquivo de imagem.");
   const bitmap = await createImageBitmap(file).catch(() => { throw new Error("Não foi possível ler a imagem."); });
-  const corte = Math.min(bitmap.width, bitmap.height);
+  const menor = Math.min(bitmap.width, bitmap.height);
+  const c = corte || { x: (bitmap.width - menor) / 2, y: (bitmap.height - menor) / 2, tamanho: menor };
   const canvas = document.createElement("canvas");
-  canvas.width = canvas.height = Math.min(lado, corte);
-  canvas.getContext("2d").drawImage(bitmap, (bitmap.width - corte) / 2, (bitmap.height - corte) / 2, corte, corte, 0, 0, canvas.width, canvas.height);
+  canvas.width = canvas.height = Math.round(Math.min(lado, c.tamanho));
+  const ctx = canvas.getContext("2d");
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(bitmap, c.x, c.y, c.tamanho, c.tamanho, 0, 0, canvas.width, canvas.height);
   return new Promise((resolve, reject) => {
-    canvas.toBlob(blob => (blob ? resolve(blob) : reject(new Error("Não foi possível ler a imagem."))), "image/jpeg", 0.85);
+    canvas.toBlob(blob => (blob ? resolve(blob) : reject(new Error("Não foi possível ler a imagem."))), "image/jpeg", 0.88);
   });
 }
 
@@ -114,8 +118,8 @@ const FOTOS = "membros-fotos";
 const caminhoDaUrl = url => (url && url.includes(`/${FOTOS}/`) ? decodeURIComponent(url.split(`/${FOTOS}/`)[1].split("?")[0]) : null);
 
 // Sends the signed-in member's new photo and returns its address (a data URL in demo mode).
-export async function trocarMinhaFoto(user, file) {
-  const blob = await fotoQuadrada(file);
+export async function trocarMinhaFoto(user, file, corte) {
+  const blob = await fotoQuadrada(file, corte);
   if (!supabase) {
     return new Promise((resolve, reject) => {
       const reader = new FileReader();

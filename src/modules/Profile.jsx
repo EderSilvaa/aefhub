@@ -6,6 +6,7 @@ import { FeedbackDialog } from "@/modules/AcaoEquipe";
 import { Icon } from "@/components/Icon";
 import "../profile.css";
 import { ChapeuAniversario } from "@/components/ChapeuAniversario";
+import { AjustarFoto } from "@/components/AjustarFoto";
 import { MESES, aniversarioLabel, ehAniversario } from "@/lib/aniversario";
 import { definirAniversario } from "@/data/membros";
 
@@ -63,16 +64,24 @@ export function Profile({ user, onClose, onLogout, onUpdateUser }) {
   const [fotoBusy, setFotoBusy] = useState(false);
   const [fotoErro, setFotoErro] = useState("");
   const escolherFoto = () => { setFotoMenu(false); fotoInput.current?.click(); };
-  const aoEscolherFoto = async e => {
+  const [ajustando, setAjustando] = useState(null); // the chosen file, waiting to be framed
+  const aoEscolherFoto = e => {
     const file = e.target.files?.[0];
     e.target.value = "";
     if (!file) return;
     if (file.size > 15 * 1024 * 1024) { setFotoErro("Essa imagem é grande demais. Escolha uma de até 15 MB."); return; }
+    if (!file.type.startsWith("image/")) { setFotoErro("Escolha um arquivo de imagem."); return; }
+    setFotoErro("");
+    setAjustando(file);
+  };
+  const enviarFoto = async corte => {
     setFotoBusy(true); setFotoErro("");
     try {
-      const url = await trocarMinhaFoto(user, file);
+      const url = await trocarMinhaFoto(user, ajustando, corte);
       onUpdateUser({ ...user, fotoUrl: url });
+      setAjustando(null);
     } catch (error) {
+      setAjustando(null);
       setFotoErro(error?.message?.startsWith("Não foi") || error?.message?.startsWith("Escolha") ? error.message : "Não foi possível trocar a foto. Tente de novo.");
     } finally {
       setFotoBusy(false);
@@ -226,6 +235,7 @@ export function Profile({ user, onClose, onLogout, onUpdateUser }) {
               </div>
             )}
             <input ref={fotoInput} type="file" accept="image/*" hidden onChange={aoEscolherFoto} />
+            {ajustando && <AjustarFoto file={ajustando} enviando={fotoBusy} onCancel={() => setAjustando(null)} onConfirm={enviarFoto} />}
           </div>
           <div className="aef-prof__who">
             <h2 id="prof-name" className="aef-prof__name">{user.name}{ehAniversario(niver) && <> <ChapeuAniversario size={22} title="Hoje é seu aniversário! Feliz aniversário!" /></>}</h2>

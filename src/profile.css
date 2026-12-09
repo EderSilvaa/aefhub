@@ -290,3 +290,18 @@ button.aef-prof__avatar:hover .aef-prof__photo-badge { transform: scale(1.1); }
 .aef-prof__niver { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: var(--space-sm); }
 .aef-prof__inline-btn { padding: 0; border: 0; background: none; color: inherit; font: inherit; font-weight: inherit; text-decoration: underline dotted; text-underline-offset: 3px; cursor: pointer; }
 .aef-prof__inline-btn:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+
+/* Ajustar a foto de perfil antes de enviar */
+.aef-foto__scrim { position: fixed; inset: 0; z-index: calc(var(--z-modal, 100) + 60); display: grid; place-items: center; padding: var(--space-md); background: rgba(0,0,0,.6); }
+.aef-foto { display: grid; justify-items: center; gap: var(--space-sm); width: min(340px, 100%); padding: var(--space-lg) var(--space-md); border-radius: var(--radius-card); background: var(--color-surface); color: var(--color-ink); font-family: var(--font-body); }
+.aef-foto__title { margin: 0; font-family: var(--font-display); font-weight: 400; font-size: var(--text-xl); }
+.aef-foto__hint { margin: 0; font-size: var(--text-sm); color: var(--color-muted); text-align: center; }
+.aef-foto__area { position: relative; overflow: hidden; border-radius: var(--radius-control); background: #111; cursor: grab; touch-action: none; user-select: none; }
+.aef-foto__area:active { cursor: grabbing; }
+.aef-foto__area:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 3px; }
+.aef-foto__area img { position: absolute; top: 0; left: 0; max-width: none; pointer-events: none; }
+.aef-foto__mask { position: absolute; inset: 0; border-radius: 50%; box-shadow: 0 0 0 999px rgba(0,0,0,.55); outline: 2px solid rgba(255,255,255,.85); pointer-events: none; }
+.aef-foto__zoom { display: flex; align-items: center; gap: var(--space-sm); width: 100%; max-width: 260px; font-weight: 700; color: var(--color-muted); }
+.aef-foto__zoom input { flex: 1; accent-color: var(--color-accent); min-height: 32px; }
+.aef-foto__acoes { display: flex; gap: var(--space-sm); width: 100%; }
+.aef-foto__acoes .aef-prof__btn { flex: 1; min-height: 44px; }
