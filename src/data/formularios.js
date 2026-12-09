@@ -1,6 +1,6 @@
 import { supabase } from "@/lib/supabase";
 import { listAcoes, listEquipe, listFeedbacks } from "@/data/acoes";
-import { perguntasDe, TIPOS_PERGUNTA } from "@/data/inscricoes";
+import { ehEscrita, perguntasDe, TIPOS_PERGUNTA } from "@/data/inscricoes";
 
 // Evaluation pages RH creates and sends by link (/avaliacao/<id>, no login): the volunteers'
 // self-evaluation after an action, the periodic evaluation of a sector, or a blank one.
@@ -205,7 +205,7 @@ export function resumoDasRespostas(perguntas, respostas) {
       const nums = valores.map(Number).filter(n => n >= 1 && n <= 5);
       return { ...q, total: nums.length, media: nums.length ? nums.reduce((s, n) => s + n, 0) / nums.length : null };
     }
-    if (q.tipo === "texto") return { ...q, total: valores.length, textos: valores };
+    if (ehEscrita(q.tipo)) return { ...q, total: valores.length, textos: valores };
     const contagem = {};
     valores.flat().forEach(v => { contagem[v] = (contagem[v] || 0) + 1; });
     const opcoes = q.tipo === "simnao" ? [["sim", "Sim"], ["nao", "Não"]] : (q.opcoes || []).map(o => [o, o]);

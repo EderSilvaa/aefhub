@@ -11,6 +11,15 @@ function ErroCampo({ id, msg }) {
   return <p id={id} className="aef-ops__error" role="alert" style={{ marginTop: 4 }}>{msg}</p>;
 }
 
+const semAcento = t => (t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLowerCase();
+const DIAS = ["Domingo", "Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado"];
+// "26/04/2025" -> "Sábado, "
+const diaDaSemana = dataBR => {
+  const [d, m, y] = (dataBR || "").split("/").map(Number);
+  if (!d || !m || !y) return "";
+  return `${DIAS[new Date(y, m - 1, d).getDay()]}, `;
+};
+
 const LEGENDA_NOTA = { 1: "Muito ruim", 2: "Ruim", 3: "Regular", 4: "Bom", 5: "Ótimo" };
 
 // One extra question of the action's form (also used by the evaluation pages).
@@ -32,6 +41,16 @@ export function Pergunta({ q, value, onChange, erro }) {
       </div>
     );
   }
+  if (q.tipo === "curta") {
+    return (
+      <div className="aef-ops__field" data-campo={`q-${q.id}`}>
+        <label className="aef-ops__label" htmlFor={id}>{rotulo}</label>
+        <input id={id} className="aef-ops__input" type="text" maxLength={200} value={value || ""} onChange={e => onChange(e.target.value)}
+          aria-invalid={erro ? true : undefined} aria-describedby={erro ? `${id}-erro` : undefined} />
+        <ErroCampo id={`${id}-erro`} msg={erro} />
+      </div>
+    );
+  }
   if (q.tipo === "texto") {
     return (
       <div className="aef-ops__field" data-campo={`q-${q.id}`}>
@@ -46,11 +65,13 @@ export function Pergunta({ q, value, onChange, erro }) {
   const varias = q.tipo === "varias";
   const marcado = o => (varias ? (value || []).includes(o) : value === o);
   const escolher = o => onChange(varias ? (marcado(o) ? value.filter(x => x !== o) : [...(value || []), o]) : o);
+  // short options (Sim/Não, P/M/G/GG…) sit side by side instead of one per line
+  const lado = opcoes.length <= 6 && opcoes.every(([, t]) => String(t).length <= 10);
   return (
     <div className="aef-ops__field" data-campo={`q-${q.id}`}>
       <span className="aef-ops__label" id={id}>{rotulo}</span>
       {varias && <span className="aef-ops__hint" style={{ marginTop: 0 }}>Pode marcar mais de uma.</span>}
-      <div className="aef-ops__choices" role={varias ? "group" : "radiogroup"} aria-labelledby={id}>
+      <div className={`aef-ops__choices${lado ? " aef-pub__lado" : ""}`} role={varias ? "group" : "radiogroup"} aria-labelledby={id}>
         {opcoes.map(([valor, texto]) => (
           <button key={valor} type="button" role={varias ? "checkbox" : "radio"} aria-checked={marcado(valor)} className="aef-ops__choice" onClick={() => escolher(valor)}>
             <span className={varias ? "aef-ops__radio aef-pub__box" : "aef-ops__radio"} aria-hidden="true" />
@@ -67,7 +88,7 @@ export function Pergunta({ q, value, onChange, erro }) {
 export function InscricaoPublica({ acaoId }) {
   const [acao, setAcao] = useState(undefined); // undefined loading, null not found
   const [loadErro, setLoadErro] = useState("");
-  const [form, setForm] = useState({ nome: "", nascimento: "", genero: "", experiencia: null, telefone: "", emergencia: "", autorizaImagem: false, termo: false });
+  const [form, setForm] = useState({ nome: "", nascimento: "", genero: "", experiencia: null, telefone: "", emergNome: "", emergTel: "", autorizaImagem: false, termo: false });
   const [respostas, setRespostas] = useState({});
   const [enviando, setEnviando] = useState(false);
   const [resultado, setResultado] = useState(""); // "ok" | "ja_inscrito"
@@ -112,7 +133,8 @@ export function InscricaoPublica({ acaoId }) {
       : !form.nascimento ? ["nascimento", "Informe sua data de nascimento."]
       : !form.genero ? ["genero", "Escolha uma opção de gênero."]
       : !form.experiencia ? ["experiencia", "Conta pra gente se você já participou de alguma ação."]
-      : !form.emergencia.trim() ? ["emergencia", "Digite um contato de emergência."]
+      : form.emergNome.trim().length < 2 ? ["emergNome", "Diga o nome de quem a gente avisa."]
+      : form.emergTel.replace(/\D/g, "").length < 10 ? ["emergTel", "Digite o telefone com DDD."]
       : faltando ? [`q-${faltando.id}`, "Responda esta pergunta."]
       : !form.termo ? ["termo", "É necessário concordar com o termo de compromisso."]
       : null;
@@ -121,7 +143,8 @@ export function InscricaoPublica({ acaoId }) {
     setEnviando(true);
     try {
       const limpas = Object.fromEntries(Object.entries(respostas).filter(([, v]) => !vazia(v)));
-      setResultado(await inscrever(acaoId, { ...form, respostas: limpas }));
+      const { emergNome, emergTel, ...resto } = form;
+      setResultado(await inscrever(acaoId, { ...resto, emergencia: `${emergNome.trim()} · ${emergTel.trim()}`, respostas: limpas }));
     } catch (error) {
       setErro(inscricaoErrorMessage(error));
     }
@@ -152,9 +175,13 @@ export function InscricaoPublica({ acaoId }) {
           {acao && (
             <>
               <div className="aef-ops__public-action">
-                <span className="aef-ops__public-type">{acao.tipo}</span>
+                {semAcento(acao.tipo) !== semAcento(acao.nome) && <span className="aef-ops__public-type">{acao.tipo}</span>}
                 <h1 id="pub-title" className="aef-ops__h3">{acao.nome}</h1>
-                <span className="aef-ops__meta-item aef-ops__hint" style={{ marginTop: 0 }}><span aria-hidden="true"><Icon name="calendar" size={13} /></span>{acao.data}{acao.local ? ` · ${acao.local}` : ""}</span>
+                <ul className="aef-pub__quando">
+                  <li><Icon name="calendar" size={14} />{diaDaSemana(acao.data)}{acao.data}</li>
+                  {acao.horario && <li><Icon name="clock" size={14} />{acao.horario.replace(":", "h")}</li>}
+                  {acao.local && <li><Icon name="pin" size={14} />{acao.local}</li>}
+                </ul>
               </div>
 
               {resultado ? (
@@ -213,20 +240,26 @@ export function InscricaoPublica({ acaoId }) {
                       </div>
                       <ErroCampo id="pub-erro-experiencia" msg={erroDe("experiencia")} />
                     </div>
-                    <div className="aef-ops__field" data-campo="emergencia">
-                      <label className="aef-ops__label" htmlFor="pub-emerg">Contato de emergência *</label>
-                      <input id="pub-emerg" className="aef-ops__input" type="text" maxLength={120} value={form.emergencia} onChange={set("emergencia")} placeholder="Nome e telefone de um familiar ou pessoa próxima" {...invalido("emergencia")} />
-                      <ErroCampo id="pub-erro-emergencia" msg={erroDe("emergencia")} />
-                    </div>
+                    <fieldset className="aef-pub__grupo">
+                      <legend className="aef-ops__label">Contato de emergência *</legend>
+                      <span className="aef-ops__hint" style={{ marginTop: 0 }}>Um familiar ou pessoa próxima, caso aconteça algo na ação.</span>
+                      <div className="aef-ops__row2">
+                        <div className="aef-ops__field" data-campo="emergNome">
+                          <label className="aef-ops__label aef-pub__sub" htmlFor="pub-emerg-nome">Nome</label>
+                          <input id="pub-emerg-nome" className="aef-ops__input" type="text" maxLength={60} value={form.emergNome} onChange={set("emergNome")} placeholder="Ex.: Maria (mãe)" {...invalido("emergNome")} />
+                          <ErroCampo id="pub-erro-emergNome" msg={erroDe("emergNome")} />
+                        </div>
+                        <div className="aef-ops__field" data-campo="emergTel">
+                          <label className="aef-ops__label aef-pub__sub" htmlFor="pub-emerg-tel">Telefone</label>
+                          <input id="pub-emerg-tel" className="aef-ops__input" type="tel" maxLength={20} value={form.emergTel} onChange={set("emergTel")} placeholder="(91) 9XXXX-XXXX" {...invalido("emergTel")} />
+                          <ErroCampo id="pub-erro-emergTel" msg={erroDe("emergTel")} />
+                        </div>
+                      </div>
+                    </fieldset>
 
                     {acao.perguntas.map(q => (
                       <Pergunta key={q.id} q={q} value={respostas[q.id]} erro={erroDe(`q-${q.id}`)} onChange={v => { limparErro(`q-${q.id}`); setRespostas(r => ({ ...r, [q.id]: v })); }} />
                     ))}
-
-                    <label className="aef-ops__checkline">
-                      <input type="checkbox" checked={form.autorizaImagem} onChange={e => setForm(p => ({ ...p, autorizaImagem: e.target.checked }))} />
-                      Autorizo o uso da minha imagem (fotos e vídeos da ação) nas redes do Amor em Foco.
-                    </label>
 
                     <div className="aef-ops__note aef-ops__stack" style={{ gap: "var(--space-xs)" }} data-campo="termo">
                       <span className="aef-ops__label">Termo de compromisso</span>
@@ -238,6 +271,10 @@ export function InscricaoPublica({ acaoId }) {
                         Sim, concordo. *
                       </label>
                       <ErroCampo id="pub-erro-termo" msg={erroDe("termo")} />
+                      <label className="aef-ops__checkline aef-pub__imagem">
+                        <input type="checkbox" checked={form.autorizaImagem} onChange={e => setForm(p => ({ ...p, autorizaImagem: e.target.checked }))} />
+                        <span>Autorizo o uso da minha imagem (fotos e vídeos da ação) nas redes do Amor em Foco. <small>Opcional</small></span>
+                      </label>
                     </div>
                     {erro && <p className="aef-ops__error" role="alert">{erro}</p>}
                     <button type="submit" className="aef-ops__btn aef-ops__btn--primary aef-ops__btn--block" disabled={enviando}>

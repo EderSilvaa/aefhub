@@ -9,7 +9,7 @@ import { AcaoPlano } from "@/modules/PlanoAcao";
 import { gerarTermoCancelamento, PLANO_STATUS, RELATORIO_FINAL_DESDE } from "@/data/planos";
 import { listDocumentos } from "@/data/juridico";
 import { AcaoEquipe, AcaoRelatorio, FinalizarAcao, useNomeParticipante } from "@/modules/AcaoEquipe";
-import { marcarNoPop, popDeOutra, POPEditor, popModelo, popVazio, POPView, tarefasDoPop } from "@/modules/POPEditor";
+import { marcarNoPop, popDeOutra, POPEditor, popModelo, popNormalizado, popVazio, POPView, tarefasDoPop } from "@/modules/POPEditor";
 import { Inventario } from "@/modules/Inventario";
 import { copiarTexto } from "@/lib/copiar";
 import { TagChips } from "@/components/TagsVoluntario";
@@ -228,6 +228,9 @@ export function AcaoDetail({ acao, onBack, onChange, equipe, mobile, user, relat
   };
   const podeAcervo = true; // the Acervo belongs to everyone in the Hub
   const salvarDescricao = () => mudarConfig({ descricao: descDraft });
+  const horario = config.formulario?.horario || "";
+  const horaDoPop = popNormalizado(acao.pop)?.roteiro?.find(r => r.hora)?.hora || "";
+  const salvarHorario = h => mudarConfig({ formulario: { ...(config.formulario || {}), horario: h } });
   const perguntas = perguntasDe(config.formulario);
   const textoPergunta = id => perguntas.find(q => q.id === id)?.texto;
   const respostaTexto = v => (Array.isArray(v) ? v.join(", ") : v === "sim" ? "Sim" : v === "nao" ? "Não" : String(v));
@@ -641,6 +644,16 @@ export function AcaoDetail({ acao, onBack, onChange, equipe, mobile, user, relat
                           </label>
                         </div>
                       )}
+                    </section>
+
+                    <section>
+                      <h3 className="aef-insc__h3"><label htmlFor={`ops-hora-${acao.id}`}>Horário de chegada</label></h3>
+                      <div className="aef-insc__hora">
+                        <input id={`ops-hora-${acao.id}`} className="aef-ops__input" type="time" value={horario} disabled={inscBusy} onChange={e => salvarHorario(e.target.value)} />
+                        {!horario && horaDoPop && <button type="button" className="aef-ops__link-btn" disabled={inscBusy} onClick={() => salvarHorario(horaDoPop)}>Usar o do POP ({horaDoPop})</button>}
+                        {horario && <button type="button" className="aef-ops__link-btn" disabled={inscBusy} onClick={() => salvarHorario("")}>Tirar</button>}
+                      </div>
+                      <p className="aef-ops__hint" style={{ marginTop: 4 }}>Aparece no topo da página, junto com a data{acao.local ? " e o local" : ""}.</p>
                     </section>
 
                     <section>

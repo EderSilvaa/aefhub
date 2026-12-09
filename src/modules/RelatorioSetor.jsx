@@ -148,7 +148,7 @@ export function RelatorioSetor({ user, onClose }) {
                   <p className="aef-rel__hint">Nenhuma avaliação deste setor respondida no período. O RH cria e envia em RH &gt; Avaliações.</p>
                 ) : rel.avaliacoes.map(av => {
                   const notas = av.resumo.filter(q => q.tipo === "nota" && q.media != null);
-                  const textos = av.resumo.filter(q => q.tipo === "texto" && q.textos.length);
+                  const textos = av.resumo.filter(q => q.textos && q.textos.length);
                   return (
                     <div key={av.form.id} className="aef-rel__aval">
                       <p className="aef-rel__aval-title"><strong>{av.form.titulo}</strong> · {av.respostas} {av.respostas === 1 ? "resposta" : "respostas"}</p>

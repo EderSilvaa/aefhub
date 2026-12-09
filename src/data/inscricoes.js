@@ -36,12 +36,14 @@ export const GENERO_OPCOES = [
 
 // Extra questions per action (acoes.formulario.perguntas). The database checks the answers.
 export const TIPOS_PERGUNTA = [
-  ["texto", "Resposta escrita"],
+  ["curta", "Resposta curta (uma linha)"],
+  ["texto", "Resposta longa"],
   ["simnao", "Sim ou não"],
   ["uma", "Escolher uma opção"],
   ["varias", "Escolher várias opções"],
 ];
 export const tipoPerguntaLabel = id => TIPOS_PERGUNTA.find(([key]) => key === id)?.[1] || "Pergunta";
+export const ehEscrita = tipo => tipo === "texto" || tipo === "curta";
 export const perguntasDe = formulario => (Array.isArray(formulario?.perguntas) ? formulario.perguntas : []);
 
 export const idadeDe = nascimentoISO => {
@@ -90,7 +92,7 @@ export async function salvarConfig(acao, mudancas, updateAcao) {
     inscricoes_abertas: proximo.abertas,
     descricao_publica: proximo.descricao.trim() || null,
     capa_path: proximo.capaPath || null,
-    formulario: perguntasDe(proximo.formulario).length ? proximo.formulario : null,
+    formulario: perguntasDe(proximo.formulario).length || proximo.formulario?.horario ? proximo.formulario : null,
   };
   if (mudancas.abertas === true && !atual.abertas) fields.inscricoes_abertas_em = new Date().toISOString();
   if (mudancas.abertas === false && atual.abertas) fields.inscricoes_fechadas_em = new Date().toISOString();
@@ -160,7 +162,7 @@ export async function getAcaoPublica(acaoId) {
     if (!mock) return null;
     const cfg = configDe({ id: acaoId });
     return {
-      nome: mock.nome, tipo: mock.tipo, data: mock.data, local: "", descricao: cfg.descricao, capa: cfg.capa,
+      nome: mock.nome, tipo: mock.tipo, data: mock.data, local: mock.local || "", horario: cfg.formulario?.horario || "", descricao: cfg.descricao, capa: cfg.capa,
       aberta: cfg.abertas && mock.status !== "concluída", concluida: mock.status === "concluída", perguntas: perguntasDe(cfg.formulario),
     };
   }
@@ -172,7 +174,7 @@ export async function getAcaoPublica(acaoId) {
   const row = data?.[0];
   if (!row) return null;
   return {
-    nome: row.nome, tipo: row.tipo, data: row.data.split("-").reverse().join("/"), local: row.local || "",
+    nome: row.nome, tipo: row.tipo, data: row.data.split("-").reverse().join("/"), local: row.local || "", horario: row.formulario?.horario || "",
     descricao: row.descricao || "", capa: capaUrl(row.capa_path), aberta: !!row.abertas, concluida: !!row.concluida,
     perguntas: perguntasDe(row.formulario),
   };

@@ -132,7 +132,7 @@ function Resultados({ form, respostas, onVoltar }) {
   const notas = resumo.filter(q => q.tipo === "nota" && q.media != null);
   const mediaGeral = notas.length ? notas.reduce((s, q) => s + q.media, 0) / notas.length : null;
   const outras = resumo.filter(q => q.tipo === "simnao" || q.tipo === "uma" || q.tipo === "varias");
-  const textos = resumo.filter(q => q.tipo === "texto" && q.textos.length);
+  const textos = resumo.filter(q => q.textos && q.textos.length);
   return (
     <div>
       <button type="button" className="aef-rh__btn aef-rh__btn--link" onClick={onVoltar} style={{ marginBottom: "var(--space-sm)" }}>← Todas as avaliações</button>
