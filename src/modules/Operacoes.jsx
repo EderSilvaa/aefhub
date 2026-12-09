@@ -226,7 +226,7 @@ export function AcaoDetail({ acao, onBack, onChange, equipe, mobile, user, relat
       setInscBusy(false);
     }
   };
-  const podeAcervo = user?.profileId === "super_admin" || (user?.allowedModules || []).includes("marketing");
+  const podeAcervo = true; // the Acervo belongs to everyone in the Hub
   const salvarDescricao = () => mudarConfig({ descricao: descDraft });
   const perguntas = perguntasDe(config.formulario);
   const textoPergunta = id => perguntas.find(q => q.id === id)?.texto;

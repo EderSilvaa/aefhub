@@ -54,8 +54,10 @@ async function membroDoPedido(req: Request): Promise<Membro> {
   return membro as Membro;
 }
 
-const veAcervo = (m: Membro) => m.perfil === "super_admin" || (m.modulos || []).includes("marketing");
-const cuidaDoAcervo = veAcervo; // quem tem o Marketing importa e salva versões protegidas
+// o acervo é de todos: qualquer membro ativo vê e baixa (membroDoPedido já barra quem não está ativo)
+const veAcervo = (_m: Membro) => true;
+// quem tem o Marketing importa e salva versões protegidas
+const cuidaDoAcervo = (m: Membro) => m.perfil === "super_admin" || (m.modulos || []).includes("marketing");
 const configura = (m: Membro) => m.perfil === "super_admin";
 
 // ── Conexão com o Drive ──────────────────────────────────────────────────────
