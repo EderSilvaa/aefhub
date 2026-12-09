@@ -598,7 +598,7 @@ export function RHParticipation({ attendance }) {
   const totalAbsent = attendance.reduce((sum, item) => sum + item.absent, 0);
   return (
     <div>
-      <RHSectionTitle title="Participação e frequência" description="Presença dos voluntários em cada ação finalizada em Operações, e se a organização estava lá." />
+      <RHSectionTitle title="Participação" description="Presença dos voluntários em cada ação finalizada e se a organização estava lá." />
       <RHFigures items={[
         { label: "Presenças", value: totalPresent, tone: "green" },
         { label: "Faltas", value: totalAbsent, tone: "red" },
@@ -609,7 +609,38 @@ export function RHParticipation({ attendance }) {
           <p className="aef-rh__desc">Nenhuma ação finalizada ainda. Ao finalizar uma ação em Operações, a presença de cada pessoa aparece aqui.</p>
         </div>
       ) : (
-      <div className="aef-rh__panel aef-rh__table-wrap">
+      <>
+      {/* phones: one card per action instead of a wide table */}
+      <ul className="aef-part__cards">
+        {attendance.map(item => {
+          const rate = item.confirmed ? Math.round((item.present / item.confirmed) * 100) : 0;
+          return (
+            <li key={item.id} className="aef-rh__panel aef-part__card">
+              <div className="aef-part__top">
+                <div className="min-w-0">
+                  <div className="aef-part__nome">{item.action}</div>
+                  <div className="aef-rh__table-sub">{marketingDateLabel(item.date)}</div>
+                </div>
+                <span className="aef-rh__sector" data-tone={rhTone(item.sector)}>{item.sector}</span>
+              </div>
+              <div className="aef-part__freq">
+                <span className="aef-rh__track" role="presentation"><span style={{ width: `${rate}%` }} /></span>
+                <strong>{rate}%</strong>
+              </div>
+              <dl className="aef-part__nums">
+                <div data-tone="green"><dt>Presentes</dt><dd>{item.present}</dd></div>
+                <div data-tone="red"><dt>Faltas</dt><dd>{item.absent}</dd></div>
+                <div data-tone="amber"><dt>Justificadas</dt><dd>{item.justified}</dd></div>
+              </dl>
+              <p className="aef-part__org">
+                <span>Coordenação: <strong>{item.organizer || "não definida"}</strong></span>
+                <span className="aef-rh__status" data-tone={item.organizerPresent ? "green" : "red"}>{item.organizerPresent ? "Organização presente" : "Organização ausente"}</span>
+              </p>
+            </li>
+          );
+        })}
+      </ul>
+      <div className="aef-rh__panel aef-rh__table-wrap aef-part__tabela">
         <table className="aef-rh__table">
           <thead>
             <tr><th scope="col">Ação</th><th scope="col">Setor</th><th scope="col">Coordenação</th><th scope="col" className="num">Presentes</th><th scope="col" className="num">Faltas</th><th scope="col" className="num">Justificadas</th><th scope="col">Frequência</th><th scope="col">Organizador presente</th></tr>
@@ -633,6 +664,7 @@ export function RHParticipation({ attendance }) {
           </tbody>
         </table>
       </div>
+      </>
       )}
     </div>
   );

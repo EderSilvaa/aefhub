@@ -624,3 +624,24 @@
 .aef-acc__perigo { display: grid; gap: 2px; padding-top: var(--space-sm); border-top: var(--rule-hair) solid var(--color-rule); }
 .aef-acc__perigo .aef-rh__btn--link { justify-self: start; padding: 0; min-height: 0; color: var(--color-accent-strong); }
 .aef-acc__perigo span { font-size: var(--text-xs); color: var(--color-muted); }
+
+/* Participação: cartões no celular, tabela no computador */
+.aef-part__cards { display: none; list-style: none; margin: 0; padding: 0; gap: var(--space-sm); }
+@media (max-width: 899px) {
+  .aef-part__cards { display: grid; }
+  .aef-part__tabela { display: none; }
+}
+.aef-part__card { display: grid; gap: var(--space-sm); padding: var(--space-md); }
+.aef-part__top { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-sm); }
+.aef-part__nome { font-weight: 700; font-size: var(--text-base); line-height: 1.3; }
+.aef-part__freq { display: flex; align-items: center; gap: var(--space-sm); }
+.aef-part__freq .aef-rh__track { flex: 1; }
+.aef-part__freq strong { font-variant-numeric: tabular-nums; min-width: 3ch; text-align: right; }
+.aef-part__nums { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--space-2xs); margin: 0; }
+.aef-part__nums div { padding: var(--space-xs); border-radius: var(--radius-control); background: var(--color-paper-2); text-align: center; }
+.aef-part__nums dt { font-size: var(--text-xs); color: var(--color-muted); }
+.aef-part__nums dd { margin: 0; font-size: var(--text-lg); font-weight: 700; font-variant-numeric: tabular-nums; }
+.aef-part__nums [data-tone="green"] dd { color: #15803d; }
+.aef-part__nums [data-tone="red"] dd { color: var(--color-accent-strong); }
+.aef-part__nums [data-tone="amber"] dd { color: #b45309; }
+.aef-part__org { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-2xs) var(--space-sm); margin: 0; font-size: var(--text-sm); color: var(--color-ink-2); }
