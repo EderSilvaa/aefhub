@@ -412,3 +412,8 @@ button.aef-dash__acao:focus-visible { outline: 2px solid var(--color-focus); out
 .aef-vot__full { width: 100%; min-height: 44px; }
 .aef-vot__confirma { display: grid; gap: var(--space-sm); padding: var(--space-sm) var(--space-md); border-radius: var(--radius-control); background: var(--color-paper-2); font-size: var(--text-sm); }
 .aef-vot__confirma p { margin: 0; }
+
+/* Mural: foto de quem fez (iniciais quando não tem foto) */
+.aef-dash__avatar { display: inline-grid; place-items: center; width: 32px; height: 32px; flex-shrink: 0; overflow: hidden; border-radius: 999px; background: color-mix(in srgb, var(--tone, var(--color-accent)) 16%, var(--color-surface)); color: var(--tone, var(--color-accent)); font-size: 12px; font-weight: 700; }
+.aef-dash__avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.aef-dash__event .aef-dash__icon { width: 32px; height: 32px; justify-content: center; align-items: center; margin-top: 0; }

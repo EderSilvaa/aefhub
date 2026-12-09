@@ -40,9 +40,11 @@ export async function listEquipe() {
     equipeCache = DEMO_USERS.map(u => ({ id: u.id, nome: u.name, cargo: u.position || "", area: ACCESS_PROFILES[u.profileId]?.department || "" }));
     return equipeCache;
   }
-  const { data, error } = await supabase.from("equipe").select("id, nome, cargo, area").order("nome");
+  // foto_url comes with SQL 022; until it runs, the list still loads without photos
+  let { data, error } = await supabase.from("equipe").select("id, nome, cargo, area, foto_url").order("nome");
+  if (error) ({ data, error } = await supabase.from("equipe").select("id, nome, cargo, area").order("nome"));
   if (error) throw error;
-  equipeCache = data.map(m => ({ ...m, cargo: m.cargo || "", area: m.area || "" }));
+  equipeCache = data.map(m => ({ ...m, cargo: m.cargo || "", area: m.area || "", fotoUrl: m.foto_url || null }));
   return equipeCache;
 }
 

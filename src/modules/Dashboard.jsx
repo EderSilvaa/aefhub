@@ -6,7 +6,7 @@ import { criarDemanda, listDemandas, marketingErrorMessage, tempoRelativo } from
 import { listDocumentos } from "@/data/juridico";
 import { listAcoes, listEquipe } from "@/data/acoes";
 import { useVoluntarios } from "@/data/VoluntariosContext";
-import { canAccessModule } from "@/lib/access";
+import { canAccessModule, getInitials } from "@/lib/access";
 import { podeAvaliarPlano } from "@/data/planos";
 import { ParecerPlano } from "@/modules/PlanoAcao";
 import { apurar, listVotacoes, meuVoto, possoVotar } from "@/data/votacoes";
@@ -88,14 +88,14 @@ function eventosReais({ acoes, documentos, voluntarios, votacoes = [], nomeMembr
   }
   for (const d of documentos) {
     if (!d.enviadoEm || !d.vigente) continue;
-    eventos.push({ id: `doc-${d.id}`, tipo: "doc", autor: (d.enviadoPor && nomeMembro(d.enviadoPor)) || d.responsavel || "Alguém", texto: d.versaoDe ? "enviou nova versão de" : "enviou o documento", alvo: d.nome, quando: d.enviadoEm });
+    eventos.push({ id: `doc-${d.id}`, tipo: "doc", autorId: d.enviadoPor || null, autor: (d.enviadoPor && nomeMembro(d.enviadoPor)) || d.responsavel || "Alguém", texto: d.versaoDe ? "enviou nova versão de" : "enviou o documento", alvo: d.nome, quando: d.enviadoEm });
   }
   for (const v of voluntarios) {
     if (v.origem !== "site" || !v.cadastradoEm) continue;
-    eventos.push({ id: `vol-${v.id}`, tipo: "voluntario", autor: v.name, texto: "se inscreveu pelo site", alvo: v.interesseSite ? `para ${v.interesseSite}` : "como voluntário", quando: v.cadastradoEm });
+    eventos.push({ id: `vol-${v.id}`, tipo: "voluntario", semPessoa: true, autor: v.name, texto: "se inscreveu pelo site", alvo: v.interesseSite ? `para ${v.interesseSite}` : "como voluntário", quando: v.cadastradoEm });
   }
   for (const v of votacoes) {
-    eventos.push({ id: `vot-${v.id}`, tipo: "votacao", autor: nomeMembro(v.criadaPor) || "Alguém", texto: "abriu votação:", alvo: v.titulo, quando: v.criadaEm, votacao: v });
+    eventos.push({ id: `vot-${v.id}`, tipo: "votacao", autorId: v.criadaPor, autor: nomeMembro(v.criadaPor) || "Alguém", texto: "abriu votação:", alvo: v.titulo, quando: v.criadaEm, votacao: v });
     const r = apurar(v);
     if (r.encerrada) eventos.push({ id: `vot-fim-${v.id}`, tipo: "votacao", autor: "Votação encerrada", texto: r.aprovada ? "· aprovada:" : "· reprovada:", alvo: v.titulo, quando: v.encerradaEm || v.encerraEm, votacao: v });
   }
@@ -178,7 +178,17 @@ export function Mural({ novaDemanda, votacoes, user, onAbrirVotacao }) {
           const falta = clicavel && !apurar(ev.votacao).encerrada && possoVotar(ev.votacao, user) && !meuVoto(ev.votacao, user);
           return (
             <li key={ev.id} className="aef-dash__event" data-tone={cfg.tone} data-clickable={clicavel ? "true" : undefined} onClick={clicavel ? () => onAbrirVotacao(ev.votacao.id) : undefined}>
-              <span className="aef-dash__icon" aria-hidden="true"><Icon name={cfg.icon} size={18} strokeWidth={2} /></span>
+              {(() => {
+                // a team member did it: their photo (or initials); otherwise the sector icon
+                const membro = ev.semPessoa ? null
+                  : equipe.find(m => (ev.autorId != null && Number(m.id) === Number(ev.autorId)) || m.nome === ev.autor);
+                if (!membro) return <span className="aef-dash__icon" aria-hidden="true"><Icon name={cfg.icon} size={18} strokeWidth={2} /></span>;
+                return (
+                  <span className="aef-dash__avatar" aria-hidden="true">
+                    {membro.fotoUrl ? <img src={membro.fotoUrl} alt="" loading="lazy" /> : getInitials(membro.nome)}
+                  </span>
+                );
+              })()}
               <div>
                 <p className="aef-dash__event-text">
                   <span className="aef-dash__event-who">{ev.autor}</span>
