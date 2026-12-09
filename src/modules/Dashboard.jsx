@@ -337,7 +337,7 @@ function eventosReais({ acoes, documentos, voluntarios, nomeMembro }) {
   return eventos;
 }
 
-export function Mural({ mobile, user }) {
+export function Mural({ novaDemanda }) {
   const voluntarios = useVoluntarios();
   const [acoes, setAcoes] = useState([]);
   const [documentos, setDocumentos] = useState([]);
@@ -353,25 +353,15 @@ export function Mural({ mobile, user }) {
   const [expandido, setExpandido] = useState(false);
   const [votacaoAberta, setVotacaoAberta] = useState(null);
   const [demandasMarketing, setDemandas] = useState([]);
-  const [pedido, setPedido] = useState(null); // open "ask Marketing" form
-  const [pedidoMsg, setPedidoMsg] = useState("");
   useEffect(() => {
     let alive = true;
     listDemandas().then(rows => { if (alive) setDemandas(rows); }).catch(() => {});
     return () => { alive = false; };
   }, []);
-  const enviarPedido = async event => {
-    event.preventDefault();
-    if (!pedido.titulo.trim() || !pedido.prazo) { setPedidoMsg("Diga o que precisa e o prazo."); return; }
-    try {
-      const nova = await criarDemanda({ ...pedido, setor: user?.department || user?.profileLabel || "" }, user);
-      setDemandas(prev => [nova, ...prev]);
-      setPedido(null);
-      setPedidoMsg("Pedido enviado ao Marketing.");
-    } catch (e) {
-      setPedidoMsg(marketingErrorMessage(e));
-    }
-  };
+  // a request sent from the "Pedir ao Marketing" button shows up at the top right away
+  useEffect(() => {
+    if (novaDemanda) setDemandas(prev => [novaDemanda, ...prev.filter(d => d.id !== novaDemanda.id)]);
+  }, [novaDemanda]);
   const atividadesMarketing = demandasMarketing.flatMap((demanda) => {
     const solicitacao = {
       id: `marketing-request-${demanda.id}`,
@@ -404,7 +394,7 @@ export function Mural({ mobile, user }) {
     .sort((a, b) => String(b.quando || "").localeCompare(String(a.quando || "")))
     .slice(0, 40);
   const eventosMural = supabase ? reais : [...MURAL_EVENTOS.filter(ev => ev.tipo === "votacao"), ...reais];
-  const limite = mobile && !expandido ? 3 : eventosMural.length;
+  const limite = expandido ? eventosMural.length : 8;
   const visiveis = eventosMural.slice(0, limite);
   const restantes = eventosMural.length - limite;
 
@@ -415,40 +405,9 @@ export function Mural({ mobile, user }) {
           <h2 className="aef-dash__h2">Mural</h2>
           <p className="aef-dash__hint">Movimentações de todos os setores</p>
         </div>
-        <span className="aef-dash__aside">{eventosMural.length} {eventosMural.length === 1 ? "atividade" : "atividades"}</span>
-        {!pedido && <button type="button" className="aef-dash__btn aef-dash__btn--quiet" onClick={() => { setPedidoMsg(""); setPedido({ titulo: "", formato: "Post estático", prioridade: "media", prazo: "", descricao: "" }); }}>Pedir ao Marketing</button>}
       </div>
-      {pedido && (
-        <form className="aef-dash__pedido" onSubmit={enviarPedido}>
-          <label className="aef-dash__field">
-            <span>O que você precisa?</span>
-            <input value={pedido.titulo} maxLength={120} onChange={e => setPedido(p => ({ ...p, titulo: e.target.value }))} placeholder="Ex.: arte de convocação para o Sopão" />
-          </label>
-          <div className="aef-dash__pedido-row">
-            <label className="aef-dash__field">
-              <span>Formato</span>
-              <select value={pedido.formato} onChange={e => setPedido(p => ({ ...p, formato: e.target.value }))}>
-                {["Post estático", "Story", "Carrossel", "Vídeo", "Campanha", "Cobertura de ação", "Outro"].map(f => <option key={f}>{f}</option>)}
-              </select>
-            </label>
-            <label className="aef-dash__field">
-              <span>Prazo</span>
-              <input type="date" value={pedido.prazo} min={new Date().toLocaleDateString("sv-SE")} onChange={e => setPedido(p => ({ ...p, prazo: e.target.value }))} />
-            </label>
-          </div>
-          <label className="aef-dash__field">
-            <span>Detalhes (opcional)</span>
-            <textarea rows={2} value={pedido.descricao} onChange={e => setPedido(p => ({ ...p, descricao: e.target.value }))} />
-          </label>
-          <div className="aef-dash__pedido-row">
-            <button type="button" className="aef-dash__btn aef-dash__btn--quiet" onClick={() => setPedido(null)}>Cancelar</button>
-            <button type="submit" className="aef-dash__btn aef-dash__btn--primary">Enviar pedido</button>
-          </div>
-        </form>
-      )}
-      {pedidoMsg && <p className="aef-dash__hint" role="status">{pedidoMsg}</p>}
       {eventosMural.length === 0 && <p className="aef-dash__hint">Nada por aqui ainda. Ações, documentos, pedidos ao Marketing e inscrições do site aparecem no Mural.</p>}
-      <ul className={mobile ? "aef-dash__feed" : "aef-dash__feed aef-dash__feed--scroll"}>
+      <ul className="aef-dash__feed">
         {visiveis.map((ev) => {
           const cfg = MURAL_TIPOS[ev.tipo] || MURAL_TIPOS.doc;
           const clicavel = ev.tipo === "votacao" && VOTACAO_DETALHES[ev.id];
@@ -473,17 +432,77 @@ export function Mural({ mobile, user }) {
           );
         })}
       </ul>
-      {mobile && restantes > 0 && (
-        <button type="button" className="aef-dash__btn aef-dash__btn--quiet" onClick={() => setExpandido(true)}>
-          Ver mais {restantes} {restantes === 1 ? "atividade" : "atividades"}
-        </button>
-      )}
-      {mobile && expandido && (
-        <button type="button" className="aef-dash__btn aef-dash__btn--quiet aef-dash__btn--muted" onClick={() => setExpandido(false)}>
-          Mostrar menos
-        </button>
+      {(restantes > 0 || (expandido && eventosMural.length > 8)) && (
+        <div className="aef-dash__mural-more">
+          {restantes > 0
+            ? <button type="button" className="aef-dash__btn aef-dash__btn--quiet" onClick={() => setExpandido(true)}>Ver mais {restantes} {restantes === 1 ? "atividade" : "atividades"}</button>
+            : <button type="button" className="aef-dash__btn aef-dash__btn--quiet aef-dash__btn--muted" onClick={() => setExpandido(false)}>Mostrar menos</button>}
+        </div>
       )}
       {votacaoAberta && <ModalVotacao eventoId={votacaoAberta} onClose={() => setVotacaoAberta(null)} />}
+    </div>
+  );
+}
+
+// "Pedir ao Marketing": any sector asks Marketing for a piece, from the top of the dashboard.
+function PedidoMarketing({ user, onClose, onEnviado }) {
+  const [pedido, setPedido] = useState({ titulo: "", formato: "Post estático", prioridade: "media", prazo: "", descricao: "" });
+  const [pedidoMsg, setPedidoMsg] = useState("");
+  const [enviando, setEnviando] = useState(false);
+  useEffect(() => {
+    const fechar = e => { if (e.key === "Escape") onClose(); };
+    window.addEventListener("keydown", fechar);
+    return () => window.removeEventListener("keydown", fechar);
+  }, [onClose]);
+  const enviarPedido = async event => {
+    event.preventDefault();
+    if (!pedido.titulo.trim() || !pedido.prazo) { setPedidoMsg("Diga o que precisa e o prazo."); return; }
+    setEnviando(true);
+    try {
+      const nova = await criarDemanda({ ...pedido, setor: user?.department || user?.profileLabel || "" }, user);
+      onEnviado(nova);
+    } catch (e) {
+      setPedidoMsg(marketingErrorMessage(e));
+      setEnviando(false);
+    }
+  };
+  return (
+    <div className="aef-ops aef-ops__scrim" onClick={onClose}>
+      <div className="aef-ops__dialog" role="dialog" aria-modal="true" aria-labelledby="pedido-title" onClick={e => e.stopPropagation()}>
+        <div className="aef-ops__dialog-head" style={{ alignItems: "center" }}>
+          <h2 id="pedido-title" className="aef-ops__dialog-title">Pedir ao Marketing</h2>
+          <button type="button" className="aef-ops__btn aef-ops__btn--outline" onClick={onClose}>Fechar</button>
+        </div>
+        <div className="aef-ops__dialog-body">
+        <form className="aef-dash__pedido aef-dash__pedido--modal" onSubmit={enviarPedido}>
+          <label className="aef-dash__field">
+            <span>O que você precisa?</span>
+            <input value={pedido.titulo} maxLength={120} onChange={e => setPedido(p => ({ ...p, titulo: e.target.value }))} placeholder="Ex.: arte de convocação para o Sopão" autoFocus />
+          </label>
+          <div className="aef-dash__pedido-row">
+            <label className="aef-dash__field">
+              <span>Formato</span>
+              <select value={pedido.formato} onChange={e => setPedido(p => ({ ...p, formato: e.target.value }))}>
+                {["Post estático", "Story", "Carrossel", "Vídeo", "Campanha", "Cobertura de ação", "Outro"].map(f => <option key={f}>{f}</option>)}
+              </select>
+            </label>
+            <label className="aef-dash__field">
+              <span>Prazo</span>
+              <input type="date" value={pedido.prazo} min={new Date().toLocaleDateString("sv-SE")} onChange={e => setPedido(p => ({ ...p, prazo: e.target.value }))} />
+            </label>
+          </div>
+          <label className="aef-dash__field">
+            <span>Detalhes (opcional)</span>
+            <textarea rows={2} value={pedido.descricao} onChange={e => setPedido(p => ({ ...p, descricao: e.target.value }))} />
+          </label>
+          {pedidoMsg && <p className="aef-dash__hint" role="alert">{pedidoMsg}</p>}
+          <div className="aef-dash__pedido-row aef-dash__pedido-acoes">
+            <button type="button" className="aef-dash__btn aef-dash__btn--quiet" onClick={onClose}>Cancelar</button>
+            <button type="submit" className="aef-dash__btn aef-dash__btn--primary" disabled={enviando}>{enviando ? "Enviando…" : "Enviar pedido"}</button>
+          </div>
+        </form>
+        </div>
+      </div>
     </div>
   );
 }
@@ -678,6 +697,14 @@ export function Dashboard({ setActive, mobile, user }) {
   const [planosPendentes, setPlanosPendentes] = usePendencias(user);
   const docsVencendo = useDocsVencendo(user);
   const [notifAberta, setNotifAberta] = useState(false);
+  const [pedidoAberto, setPedidoAberto] = useState(false);
+  const [novaDemanda, setNovaDemanda] = useState(null);
+  const [pedidoAviso, setPedidoAviso] = useState("");
+  useEffect(() => {
+    if (!pedidoAviso) return undefined;
+    const t = setTimeout(() => setPedidoAviso(""), 5000);
+    return () => clearTimeout(t);
+  }, [pedidoAviso]);
   const totalNotif = planosPendentes.length + docsVencendo.length;
   useEffect(() => {
     let alive = true;
@@ -704,26 +731,32 @@ export function Dashboard({ setActive, mobile, user }) {
             <Icon name="bell" size={17} strokeWidth={2} />
             {totalNotif > 0 && <span className="aef-dash__bell-count" aria-hidden="true">{totalNotif > 9 ? "9+" : totalNotif}</span>}
           </button>
+          <button type="button" className="aef-dash__report-btn" onClick={() => { setPedidoAviso(""); setPedidoAberto(true); }}>
+            <Icon name="camera" size={15} /> <span><span className="aef-dash__long">Pedir ao </span>Marketing</span>
+          </button>
           <button type="button" className="aef-dash__report-btn" onClick={() => setRelatorio(true)}>
-            <Icon name="file" size={15} /> Relatório do setor
+            <Icon name="file" size={15} /> <span>Relatório<span className="aef-dash__long"> do setor</span></span>
           </button>
         </div>
       </header>
+      {pedidoAberto && <PedidoMarketing user={user} onClose={() => setPedidoAberto(false)} onEnviado={nova => { setPedidoAberto(false); setNovaDemanda(nova); setPedidoAviso(`Pedido enviado ao Marketing: ${nova.titulo}`); }} />}
+      {pedidoAviso && <p className="aef-dash__toast" role="status">{pedidoAviso}</p>}
       {notifAberta && <Notificacoes user={user} planos={planosPendentes} setPlanos={setPlanosPendentes} documentos={docsVencendo} onAbrirJuridico={() => { setNotifAberta(false); setActive("juridico"); }} onClose={() => setNotifAberta(false)} />}
       {relatorio && <RelatorioSetor user={user} onClose={() => setRelatorio(false)} />}
 
-      <div className={pode("financeiro") ? "aef-dash__top" : "aef-dash__top aef-dash__top--solo"}>
-        {pode("financeiro") && (
-          <section aria-label="Resumo financeiro">
-            <BalanceCard onClick={() => setActive("financeiro")} mobile={mobile} />
-          </section>
-        )}
-        <AcoesEmAndamento acoes={acoes} carregando={carregando} podeAbrir={pode("operacoes")} onOpen={abrirAcao} />
+      <div className="aef-dash__grid">
+        <div className="aef-dash__side">
+          {pode("financeiro") && (
+            <section aria-label="Resumo financeiro">
+              <BalanceCard onClick={() => setActive("financeiro")} mobile={mobile} />
+            </section>
+          )}
+          <AcoesEmAndamento acoes={acoes} carregando={carregando} podeAbrir={pode("operacoes")} onOpen={abrirAcao} />
+        </div>
+        <section className="aef-dash__main" aria-label="Mural de atividades">
+          <Mural novaDemanda={novaDemanda} />
+        </section>
       </div>
-
-      <section aria-label="Mural de atividades">
-        <Mural mobile={mobile} user={user} />
-      </section>
     </div>
   );
 }
