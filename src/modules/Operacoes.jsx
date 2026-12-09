@@ -14,6 +14,7 @@ import { Inventario } from "@/modules/Inventario";
 import { copiarTexto } from "@/lib/copiar";
 import "../operacoes.css";
 
+const semAcento = t => (t || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 // "Ana, Bruno +2" for the list rows
 const nomesCurtos = nomes => (!nomes?.length ? "" : nomes.length <= 2 ? nomes.map(n => n.split(" ")[0]).join(", ") : `${nomes.slice(0, 2).map(n => n.split(" ")[0]).join(", ")} +${nomes.length - 2}`);
 
@@ -878,6 +879,7 @@ export function Operacoes({ mobile, user }) {
   const [selected, setSelected] = useState(null);
   const [showNovaAcao, setShowNovaAcao] = useState(false);
   const NOVA = { nome: "", tipo: "Ceia de Natal", data: "", local: "", responsaveis: [] };
+  const [buscaResp, setBuscaResp] = useState("");
   const [novaAcao, setNovaAcao] = useState(NOVA);
   const [acoes, setAcoes] = useState([]);
   const [equipe, setEquipe] = useState([]);
@@ -1004,8 +1006,12 @@ export function Operacoes({ mobile, user }) {
               </div>
               <div className="aef-ops__field">
                 <span className="aef-ops__label" id="ops-nova-resp">Responsáveis <span className="aef-ops__hint" style={{ fontWeight: 400 }}>· {novaAcao.responsaveis.length ? `${novaAcao.responsaveis.length} escolhido${novaAcao.responsaveis.length > 1 ? "s" : ""}` : "pode definir depois"}</span></span>
+                {equipe.length > 8 && (
+                  <input className="aef-ops__input aef-ops__resp-busca" type="search" placeholder="Buscar pelo nome" aria-label="Buscar responsável"
+                    value={buscaResp} onChange={e => setBuscaResp(e.target.value)} />
+                )}
                 <div className="aef-ops__resp" role="group" aria-labelledby="ops-nova-resp">
-                  {equipe.map(m => {
+                  {[...equipe.filter(m => novaAcao.responsaveis.includes(m.id)), ...equipe.filter(m => !novaAcao.responsaveis.includes(m.id) && semAcento(m.nome).includes(semAcento(buscaResp.trim())))].map(m => {
                     const on = novaAcao.responsaveis.includes(m.id);
                     return (
                       <button key={m.id} type="button" className="aef-ops__resp-btn" aria-pressed={on}
