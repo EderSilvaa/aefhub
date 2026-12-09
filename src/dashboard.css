@@ -333,17 +333,17 @@ button.aef-dash__acao:focus-visible { outline: 2px solid var(--color-focus); out
 .aef-dash__side { display: grid; gap: var(--space-md); min-width: 0; }
 .aef-dash__side > section { display: grid; min-width: 0; }
 .aef-dash__main { min-width: 0; }
-/* two columns as soon as the dashboard (not the window) is wide enough: Mural left, finances and actions right */
+/* two columns as soon as the dashboard (not the window) is wide enough: Mural left, finances and actions left, Mural right */
 .aef-dash { container-type: inline-size; }
 @container (min-width: 640px) {
-  .aef-dash__grid { grid-template-columns: minmax(0, 3fr) minmax(260px, 2fr); }
-  .aef-dash__main { grid-column: 1; grid-row: 1; }
-  .aef-dash__side { grid-column: 2; grid-row: 1; position: sticky; top: var(--space-md); }
+  .aef-dash__grid { grid-template-columns: minmax(260px, 2fr) minmax(0, 3fr); }
+  .aef-dash__side { grid-column: 1; grid-row: 1; position: sticky; top: var(--space-md); }
+  .aef-dash__main { grid-column: 2; grid-row: 1; }
 }
 @media (min-width: 1100px) {
-  .aef-dash__grid { grid-template-columns: minmax(0, 7fr) minmax(0, 4fr); }
-  .aef-dash__main { grid-column: 1; grid-row: 1; }
-  .aef-dash__side { grid-column: 2; grid-row: 1; position: sticky; top: var(--space-md); }
+  .aef-dash__grid { grid-template-columns: minmax(0, 4fr) minmax(0, 7fr); }
+  .aef-dash__side { grid-column: 1; grid-row: 1; position: sticky; top: var(--space-md); }
+  .aef-dash__main { grid-column: 2; grid-row: 1; }
 }
 .aef-dash__mural-head { align-items: center; }
 .aef-dash__mural-more { display: flex; justify-content: center; padding: var(--space-sm) var(--space-lg) var(--space-md); border-top: var(--rule-hair) solid var(--color-rule); }
