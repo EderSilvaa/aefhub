@@ -3,13 +3,14 @@ import { RelatorioSetor } from "@/modules/RelatorioSetor";
 import { supabase } from "@/lib/supabase";
 import { Icon } from "@/components/Icon";
 import { criarDemanda, listDemandas, marketingErrorMessage, tempoRelativo } from "@/data/marketing";
-import { enviarDocumento, juridicoErrorMessage, listDocumentos } from "@/data/juridico";
+import { listDocumentos } from "@/data/juridico";
 import { listAcoes, listEquipe } from "@/data/acoes";
 import { useVoluntarios } from "@/data/VoluntariosContext";
 import { canAccessModule } from "@/lib/access";
 import { podeAvaliarPlano } from "@/data/planos";
 import { ParecerPlano } from "@/modules/PlanoAcao";
-import { C, FONT_BODY, FONT_DISPLAY } from "@/lib/theme";
+import { apurar, listVotacoes, meuVoto, possoVotar } from "@/data/votacoes";
+import { ModalVotacao, NovaVotacao, prazoVotacao } from "@/modules/Votacoes";
 import "../dashboard.css";
 
 // ─── DASHBOARD ────────────────────────────────────────────────────────────────
@@ -69,254 +70,13 @@ export const MURAL_TIPOS = {
   demanda_marketing: { icon: "camera", tone: "teal", label: "Marketing" },
 };
 
-export const MURAL_EVENTOS = [
-  { id: 1, tipo: "acao_iniciada", autor: "Flávia Souza", iniciais: "FS", texto: "deu início à ação", alvo: "Café de Rua", tempo: "há 12 min" },
-  { id: 2, tipo: "fotos", autor: "Eder Silva", iniciais: "ES", texto: "adicionou", alvo: "342 fotos ao Acervo", tempo: "há 1h" },
-  { id: 3, tipo: "votacao", autor: "Diretoria", iniciais: "DR", texto: "abriu votação:", alvo: "Aprovação do orçamento Maio/2026", tempo: "há 3h" },
-  { id: 4, tipo: "doc", autor: "Dr. Rafael Nunes", iniciais: "RN", texto: "subiu documento:", alvo: "Certidão Negativa Receita Federal", tempo: "há 5h" },
-  { id: 5, tipo: "voluntario", autor: "Ingrid Lima", iniciais: "IL", texto: "se cadastrou como voluntária em", alvo: "Alimentação", tempo: "ontem" },
-  { id: 6, tipo: "doacao", autor: "Doador anônimo", iniciais: "DA", texto: "fez uma doação de", alvo: "R$ 250,00", tempo: "ontem" },
-  { id: 7, tipo: "acao_concluida", autor: "Dr. Marcos Farias", iniciais: "MF", texto: "concluiu a ação", alvo: "Saúde — Guamá", tempo: "há 2 dias" },
-];
-
-export const VOTACAO_DETALHES = {
-  3: {
-    titulo: "Aprovação do orçamento Maio/2026",
-    descricao: "Orçamento mensal proposto pela Diretoria Financeira: R$ 14.820 distribuídos entre Operações (52%), Alimentação (28%), Marketing (12%) e Reserva (8%).",
-    aberta_em: "há 3h",
-    encerra_em: "em 21h",
-    diretores: [
-      { nome: "Flávia Souza", iniciais: "FS", voto: "sim" },
-      { nome: "Alan Costa", iniciais: "AC", voto: "sim" },
-      { nome: "Dra. Ana Paula", iniciais: "AP", voto: null },
-      { nome: "Eder Silva", iniciais: "ES", voto: null, ehVoce: true },
-    ],
-  },
-};
-
-export function gerarAtaVotacao(detalhes, diretores, votos) {
-  const total = diretores.length;
-  const aprovado = votos.sim > total / 2;
-  const dataAtual = new Date().toLocaleString("pt-BR", { dateStyle: "long", timeStyle: "short" });
-  const linhas = diretores.map(d => `<tr><td>${d.nome}</td><td>${d.voto === "sim" ? "Aprovou" : d.voto === "nao" ? "Reprovou" : d.voto === "abster" ? "Absteve-se" : "Não votou"}</td></tr>`).join("");
-  const html = `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8"><title>Ata — ${detalhes.titulo}</title><style>
-body{font-family:Georgia,serif;max-width:720px;margin:40px auto;padding:0 24px;color:#1D1D1F;line-height:1.6}
-h1{font-size:22px;border-bottom:2px solid #D70D16;padding-bottom:10px}
-h2{font-size:16px;margin-top:28px;color:#851811}
-.meta{background:#F5F5F7;padding:14px 18px;border-radius:8px;font-size:14px;margin:16px 0}
-table{width:100%;border-collapse:collapse;margin-top:8px}
-th,td{padding:10px 12px;border-bottom:1px solid #E8E8ED;text-align:left;font-size:14px}
-th{background:#F5F5F7;font-weight:700;font-size:12px;text-transform:uppercase;letter-spacing:0.5px}
-.resultado{padding:18px 22px;border-radius:10px;margin-top:18px;font-weight:600}
-.aprovado{background:rgba(34,197,94,0.10);color:#15803D;border:1px solid rgba(34,197,94,0.3)}
-.reprovado{background:rgba(215,13,22,0.08);color:#D70D16;border:1px solid rgba(215,13,22,0.3)}
-.assinatura{margin-top:40px;padding-top:20px;border-top:1px solid #E8E8ED;font-size:12px;color:#6E6E73}
-</style></head><body>
-<h1>Ata de Votação — Diretoria AEF</h1>
-<div class="meta"><b>Encerrada em:</b> ${dataAtual}<br/><b>Quórum:</b> ${total} diretores</div>
-<h2>Pauta</h2>
-<p><b>${detalhes.titulo}</b></p>
-<p>${detalhes.descricao}</p>
-<h2>Apuração</h2>
-<table><thead><tr><th>Diretor(a)</th><th>Voto</th></tr></thead><tbody>${linhas}</tbody></table>
-<h2>Resultado</h2>
-<div class="resultado ${aprovado ? "aprovado" : "reprovado"}">
-${aprovado ? "✓ APROVADO" : "✗ REPROVADO"} — ${votos.sim} aprovaram · ${votos.nao} reprovaram · ${votos.abster} abstiveram-se
-</div>
-<div class="assinatura">Documento gerado automaticamente pelo AEF Hub em ${dataAtual}. Esta ata constitui registro oficial da deliberação da Diretoria conforme Estatuto Social da Amor em Foco.</div>
-</body></html>`;
-  return "data:text/html;charset=utf-8;base64," + btoa(unescape(encodeURIComponent(html)));
-}
-
-export function ModalVotacao({ eventoId, onClose }) {
-  const detalhes = VOTACAO_DETALHES[eventoId];
-  const [diretores, setDiretores] = useState(() => {
-    try {
-      const stored = localStorage.getItem(`aef_votacao_${eventoId}`);
-      return stored ? JSON.parse(stored) : detalhes.diretores;
-    } catch { return detalhes.diretores; }
-  });
-  const [arquivada, setArquivada] = useState(() => {
-    try { return localStorage.getItem(`aef_votacao_${eventoId}_arquivada`) === "true"; } catch { return false; }
-  });
-
-  useEffect(() => {
-    try { localStorage.setItem(`aef_votacao_${eventoId}`, JSON.stringify(diretores)); } catch {}
-  }, [diretores, eventoId]);
-
-  const votar = (escolha) => {
-    setDiretores(prev => prev.map(d => d.ehVoce ? { ...d, voto: escolha } : d));
-  };
-
-  const [arquivando, setArquivando] = useState(false);
-  const arquivar = async () => {
-    // the minutes go to Documentos as an HTML document (gerarAtaVotacao returns a data URL)
-    const dataUrl = gerarAtaVotacao(detalhes, diretores, votos);
-    const html = decodeURIComponent(escape(atob(dataUrl.split(",")[1])));
-    const nome = `Ata Votação — ${detalhes.titulo}.html`;
-    setArquivando(true);
-    try {
-      await enviarDocumento(new File([html], nome, { type: "text/html" }), { categoria: "estatuto", responsavel: "Diretoria (gerado pelo Hub)", nome });
-      try { localStorage.setItem(`aef_votacao_${eventoId}_arquivada`, "true"); } catch { /* the flag only hides the button */ }
-      setArquivada(true);
-    } catch (e) {
-      alert("Erro ao arquivar: " + juridicoErrorMessage(e));
-    }
-    setArquivando(false);
-  };
-
-  const meuVoto = diretores.find(d => d.ehVoce)?.voto;
-  const votos = {
-    sim: diretores.filter(d => d.voto === "sim").length,
-    nao: diretores.filter(d => d.voto === "nao").length,
-    abster: diretores.filter(d => d.voto === "abster").length,
-  };
-  const totalVotaram = votos.sim + votos.nao + votos.abster;
-  const total = diretores.length;
-  const pctSim = total > 0 ? (votos.sim / total) * 100 : 0;
-  const pctNao = total > 0 ? (votos.nao / total) * 100 : 0;
-  const pctAbster = total > 0 ? (votos.abster / total) * 100 : 0;
-
-  const opcoes = [
-    { id: "sim", label: "Aprovar", cor: "#15803D", bg: "rgba(34,197,94,0.10)", borda: "rgba(34,197,94,0.4)" },
-    { id: "nao", label: "Reprovar", cor: C.red, bg: "rgba(215,13,22,0.08)", borda: "rgba(215,13,22,0.4)" },
-    { id: "abster", label: "Abster", cor: C.textSecondary, bg: C.bg, borda: C.border },
-  ];
-
-  return (
-    <div onClick={onClose} style={{
-      position: "fixed", inset: 0, background: "rgba(0,0,0,0.55)",
-      display: "flex", alignItems: "center", justifyContent: "center",
-      zIndex: 500, padding: 16,
-    }}>
-      <div onClick={(e) => e.stopPropagation()} style={{
-        background: C.white, borderRadius: 18, padding: 26,
-        width: "100%", maxWidth: 520, fontFamily: FONT_BODY,
-        maxHeight: "92vh", overflowY: "auto",
-      }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 14 }}>
-          <span style={{ fontSize: 10, fontWeight: 700, color: "#B45309", background: "rgba(245,158,11,0.14)", padding: "3px 8px", borderRadius: 10, letterSpacing: 0.5, textTransform: "uppercase" }}>
-            Votação aberta
-          </span>
-          <span style={{ fontSize: 11, color: C.textTertiary }}>encerra {detalhes.encerra_em}</span>
-        </div>
-
-        <h2 style={{ fontSize: 20, fontWeight: 700, color: C.text, letterSpacing: -0.4, margin: "0 0 8px", fontFamily: FONT_DISPLAY }}>{detalhes.titulo}</h2>
-        <p style={{ color: C.textSecondary, fontSize: 13.5, lineHeight: 1.5, margin: "0 0 22px" }}>{detalhes.descricao}</p>
-
-        {/* Barra de progresso */}
-        <div style={{ marginBottom: 22 }}>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
-            <span style={{ fontSize: 12, fontWeight: 600, color: C.textSecondary, textTransform: "uppercase", letterSpacing: 0.5 }}>Resultado parcial</span>
-            <span style={{ fontSize: 12, color: C.textTertiary }}>{totalVotaram} de {total} diretores</span>
-          </div>
-          <div style={{ display: "flex", height: 8, borderRadius: 4, overflow: "hidden", background: C.borderLight }}>
-            {pctSim > 0 && <div style={{ width: `${pctSim}%`, background: "#22C55E" }} />}
-            {pctNao > 0 && <div style={{ width: `${pctNao}%`, background: C.red }} />}
-            {pctAbster > 0 && <div style={{ width: `${pctAbster}%`, background: C.textTertiary }} />}
-          </div>
-          <div style={{ display: "flex", gap: 14, marginTop: 8, fontSize: 12, color: C.textSecondary }}>
-            <span><b style={{ color: "#15803D" }}>{votos.sim}</b> aprovar</span>
-            <span><b style={{ color: C.red }}>{votos.nao}</b> reprovar</span>
-            <span><b style={{ color: C.textSecondary }}>{votos.abster}</b> abster</span>
-          </div>
-        </div>
-
-        {/* Lista de diretores */}
-        <div style={{ marginBottom: 22 }}>
-          <div style={{ fontSize: 12, fontWeight: 600, color: C.textSecondary, textTransform: "uppercase", letterSpacing: 0.5, marginBottom: 10 }}>Diretoria</div>
-          <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-            {diretores.map(d => (
-              <div key={d.nome} style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                <div style={{ width: 30, height: 30, borderRadius: "50%", background: d.ehVoce ? C.red : C.borderLight, color: d.ehVoce ? C.white : C.textSecondary, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 11, fontWeight: 700, flexShrink: 0 }}>{d.iniciais}</div>
-                <span style={{ fontSize: 13, color: C.text, flex: 1, fontWeight: d.ehVoce ? 600 : 500 }}>{d.nome}{d.ehVoce && <span style={{ color: C.textTertiary, fontWeight: 400 }}> (você)</span>}</span>
-                {d.voto ? (
-                  <span style={{ fontSize: 11, fontWeight: 600, padding: "3px 9px", borderRadius: 10, color: d.voto === "sim" ? "#15803D" : d.voto === "nao" ? C.red : C.textSecondary, background: d.voto === "sim" ? "rgba(34,197,94,0.10)" : d.voto === "nao" ? "rgba(215,13,22,0.08)" : C.bg }}>
-                    {d.voto === "sim" ? "Aprovou" : d.voto === "nao" ? "Reprovou" : "Absteve"}
-                  </span>
-                ) : (
-                  <span style={{ fontSize: 11, color: C.textTertiary }}>aguardando</span>
-                )}
-              </div>
-            ))}
-          </div>
-        </div>
-
-        {/* Estado arquivado */}
-        {arquivada ? (
-          <div style={{ background: "rgba(34,197,94,0.08)", border: "1px solid rgba(34,197,94,0.25)", borderRadius: 10, padding: "14px 16px", marginBottom: 14 }}>
-            <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 4 }}>
-              <Icon name="check" size={16} color="#15803D" strokeWidth={2.5} />
-              <span style={{ fontSize: 13, fontWeight: 700, color: "#15803D" }}>Votação encerrada e arquivada</span>
-            </div>
-            <div style={{ fontSize: 12, color: C.textSecondary, marginLeft: 24 }}>
-              A ata foi salva em Documentos, na categoria <b>Estatuto & Atas</b>.
-            </div>
-          </div>
-        ) : (
-          <>
-            {/* Botões de voto */}
-            <div style={{ fontSize: 12, fontWeight: 600, color: C.textSecondary, textTransform: "uppercase", letterSpacing: 0.5, marginBottom: 10 }}>Seu voto</div>
-            <div style={{ display: "flex", gap: 8, marginBottom: 18 }}>
-              {opcoes.map(op => {
-                const ativo = meuVoto === op.id;
-                return (
-                  <button key={op.id} onClick={() => votar(op.id)} style={{
-                    flex: 1, padding: "12px 8px", borderRadius: 10,
-                    border: `1.5px solid ${ativo ? op.borda : C.border}`,
-                    background: ativo ? op.bg : C.white,
-                    color: ativo ? op.cor : C.textSecondary,
-                    fontSize: 13, fontWeight: 700, cursor: "pointer",
-                    fontFamily: FONT_BODY, transition: "all 0.15s",
-                  }}>
-                    {op.label}
-                  </button>
-                );
-              })}
-            </div>
-
-            {/* Encerrar e arquivar */}
-            <button
-              onClick={() => {
-                if (totalVotaram === 0) {
-                  alert("Nenhum voto registrado ainda.");
-                  return;
-                }
-                const msg = totalVotaram < total
-                  ? `Apenas ${totalVotaram} de ${total} diretores votaram. Encerrar mesmo assim e arquivar?`
-                  : "Encerrar votação e arquivar a ata em Documentos?";
-                if (confirm(msg)) arquivar();
-              }}
-              disabled={arquivando}
-              style={{
-                width: "100%", padding: "12px", marginBottom: 10,
-                background: C.red, color: C.white, border: "none", borderRadius: 10,
-                fontSize: 14, fontWeight: 700, cursor: "pointer",
-                display: "flex", alignItems: "center", justifyContent: "center", gap: 8,
-                boxShadow: "0 6px 16px rgba(215,13,22,0.22)",
-              }}>
-              <Icon name="shield" size={15} color={C.white} strokeWidth={2} />
-              {arquivando ? "Arquivando…" : "Encerrar e arquivar em Documentos"}
-            </button>
-          </>
-        )}
-
-        <button onClick={onClose} style={{
-          width: "100%", padding: "11px", background: C.white, color: C.textSecondary,
-          border: `1px solid ${C.border}`, borderRadius: 10, fontSize: 14, fontWeight: 600, cursor: "pointer",
-        }}>Fechar</button>
-      </div>
-    </div>
-  );
-}
-
 // "há 2h", "ontem"; older than a month shows the date
 const quandoFoi = iso => (Date.now() - new Date(iso).getTime() > 30 * 86400000
   ? new Date(iso).toLocaleDateString("pt-BR", { day: "numeric", month: "short", year: "numeric" })
   : tempoRelativo(iso));
 
 // What really happened, from the data each person can see: actions, documents, sign-ups from the site.
-function eventosReais({ acoes, documentos, voluntarios, nomeMembro }) {
+function eventosReais({ acoes, documentos, voluntarios, votacoes = [], nomeMembro }) {
   const hoje = new Date().toLocaleDateString("sv-SE");
   const eventos = [];
   for (const a of acoes) {
@@ -334,10 +94,15 @@ function eventosReais({ acoes, documentos, voluntarios, nomeMembro }) {
     if (v.origem !== "site" || !v.cadastradoEm) continue;
     eventos.push({ id: `vol-${v.id}`, tipo: "voluntario", autor: v.name, texto: "se inscreveu pelo site", alvo: v.interesseSite ? `para ${v.interesseSite}` : "como voluntário", quando: v.cadastradoEm });
   }
+  for (const v of votacoes) {
+    eventos.push({ id: `vot-${v.id}`, tipo: "votacao", autor: nomeMembro(v.criadaPor) || "Alguém", texto: "abriu votação:", alvo: v.titulo, quando: v.criadaEm, votacao: v });
+    const r = apurar(v);
+    if (r.encerrada) eventos.push({ id: `vot-fim-${v.id}`, tipo: "votacao", autor: "Votação encerrada", texto: r.aprovada ? "· aprovada:" : "· reprovada:", alvo: v.titulo, quando: v.encerradaEm || v.encerraEm, votacao: v });
+  }
   return eventos;
 }
 
-export function Mural({ novaDemanda }) {
+export function Mural({ novaDemanda, votacoes, user, onAbrirVotacao }) {
   const voluntarios = useVoluntarios();
   const [acoes, setAcoes] = useState([]);
   const [documentos, setDocumentos] = useState([]);
@@ -351,7 +116,6 @@ export function Mural({ novaDemanda }) {
   }, []);
   const nomeMembro = id => equipe.find(m => m.id === id)?.nome || "";
   const [expandido, setExpandido] = useState(false);
-  const [votacaoAberta, setVotacaoAberta] = useState(null);
   const [demandasMarketing, setDemandas] = useState([]);
   useEffect(() => {
     let alive = true;
@@ -388,12 +152,12 @@ export function Mural({ novaDemanda }) {
       quando: demanda.updatedAt,
     }, solicitacao];
   });
-  // newest first; the demo keeps its sample vote so the feature can be tried
-  const reais = [...atividadesMarketing, ...eventosReais({ acoes, documentos, voluntarios: supabase ? voluntarios : [], nomeMembro })]
+  // newest first
+  const reais = [...atividadesMarketing, ...eventosReais({ acoes, documentos, voluntarios: supabase ? voluntarios : [], votacoes, nomeMembro })]
     .map(ev => ({ ...ev, tempo: ev.quando ? quandoFoi(ev.quando) : ev.tempo }))
     .sort((a, b) => String(b.quando || "").localeCompare(String(a.quando || "")))
     .slice(0, 40);
-  const eventosMural = supabase ? reais : [...MURAL_EVENTOS.filter(ev => ev.tipo === "votacao"), ...reais];
+  const eventosMural = reais;
   const limite = expandido ? eventosMural.length : 8;
   const visiveis = eventosMural.slice(0, limite);
   const restantes = eventosMural.length - limite;
@@ -410,9 +174,10 @@ export function Mural({ novaDemanda }) {
       <ul className="aef-dash__feed">
         {visiveis.map((ev) => {
           const cfg = MURAL_TIPOS[ev.tipo] || MURAL_TIPOS.doc;
-          const clicavel = ev.tipo === "votacao" && VOTACAO_DETALHES[ev.id];
+          const clicavel = !!ev.votacao;
+          const falta = clicavel && !apurar(ev.votacao).encerrada && possoVotar(ev.votacao, user) && !meuVoto(ev.votacao, user);
           return (
-            <li key={ev.id} className="aef-dash__event" data-tone={cfg.tone} data-clickable={clicavel ? "true" : undefined} onClick={clicavel ? () => setVotacaoAberta(ev.id) : undefined}>
+            <li key={ev.id} className="aef-dash__event" data-tone={cfg.tone} data-clickable={clicavel ? "true" : undefined} onClick={clicavel ? () => onAbrirVotacao(ev.votacao.id) : undefined}>
               <span className="aef-dash__icon" aria-hidden="true"><Icon name={cfg.icon} size={18} strokeWidth={2} /></span>
               <div>
                 <p className="aef-dash__event-text">
@@ -424,8 +189,8 @@ export function Mural({ novaDemanda }) {
               </div>
               <div className="aef-dash__event-side">
                 <span className="aef-dash__event-time">{ev.tempo}</span>
-                {clicavel && (
-                  <button type="button" className="aef-dash__btn aef-dash__btn--vote" onClick={(e) => { e.stopPropagation(); setVotacaoAberta(ev.id); }}>Votar</button>
+                {falta && (
+                  <button type="button" className="aef-dash__btn aef-dash__btn--vote" onClick={(e) => { e.stopPropagation(); onAbrirVotacao(ev.votacao.id); }}>Votar</button>
                 )}
               </div>
             </li>
@@ -439,7 +204,6 @@ export function Mural({ novaDemanda }) {
             : <button type="button" className="aef-dash__btn aef-dash__btn--quiet aef-dash__btn--muted" onClick={() => setExpandido(false)}>Mostrar menos</button>}
         </div>
       )}
-      {votacaoAberta && <ModalVotacao eventoId={votacaoAberta} onClose={() => setVotacaoAberta(null)} />}
     </div>
   );
 }
@@ -546,7 +310,7 @@ function prazoDocumento(validade) {
   return { texto: dias === 1 ? "Vence amanhã" : `Vence em ${dias} dias`, vencido: false };
 }
 
-function Notificacoes({ user, planos, setPlanos, documentos = [], onAbrirJuridico, onClose }) {
+function Notificacoes({ user, planos, setPlanos, documentos = [], votacoes = [], onAbrirVotacao, onAbrirJuridico, onClose }) {
   const [avaliando, setAvaliando] = useState(null);
   const [aviso, setAviso] = useState("");
   useEffect(() => {
@@ -564,9 +328,25 @@ function Notificacoes({ user, planos, setPlanos, documentos = [], onAbrirJuridic
         </div>
         <div className="aef-ops__dialog-body">
         {aviso && <p className="aef-dash__notif-aviso" role="status">{aviso}</p>}
-        {planos.length === 0 && documentos.length === 0 && <p className="aef-dash__notif-empty">Nada esperando por você agora.</p>}
+        {votacoes.length > 0 && (
+          <section aria-labelledby="notif-votos" className="aef-dash__notif-sec">
+            <h3 id="notif-votos" className="aef-dash__notif-group">Votações esperando seu voto <span className="aef-dash__pending">{votacoes.length}</span></h3>
+            <ul className="aef-dash__planos-list">
+              {votacoes.map(v => (
+                <li key={v.id}>
+                  <div>
+                    <strong>{v.titulo}</strong>
+                    <span className="aef-dash__hint">{prazoVotacao(v).replace(/^e/, "E")}</span>
+                  </div>
+                  <button type="button" className="aef-dash__btn aef-dash__btn--primary" onClick={() => onAbrirVotacao(v.id)}>Votar</button>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+        {votacoes.length === 0 && planos.length === 0 && documentos.length === 0 && <p className="aef-dash__notif-empty">Nada esperando por você agora.</p>}
         {planos.length > 0 && (
-          <section aria-labelledby="notif-planos">
+          <section aria-labelledby="notif-planos" className="aef-dash__notif-sec">
             <h3 id="notif-planos" className="aef-dash__notif-group">Planos de Ação aguardando parecer <span className="aef-dash__pending">{planos.length}</span></h3>
             <ul className="aef-dash__planos-list">
               {planos.map(a => {
@@ -700,12 +480,27 @@ export function Dashboard({ setActive, mobile, user }) {
   const [pedidoAberto, setPedidoAberto] = useState(false);
   const [novaDemanda, setNovaDemanda] = useState(null);
   const [pedidoAviso, setPedidoAviso] = useState("");
+  const [criarAberto, setCriarAberto] = useState(false);
+  const [novaVotacao, setNovaVotacao] = useState(false);
+  const [votacoes, setVotacoes] = useState([]);
+  const [votacaoAberta, setVotacaoAberta] = useState(null);
+  const [equipe, setEquipe] = useState([]);
+  const carregarVotacoes = () => listVotacoes().then(setVotacoes).catch(() => {});
+  useEffect(() => {
+    carregarVotacoes();
+    listEquipe().then(setEquipe).catch(() => {});
+    const t = setInterval(carregarVotacoes, 60000); // new votes and closings show up without reloading
+    return () => clearInterval(t);
+  }, []);
+  const nomeMembro = id => equipe.find(m => Number(m.id) === Number(id))?.nome || "";
+  const votosPendentes = votacoes.filter(v => !apurar(v).encerrada && possoVotar(v, user) && !meuVoto(v, user));
+  const abrirVotacaoModal = id => { setNotifAberta(false); setVotacaoAberta(id); };
   useEffect(() => {
     if (!pedidoAviso) return undefined;
     const t = setTimeout(() => setPedidoAviso(""), 5000);
     return () => clearTimeout(t);
   }, [pedidoAviso]);
-  const totalNotif = planosPendentes.length + docsVencendo.length;
+  const totalNotif = planosPendentes.length + docsVencendo.length + votosPendentes.length;
   useEffect(() => {
     let alive = true;
     listAcoes().then(rows => { if (alive) setAcoes(rows); }).catch(() => {}).finally(() => { if (alive) setCarregando(false); });
@@ -731,17 +526,36 @@ export function Dashboard({ setActive, mobile, user }) {
             <Icon name="bell" size={17} strokeWidth={2} />
             {totalNotif > 0 && <span className="aef-dash__bell-count" aria-hidden="true">{totalNotif > 9 ? "9+" : totalNotif}</span>}
           </button>
-          <button type="button" className="aef-dash__report-btn" onClick={() => { setPedidoAviso(""); setPedidoAberto(true); }}>
-            <Icon name="camera" size={15} /> <span><span className="aef-dash__long">Pedir ao </span>Marketing</span>
-          </button>
+          <div className="aef-dash__criar">
+            <button type="button" className="aef-dash__report-btn" aria-haspopup="menu" aria-expanded={criarAberto} onClick={() => setCriarAberto(o => !o)}>
+              <Icon name="plus" size={15} strokeWidth={2} /> Criar
+            </button>
+            {criarAberto && (
+              <>
+                <div className="aef-dash__criar-fundo" onClick={() => setCriarAberto(false)} />
+                <div className="aef-dash__criar-menu" role="menu">
+                  <button type="button" role="menuitem" onClick={() => { setCriarAberto(false); setNovaVotacao(true); }}>
+                    <Icon name="shield" size={16} strokeWidth={2} /><span><strong>Abrir votação</strong><small>Os membros votam pelo Hub</small></span>
+                  </button>
+                  <button type="button" role="menuitem" onClick={() => { setCriarAberto(false); setPedidoAviso(""); setPedidoAberto(true); }}>
+                    <Icon name="camera" size={16} strokeWidth={2} /><span><strong>Pedir ao Marketing</strong><small>Arte, post, vídeo, cobertura</small></span>
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
           <button type="button" className="aef-dash__report-btn" onClick={() => setRelatorio(true)}>
             <Icon name="file" size={15} /> <span>Relatório<span className="aef-dash__long"> do setor</span></span>
           </button>
         </div>
       </header>
       {pedidoAberto && <PedidoMarketing user={user} onClose={() => setPedidoAberto(false)} onEnviado={nova => { setPedidoAberto(false); setNovaDemanda(nova); setPedidoAviso(`Pedido enviado ao Marketing: ${nova.titulo}`); }} />}
+      {novaVotacao && <NovaVotacao user={user} onClose={() => setNovaVotacao(false)} onAberta={titulo => { setNovaVotacao(false); carregarVotacoes(); setPedidoAviso(`Votação aberta: ${titulo}. Quem vota já foi avisado no sino.`); }} />}
+      {votacaoAberta && votacoes.find(v => v.id === votacaoAberta) && (
+        <ModalVotacao votacao={votacoes.find(v => v.id === votacaoAberta)} user={user} nomeMembro={nomeMembro} onClose={() => setVotacaoAberta(null)} onMudou={carregarVotacoes} />
+      )}
       {pedidoAviso && <p className="aef-dash__toast" role="status">{pedidoAviso}</p>}
-      {notifAberta && <Notificacoes user={user} planos={planosPendentes} setPlanos={setPlanosPendentes} documentos={docsVencendo} onAbrirJuridico={() => { setNotifAberta(false); setActive("juridico"); }} onClose={() => setNotifAberta(false)} />}
+      {notifAberta && <Notificacoes user={user} planos={planosPendentes} setPlanos={setPlanosPendentes} documentos={docsVencendo} votacoes={votosPendentes} onAbrirVotacao={abrirVotacaoModal} onAbrirJuridico={() => { setNotifAberta(false); setActive("juridico"); }} onClose={() => setNotifAberta(false)} />}
       {relatorio && <RelatorioSetor user={user} onClose={() => setRelatorio(false)} />}
 
       <div className="aef-dash__grid">
@@ -754,7 +568,7 @@ export function Dashboard({ setActive, mobile, user }) {
           <AcoesEmAndamento acoes={acoes} carregando={carregando} podeAbrir={pode("operacoes")} onOpen={abrirAcao} />
         </div>
         <section className="aef-dash__main" aria-label="Mural de atividades">
-          <Mural novaDemanda={novaDemanda} />
+          <Mural novaDemanda={novaDemanda} votacoes={votacoes} user={user} onAbrirVotacao={setVotacaoAberta} />
         </section>
       </div>
     </div>
