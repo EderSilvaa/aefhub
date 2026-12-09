@@ -12,7 +12,7 @@ export const PERGUNTAS_PLANO = [
   { id: "objetivo", texto: "Qual o objetivo da ação?", tipo: "longo", obrigatoria: true },
   { id: "publico", texto: "Quem será atendido?", tipo: "texto", obrigatoria: true, dica: "Ex.: pessoas em situação de rua do centro de Belém" },
   { id: "beneficiarios", texto: "Quantas pessoas, mais ou menos?", tipo: "numero", obrigatoria: true },
-  { id: "equipe", texto: "Equipe prevista e a função de cada um", tipo: "longo", obrigatoria: true, dica: "Uma pessoa por linha. Ex.: Ana: cozinha · Bruno: transporte" },
+  { id: "equipe", texto: "Equipe prevista e a função de cada um (opcional)", tipo: "longo", obrigatoria: false, dica: "Uma pessoa por linha. Ex.: Ana: cozinha · Bruno: transporte" },
   { id: "logistica", texto: "Logística e materiais necessários", tipo: "longo", obrigatoria: true, dica: "Transporte, estrutura, alimentos, kits…" },
   { id: "orcamento", texto: "Orçamento estimado (R$)", tipo: "dinheiro", obrigatoria: true },
   { id: "fontes", texto: "De onde vem o recurso?", tipo: "varias", opcoes: ["Caixa da AEF", "Doações", "Patrocínio", "Parceiro"], obrigatoria: true },
