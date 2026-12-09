@@ -926,3 +926,10 @@ button.aef-insc__drop { font-size: var(--text-sm); font-weight: 600; color: var(
 .aef-eq__chegou { display: inline-flex; align-items: center; gap: 4px; min-height: 34px; padding: 0 12px; border: 1.5px solid var(--color-rule-strong); border-radius: 999px; background: var(--color-surface); color: var(--color-muted); font: inherit; font-size: var(--text-xs); font-weight: 700; white-space: nowrap; cursor: pointer; }
 .aef-eq__chegou[aria-pressed="true"] { border-color: #1fa855; background: #1fa855; color: #fff; }
 .aef-eq__pessoa[data-chegou] .aef-eq__avatar { box-shadow: 0 0 0 2px #1fa855; }
+
+/* Inventário no Supabase */
+.aef-inv__erro { display: flex; align-items: center; justify-content: space-between; gap: var(--space-sm); flex-wrap: wrap; }
+.aef-inv__importar { display: grid; gap: 6px; margin-bottom: var(--space-sm); }
+.aef-inv__importar p { margin: 0; font-size: var(--text-sm); }
+.aef-inv__importar .aef-ops__btn { justify-self: start; }
+.aef-inv__salvando { position: fixed; right: 12px; bottom: 76px; z-index: 50; margin: 0; padding: 6px 12px; border-radius: 999px; background: var(--color-ink); color: #fff; font-size: var(--text-xs); }

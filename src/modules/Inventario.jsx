@@ -1,12 +1,12 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Icon } from "@/components/Icon";
 import { marketingDateKey } from "@/data/marketing";
-import { readRHStore } from "@/data/rh";
+import { carregarInventario, esquecerInventarioDoAparelho, INV_STORAGE_KEY as CHAVE_INV, inventarioDemo, inventarioDoAparelho, inventarioErro, salvarMudancas } from "@/data/inventario";
 import { useVoluntarios } from "@/data/VoluntariosContext";
 import { DEMO_USERS, getInitials } from "@/lib/access";
 
 // ─── INVENTÁRIO ───────────────────────────────────────────────────────────────
-export const INV_STORAGE_KEY = "aef_ops_inventario_v2";
+export const INV_STORAGE_KEY = CHAVE_INV;
 export const INV_PARADO_DIAS = 30;
 export const INV_VENCE_DIAS = 7;
 export const INV_CATEGORIAS = ["Cozinha", "Estrutura", "Som e luz", "Descartáveis", "Limpeza e EPI", "Outro"];
@@ -461,8 +461,48 @@ export function InvDetalhe({ item, onClose, onTransferir, onSaida, onTriar, onEs
 
 export function Inventario({ user, acoes = [] }) {
   const volunteers = useVoluntarios();
-  const [itens, setItens] = useState(() => readRHStore(INV_STORAGE_KEY, INV_SEED));
-  useEffect(() => { try { localStorage.setItem(INV_STORAGE_KEY, JSON.stringify(itens)); } catch {} }, [itens]);
+  const [itens, setItens] = useState([]);
+  const [carregado, setCarregado] = useState(false);
+  const [erroInv, setErroInv] = useState("");
+  const [salvando, setSalvando] = useState(false);
+  // the list as it is in Supabase: every change is compared to it and only the difference is saved
+  const salvo = useRef(null);
+  const [doAparelho, setDoAparelho] = useState([]);
+
+  const carregar = () => {
+    setErroInv("");
+    carregarInventario(INV_SEED)
+      .then(lista => {
+        salvo.current = lista;
+        setItens(lista);
+        setCarregado(true);
+        if (!inventarioDemo && lista.length === 0) setDoAparelho(inventarioDoAparelho());
+      })
+      .catch(error => { setErroInv(inventarioErro(error)); setCarregado(true); });
+  };
+  useEffect(carregar, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (!carregado || salvo.current === null || salvo.current === itens) return;
+    const antes = salvo.current;
+    salvo.current = itens;
+    setSalvando(true);
+    salvarMudancas(antes, itens)
+      .then(() => { setErroInv(""); setSalvando(false); })
+      .catch(error => {
+        // puts back what is really saved, so the screen doesn't show something that didn't stick
+        salvo.current = antes;
+        setItens(antes);
+        setErroInv(inventarioErro(error));
+        setSalvando(false);
+      });
+  }, [itens, carregado]);
+
+  const trazerDoAparelho = () => {
+    setItens(doAparelho);
+    setDoAparelho([]);
+    esquecerInventarioDoAparelho();
+  };
   const [vista, setVista] = useState("pessoas");
   const [busca, setBusca] = useState("");
   const [soAtencao, setSoAtencao] = useState(false);
@@ -547,8 +587,24 @@ export function Inventario({ user, acoes = [] }) {
     </>
   );
 
+  if (!carregado) return <p className="aef-ops__hint" role="status">Carregando o inventário…</p>;
+
   return (
     <div className="aef-inv">
+      {erroInv && (
+        <div className="aef-ops__error aef-inv__erro" role="alert">
+          <span>{erroInv}</span>
+          <button type="button" className="aef-ops__link-btn" onClick={carregar}>Tentar de novo</button>
+        </div>
+      )}
+      {doAparelho.length > 0 && (
+        <div className="aef-ops__note aef-inv__importar">
+          <strong>Este celular tem {doAparelho.length} {doAparelho.length === 1 ? "item" : "itens"} do inventário antigo.</strong>
+          <p>Antes o inventário ficava só no aparelho. Leve para o Hub para todo mundo de Operações ver a mesma lista.</p>
+          <button type="button" className="aef-ops__btn aef-ops__btn--primary" onClick={trazerDoAparelho}>Levar para o Hub</button>
+        </div>
+      )}
+      {salvando && <p className="aef-inv__salvando" role="status">Salvando…</p>}
       <dl className="aef-ops__panel aef-inv__nums">
         <div><dt>Patrimônio</dt><dd>{figuras[0].value}</dd></div>
         <div><dt>Consumíveis</dt><dd>{figuras[1].value}</dd></div>
