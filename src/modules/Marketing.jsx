@@ -279,6 +279,27 @@ export function Marketing({ mobile, user }) {
     setTimeout(() => protectionEditorRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 120);
   };
 
+  // Step 2 (style, margin, manual fix). Computer: beside the photo. Phone: right under the photo, where the thumb is.
+  const opcoesProtecao = onde => (
+    <div className={`aef-mkt__step aef-mkt__opcoes aef-mkt__opcoes--${onde}`}>
+      <h3 className="aef-mkt__step-title" id={`mkt-mask-style-${onde}`}>2. Escolha a proteção</h3>
+      <div className="aef-mkt__segments" role="group" aria-labelledby={`mkt-mask-style-${onde}`}>
+        {[["blur", "Desfoque"], ["aef", "Elemento AEF"], ["silhouette", "Silhueta"]].map(([id, label]) => (
+          <button key={id} type="button" className="aef-mkt__segment" aria-pressed={maskStyle === id} onClick={() => { setMaskStyle(id); setReviewConfirmed(false); }}>{label}</button>
+        ))}
+      </div>
+
+      <label className="aef-mkt__field" htmlFor={`mkt-mask-padding-${onde}`}>
+        <span className="aef-mkt__range-head"><span>Margem da máscara</span><span>{maskPadding}%</span></span>
+        <input id={`mkt-mask-padding-${onde}`} className="aef-mkt__range" type="range" min="0" max="45" value={maskPadding} onChange={event => { setMaskPadding(Number(event.target.value)); setReviewConfirmed(false); }} />
+      </label>
+
+      <p className="aef-mkt__tip">
+        <strong>Faltou algum rosto?</strong> Arraste o dedo (ou o mouse) sobre ele na foto. Para tirar uma máscara errada, toque nela na lista de máscaras.
+      </p>
+    </div>
+  );
+
   const drawProtectedCanvas = async () => {
     if (!fotoSelecionada || !protectionCanvasRef.current) return;
     try {
@@ -705,7 +726,7 @@ export function Marketing({ mobile, user }) {
           <section className="aef-mkt__panel aef-mkt__intro">
             <div className="aef-mkt__intro-main">
               <span className="aef-mkt__intro-icon" aria-hidden="true"><Icon name="shield" size={18} /></span>
-              <div><h3 className="aef-mkt__h3">Processamento seguro no navegador</h3><p className="aef-mkt__hint">O MediaPipe detecta rostos localmente. A equipe revisa todas as máscaras antes de gerar uma nova versão.</p></div>
+              <div><h3 className="aef-mkt__h3">Processamento seguro no navegador</h3><p className="aef-mkt__hint">O MediaPipe detecta rostos localmente. A equipe revisa todas as máscaras antes de gerar uma nova versão.</p><p className="aef-mkt__intro-curto">A foto é processada no seu aparelho e você revisa as máscaras antes de salvar.</p></div>
             </div>
             <span className="aef-mkt__intro-note">Modelo local e revisão humana</span>
           </section>
@@ -718,7 +739,7 @@ export function Marketing({ mobile, user }) {
                 <div className="aef-mkt__step-head">
                   <h3 className="aef-mkt__step-title">1. Escolha a imagem</h3>
                   <div className="aef-mkt__upload">
-                    <label htmlFor="protection-image-upload" className="aef-mkt__btn aef-mkt__btn--outline"><span aria-hidden="true"><Icon name="upload" size={13} /></span> Selecionar do computador</label>
+                    <label htmlFor="protection-image-upload" className="aef-mkt__btn aef-mkt__btn--outline"><span aria-hidden="true"><Icon name="upload" size={13} /></span> Enviar foto do aparelho</label>
                     <input id="protection-image-upload" type="file" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" onChange={event => { const file = event.target.files?.[0]; event.target.value = ""; handleProtectionUpload(file); }} />
                   </div>
                 </div>
@@ -734,30 +755,14 @@ export function Marketing({ mobile, user }) {
                   <button type="button" className="aef-mkt__btn aef-mkt__btn--outline aef-mkt__btn--block" onClick={() => setTab("acervo")}><span aria-hidden="true"><Icon name="camera" size={13} /></span> Escolher uma foto do Acervo</button>
                 )}
                 <div className="aef-mkt__drop-hint" aria-live="polite">
-                  {mascarando ? "Processando a foto selecionada…" : fotoSelecionada?.acao === "Upload local" ? `Selecionada: ${fotoSelecionada.nome}` : "Ou arraste aqui uma imagem JPG, PNG ou WebP"}
+                  {mascarando ? "Processando a foto selecionada…" : fotoSelecionada?.acao === "Upload local" ? `Selecionada: ${fotoSelecionada.nome}` : window.matchMedia?.("(pointer: coarse)").matches ? "" : "Ou arraste aqui uma imagem JPG, PNG ou WebP"}
                 </div>
               </div>
 
-              <div className="aef-mkt__step">
-                <h3 className="aef-mkt__step-title" id="mkt-mask-style">2. Escolha a proteção</h3>
-                <div className="aef-mkt__segments" role="group" aria-labelledby="mkt-mask-style">
-                  {[["blur","Desfoque"], ["aef","Elemento AEF"], ["silhouette","Silhueta"]].map(([id, label]) => (
-                    <button key={id} type="button" className="aef-mkt__segment" aria-pressed={maskStyle === id} onClick={() => { setMaskStyle(id); setReviewConfirmed(false); }}>{label}</button>
-                  ))}
-                </div>
-
-                <label className="aef-mkt__field" htmlFor="mkt-mask-padding">
-                  <span className="aef-mkt__range-head"><span>Margem da máscara</span><span>{maskPadding}%</span></span>
-                  <input id="mkt-mask-padding" className="aef-mkt__range" type="range" min="0" max="45" value={maskPadding} onChange={event => { setMaskPadding(Number(event.target.value)); setReviewConfirmed(false); }} />
-                </label>
-
-                <p className="aef-mkt__tip">
-                  <strong>Correção manual:</strong> arraste sobre qualquer rosto que o detector não encontrou. Remova máscaras incorretas na lista ao lado.
-                </p>
-              </div>
+              {opcoesProtecao("lado")}
             </div>
 
-            <div ref={protectionEditorRef} className="aef-mkt__panel aef-mkt__editor">
+            <div ref={protectionEditorRef} className="aef-mkt__panel aef-mkt__editor" data-vazio={!mascVisible ? "true" : undefined}>
               {!mascVisible ? (
                 <div className="aef-mkt__editor-empty">
                   <span aria-hidden="true"><Icon name="shield" size={22} /></span>
@@ -771,7 +776,7 @@ export function Marketing({ mobile, user }) {
                       <div className="aef-mkt__item-title">{fotoSelecionada?.nome}</div>
                       <div className="aef-mkt__hint" aria-live="polite">{manualDrawing ? "Solte para adicionar a máscara" : protectionNotice}</div>
                     </div>
-                    <span className="aef-mkt__tone-text" data-tone={faceBoxes.length ? "green" : "amber"}>{faceBoxes.length} máscara(s)</span>
+                    <span className="aef-mkt__tone-text" data-tone={faceBoxes.length ? "green" : "amber"}>{faceBoxes.length} {faceBoxes.length === 1 ? "máscara" : "máscaras"}</span>
                   </div>
 
                   <div className="aef-mkt__stage" data-busy={mascarando ? "true" : undefined}>
@@ -793,6 +798,8 @@ export function Marketing({ mobile, user }) {
                       ))}
                     </div>
                   )}
+
+                  {opcoesProtecao("foto")}
 
                   {!mascarando && (
                     <>

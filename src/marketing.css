@@ -463,3 +463,31 @@
   .aef-mkt__cal-dia .aef-mkt__cal-remove { width: 32px; height: 32px; }
 }
 .aef-mkt__cal-post-quem { font-weight: 700; color: var(--color-ink); }
+
+/* Proteção no celular (uma coluna): opções embaixo da foto, sem espaço vazio antes de escolher */
+.aef-mkt__intro-curto { display: none; }
+.aef-mkt__opcoes--foto { display: none; margin-top: var(--space-md); padding-top: var(--space-md); border-top: var(--rule-hair) solid var(--color-rule); }
+@media (max-width: 999px) {
+  .aef-mkt__opcoes--lado { display: none; }
+  .aef-mkt__opcoes--foto { display: grid; }
+  .aef-mkt__editor[data-vazio="true"] { display: none; }
+  .aef-mkt__final .aef-mkt__btn--primary { order: -1; min-height: 48px; }
+}
+@media (max-width: 40rem) {
+  /* the four tabs fit the screen */
+  .aef-mkt__tabs { gap: 0; }
+  .aef-mkt__tab { flex: 1 1 0; flex-direction: column; justify-content: center; gap: 2px; min-height: 52px; padding: 4px 2px; font-size: var(--text-xs); }
+  .aef-mkt__tab::after { inset-inline: 10%; }
+  /* the intro is one short line */
+  .aef-mkt__intro { padding-block: var(--space-sm); margin-bottom: var(--space-sm); }
+  .aef-mkt__intro .aef-mkt__h3, .aef-mkt__intro .aef-mkt__hint, .aef-mkt__intro-note { display: none; }
+  .aef-mkt__intro-curto { display: block; margin: 0; font-size: var(--text-sm); color: var(--color-ink-2); line-height: 1.45; }
+  .aef-mkt__intro-main { align-items: center; }
+  .aef-mkt__intro-icon { margin-top: 0; }
+  .aef-mkt__upload .aef-mkt__btn { width: 100%; justify-content: center; min-height: 44px; }
+  .aef-mkt__step-head { flex-wrap: wrap; }
+  .aef-mkt__upload { width: 100%; }
+}
+@media (max-width: 40rem) { .aef-mkt__drop-hint:not(:empty) { font-size: var(--text-xs); } .aef-mkt__steps[data-arrastar] .aef-mkt__drop-hint { display: none; } }
+.aef-mkt__editor-head .aef-mkt__tone-text { white-space: nowrap; }
+@media (max-width: 40rem) { .aef-mkt__segment { white-space: nowrap; padding-inline: 4px; font-size: var(--text-xs); } }
