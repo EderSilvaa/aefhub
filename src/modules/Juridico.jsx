@@ -56,6 +56,9 @@ function Juridico({ mobile, user }) {
   const [enviando, setEnviando] = useState("");
   const [salvando, setSalvando] = useState(false);
   const [mostrarHistorico, setMostrarHistorico] = useState(false);
+  const [situacao, setSituacao] = useState("todas"); // todas | vencidos | vencendo | ler
+  const [filtrosAbertos, setFiltrosAbertos] = useState(false);
+  const [maisDe, setMaisDe] = useState(null); // phone: the document whose extra actions are open
   const versaoInput = useRef(null);
   const [versaoDe, setVersaoDe] = useState(null);
   const [editErro, setEditErro] = useState("");
@@ -98,9 +101,13 @@ function Juridico({ mobile, user }) {
   const vigentes = docs.filter(d => d.vigente);
   const pendentesParaMim = vigentes.filter(d => d.obrigatorio && !minhaLeitura(d.id)?.confirmadoEm);
 
+  const situacaoDe = d => (d.vigente ? statusValidade(d.validade)?.tipo : null);
   const filtrados = docs.filter(d => {
     if (!mostrarHistorico && !d.vigente) return false;
     if (filtro !== "todos" && d.categoria !== filtro) return false;
+    if (situacao === "vencidos" && situacaoDe(d) !== "vencido") return false;
+    if (situacao === "vencendo" && situacaoDe(d) !== "vencendo") return false;
+    if (situacao === "ler" && !pendentesParaMim.includes(d)) return false;
     if (busca && !semAcento(d.nome).includes(semAcento(busca.trim()))) return false;
     return true;
   });
@@ -111,6 +118,29 @@ function Juridico({ mobile, user }) {
     .filter(x => x.status && x.status.tipo !== "ok");
   const vencidos = alertas.filter(a => a.status.tipo === "vencido").length;
   const vencendo = alertas.filter(a => a.status.tipo === "vencendo").length;
+
+  // Same filter as RH: search + "Filtros" button opening a sheet, chosen filters shown as removable pills
+  const SITUACOES = [["vencidos", "Vencidos"], ["vencendo", "Vencendo em 30 dias"], ["ler", "Para eu ler"]];
+  const antigas = docs.filter(d => !d.vigente).length;
+  const gruposFiltro = [
+    { titulo: "Situação", opcoes: SITUACOES, ativo: v => situacao === v, escolher: v => setSituacao(prev => (prev === v ? "todas" : v)) },
+    { titulo: "Categoria", opcoes: JURIDICO_CATEGORIAS.map(c => [c.id, c.label]), ativo: v => filtro === v, escolher: v => setFiltro(prev => (prev === v ? "todos" : v)) },
+    antigas > 0 && { titulo: "Versões", opcoes: [["antigas", `Incluir versões antigas (${antigas})`]], ativo: () => mostrarHistorico, escolher: () => setMostrarHistorico(v => !v) },
+  ].filter(Boolean);
+  const ativos = [
+    situacao !== "todas" && { key: "s", label: SITUACOES.find(([v]) => v === situacao)?.[1], tirar: () => setSituacao("todas") },
+    filtro !== "todos" && { key: "c", label: catLabel(filtro), tirar: () => setFiltro("todos") },
+    mostrarHistorico && { key: "h", label: "Com versões antigas", tirar: () => setMostrarHistorico(false) },
+  ].filter(Boolean);
+  const limparFiltros = () => { setSituacao("todas"); setFiltro("todos"); setMostrarHistorico(false); };
+  const filtrando = ativos.length > 0 || busca.trim();
+  const verSituacao = v => { setSituacao(prev => (prev === v ? "todas" : v)); setMostrarHistorico(false); };
+  useEffect(() => {
+    if (!filtrosAbertos && !maisDe) return undefined;
+    const esc = e => { if (e.key === "Escape") { setFiltrosAbertos(false); setMaisDe(null); } };
+    document.addEventListener("keydown", esc);
+    return () => document.removeEventListener("keydown", esc);
+  }, [filtrosAbertos, maisDe]);
 
   const handleFiles = async (files) => {
     setUploadError("");
@@ -248,27 +278,89 @@ function Juridico({ mobile, user }) {
       )}
 
       <ul className="aef-jur__figures">
-        <li className="aef-jur__figure"><span className="aef-jur__figure-label">Vigentes</span><span className="aef-jur__figure-value">{vigentes.length}</span></li>
-        <li className="aef-jur__figure" data-tone={vencidos ? "red" : undefined}><span className="aef-jur__figure-label">Vencidos</span><span className="aef-jur__figure-value">{vencidos}</span></li>
-        <li className="aef-jur__figure" data-tone={vencendo ? "amber" : undefined}><span className="aef-jur__figure-label">Vencendo (30d)</span><span className="aef-jur__figure-value">{vencendo}</span></li>
-        <li className="aef-jur__figure" data-tone={pendentesParaMim.length ? "amber" : undefined}><span className="aef-jur__figure-label">Para eu ler</span><span className="aef-jur__figure-value">{pendentesParaMim.length}</span></li>
+        {[
+          ["todas", "Vigentes", vigentes.length, undefined],
+          ["vencidos", "Vencidos", vencidos, vencidos ? "red" : undefined],
+          ["vencendo", "Vencendo", vencendo, vencendo ? "amber" : undefined],
+          ["ler", "Para eu ler", pendentesParaMim.length, pendentesParaMim.length ? "amber" : undefined],
+        ].map(([id, label, n, tom]) => (
+          <li key={id} className="aef-jur__figure" data-tone={tom}>
+            <button type="button" className="aef-jur__figure-btn" aria-pressed={id !== "todas" ? situacao === id : undefined} onClick={() => (id === "todas" ? limparFiltros() : verSituacao(id))} title={id === "todas" ? "Mostrar todos" : `Mostrar só: ${label}`}>
+              <span className="aef-jur__figure-label">{label}{id === "vencendo" && <span className="aef-jur__figure-extra"> (30d)</span>}</span>
+              <span className="aef-jur__figure-value">{n}</span>
+            </button>
+          </li>
+        ))}
       </ul>
 
-      <div className="aef-jur__panel aef-jur__toolbar">
+      <div className="aef-jur__busca">
         <div className="aef-jur__search">
           <span className="aef-jur__search-icon" aria-hidden="true"><Icon name="search" size={16} /></span>
           <input className="aef-jur__input" type="search" aria-label="Buscar documento" value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar documento…" />
         </div>
-        <div className="aef-jur__chips" role="group" aria-label="Filtrar por categoria">
-          {[{ id: "todos", label: "Todos" }, ...JURIDICO_CATEGORIAS].map(cat => (
-            <button key={cat.id} type="button" className="aef-jur__chip" aria-pressed={filtro === cat.id} onClick={() => setFiltro(cat.id)}>{cat.label}</button>
+        <button type="button" className="aef-jur__btn aef-jur__btn--outline aef-jur__filtros-btn" aria-expanded={filtrosAbertos} onClick={() => setFiltrosAbertos(true)}>
+          <Icon name="filter" size={15} /> Filtros{ativos.length > 0 && <span className="aef-jur__filtros-conta">{ativos.length}</span>}
+        </button>
+      </div>
+      {ativos.length > 0 && (
+        <div className="aef-jur__ativos" aria-label="Filtros ativos">
+          {ativos.map(a => (
+            <button key={a.key} type="button" className="aef-jur__ativo" aria-label={`Tirar filtro ${a.label}`} onClick={a.tirar}>{a.label} <span aria-hidden="true">×</span></button>
           ))}
         </div>
-        <label className="aef-jur__check">
-          <input type="checkbox" checked={mostrarHistorico} onChange={(e) => setMostrarHistorico(e.target.checked)} />
-          Mostrar versões antigas ({docs.filter(d => !d.vigente).length})
-        </label>
-      </div>
+      )}
+      {filtrosAbertos && (
+        <div className="aef-jur__sheet-scrim" onClick={() => setFiltrosAbertos(false)}>
+          <div className="aef-jur__sheet" role="dialog" aria-modal="true" aria-labelledby="jur-filtros-t" onClick={e => e.stopPropagation()}>
+            <div className="aef-jur__sheet-head">
+              <h2 id="jur-filtros-t" className="aef-jur__h2">Filtros</h2>
+              <button type="button" className="aef-jur__btn aef-jur__btn--ghost" onClick={() => setFiltrosAbertos(false)}>Fechar</button>
+            </div>
+            <div className="aef-jur__sheet-body">
+              {gruposFiltro.map(g => (
+                <fieldset key={g.titulo} className="aef-jur__filtro-grupo">
+                  <legend>{g.titulo}</legend>
+                  <div className="aef-jur__chips">
+                    {g.opcoes.map(([value, label]) => <button key={value} type="button" className="aef-jur__chip" aria-pressed={g.ativo(value)} onClick={() => g.escolher(value)}>{label}</button>)}
+                  </div>
+                </fieldset>
+              ))}
+            </div>
+            <div className="aef-jur__sheet-foot">
+              <button type="button" className="aef-jur__btn aef-jur__btn--outline" disabled={!ativos.length} onClick={limparFiltros}>Limpar</button>
+              <button type="button" className="aef-jur__btn aef-jur__btn--primary" onClick={() => setFiltrosAbertos(false)}>Mostrar {filtrados.length}</button>
+            </div>
+          </div>
+        </div>
+      )}
+      {!carregando && (
+        <div className="aef-jur__results" aria-live="polite">
+          <span>{filtrando ? `${filtrados.length} de ${vigentes.length + (mostrarHistorico ? antigas : 0)} documentos` : `${filtrados.length} ${filtrados.length === 1 ? "documento" : "documentos"}`}</span>
+          {filtrando && <button type="button" className="aef-jur__btn aef-jur__btn--ghost" onClick={() => { limparFiltros(); setBusca(""); }}>Limpar filtros</button>}
+        </div>
+      )}
+
+      {maisDe && (
+        <div className="aef-jur__sheet-scrim" onClick={() => setMaisDe(null)}>
+          <div className="aef-jur__sheet" role="dialog" aria-modal="true" aria-labelledby="jur-mais-t" onClick={e => e.stopPropagation()}>
+            <div className="aef-jur__sheet-head">
+              <h2 id="jur-mais-t" className="aef-jur__h2 aef-jur__sheet-titulo">{maisDe.nome}</h2>
+              <button type="button" className="aef-jur__btn aef-jur__btn--ghost" onClick={() => setMaisDe(null)}>Fechar</button>
+            </div>
+            <div className="aef-jur__sheet-body aef-jur__mais-lista">
+              {podeEditar(maisDe, user) && (
+                <button type="button" className="aef-jur__mais-item" onClick={() => { const d = maisDe; setMaisDe(null); setEditErro(""); setEditing(d); }}><Icon name="settings" size={17} /> Editar informações</button>
+              )}
+              {podeEditar(maisDe, user) && maisDe.vigente && (
+                <button type="button" className="aef-jur__mais-item" disabled={!!enviando} onClick={() => { const d = maisDe; setMaisDe(null); escolherNovaVersao(d); }}><Icon name="upload" size={17} /> Enviar nova versão</button>
+              )}
+              {podeApagar(user) && (
+                <button type="button" className="aef-jur__mais-item" data-perigo="true" onClick={() => { const d = maisDe; setMaisDe(null); removerDoc(d); }}><Icon name="trash" size={17} /> Apagar documento</button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
 
       {erro && <p className="aef-jur__error" role="alert" style={{ marginBottom: "var(--space-md)" }}>{erro}</p>}
       {enviando && !upload && <p className="aef-jur__desc" role="status" style={{ marginBottom: "var(--space-md)" }}>{enviando}</p>}
@@ -300,7 +392,7 @@ function Juridico({ mobile, user }) {
                   <li key={doc.id} className="aef-jur__doc" data-historic={historico ? "true" : undefined}>
                     <div className="aef-jur__doc-main">
                       <div className="aef-jur__doc-name">
-                        <span>{doc.nome}</span>
+                        <button type="button" className="aef-jur__doc-open" onClick={() => visualizar(doc)}>{doc.nome}</button>
                         {historico && <span className="aef-jur__tag">Versão antiga</span>}
                         {doc.restrito && <span className="aef-jur__tag" data-tone="red">Restrito</span>}
                         {doc.obrigatorio && !historico && <span className="aef-jur__tag" data-tone="amber">Leitura obrigatória</span>}
@@ -327,6 +419,13 @@ function Juridico({ mobile, user }) {
                     <span className="aef-jur__cell">{validade}</span>
                     <span className="aef-jur__cell">{doc.data}</span>
                     <span className="aef-jur__cell">{doc.responsavel}</span>
+                    <div className="aef-jur__acoes-cel">
+                      <button type="button" className="aef-jur__btn aef-jur__btn--outline" onClick={() => visualizar(doc)}><Icon name="eye" size={15} /> Ver</button>
+                      <button type="button" className="aef-jur__btn aef-jur__btn--outline" onClick={() => baixarDoc(doc)}><Icon name="download" size={15} /> Baixar</button>
+                      {(editavel || podeApagar(user)) && (
+                        <button type="button" className="aef-jur__btn aef-jur__btn--outline aef-jur__mais" aria-label={"Mais opções de " + doc.nome} onClick={() => setMaisDe(doc)}><span aria-hidden="true">•••</span></button>
+                      )}
+                    </div>
                     <div className="aef-jur__actions">
                       {editavel && (
                         <button type="button" className="aef-jur__icon-btn" title="Editar" aria-label={"Editar " + doc.nome} onClick={() => { setEditErro(""); setEditing(doc); }}>

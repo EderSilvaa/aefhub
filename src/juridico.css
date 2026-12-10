@@ -319,3 +319,71 @@
   .aef-jur__viewer-bar > .aef-jur__btn--outline { min-height: 44px; }
   .aef-jur__viewer-bar > .aef-jur__tag { flex: 1 1 auto; }
 }
+
+/* Busca + Filtros (mesmo modelo do RH) */
+.aef-jur__btn--ghost { background: transparent; color: var(--color-accent-strong); border-color: transparent; padding-inline: var(--space-xs); }
+.aef-jur__btn--ghost:hover { text-decoration: underline; }
+.aef-jur__busca { display: flex; gap: var(--space-xs); align-items: stretch; margin-bottom: var(--space-sm); }
+.aef-jur__busca .aef-jur__search { flex: 1; min-width: 0; }
+.aef-jur__busca .aef-jur__input { height: 44px; }
+.aef-jur__filtros-btn { flex: none; display: inline-flex; align-items: center; gap: 6px; min-height: 44px; }
+.aef-jur__filtros-conta { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px; background: var(--color-accent); color: #fff; font-size: 12px; font-weight: 700; }
+.aef-jur__ativos { display: flex; flex-wrap: wrap; gap: var(--space-2xs); margin-bottom: var(--space-sm); }
+.aef-jur__ativo { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 var(--space-sm); border: 0; border-radius: var(--radius-pill); background: var(--color-accent-wash); color: var(--color-accent-strong); font: inherit; font-size: var(--text-sm); font-weight: 600; cursor: pointer; }
+.aef-jur__ativo span { font-size: 16px; line-height: 1; }
+.aef-jur__results { display: flex; align-items: center; justify-content: space-between; gap: var(--space-sm); min-height: 32px; margin-bottom: var(--space-xs); font-size: var(--text-sm); color: var(--color-muted); }
+.aef-jur__sheet-scrim { position: fixed; inset: 0; z-index: calc(var(--z-modal, 100) + 40); display: grid; place-items: center; padding: var(--space-md); background: rgba(0,0,0,.45); }
+.aef-jur__sheet { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; width: min(560px, 100%); max-height: min(640px, 90vh); border-radius: var(--radius-card); background: var(--color-surface); box-shadow: 0 20px 50px rgba(0,0,0,.25); overflow: hidden; }
+.aef-jur__sheet-head, .aef-jur__sheet-foot { display: flex; align-items: center; justify-content: space-between; gap: var(--space-sm); padding: var(--space-md) var(--space-lg); }
+.aef-jur__sheet-head { border-bottom: var(--rule-hair) solid var(--color-rule); }
+.aef-jur__sheet-titulo { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-md); }
+.aef-jur__sheet-foot { border-top: var(--rule-hair) solid var(--color-rule); }
+.aef-jur__sheet-foot .aef-jur__btn { flex: 1; min-height: 44px; justify-content: center; }
+.aef-jur__sheet-body { overflow-y: auto; padding: var(--space-md) var(--space-lg); display: grid; gap: var(--space-lg); align-content: start; }
+.aef-jur__filtro-grupo { margin: 0; padding: 0; border: 0; min-width: 0; }
+.aef-jur__filtro-grupo legend { padding: 0; margin-bottom: var(--space-xs); font-size: var(--text-sm); font-weight: 700; color: var(--color-ink); }
+.aef-jur__filtro-grupo .aef-jur__chip { min-height: 40px; }
+@media (max-width: 40rem) {
+  .aef-jur__sheet-scrim { place-items: end stretch; padding: 0; }
+  .aef-jur__sheet { width: 100%; max-height: 85vh; border-radius: var(--radius-card) var(--radius-card) 0 0; }
+  .aef-jur__sheet-head, .aef-jur__sheet-foot, .aef-jur__sheet-body { padding-inline: var(--space-md); }
+}
+
+/* Números viram atalhos de filtro */
+.aef-jur__figure { padding: 0; }
+.aef-jur__figure-btn { display: flex; flex-direction: column; gap: var(--space-3xs); width: 100%; height: 100%; padding: var(--space-md) var(--space-lg); border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; transition: background-color var(--dur-micro) var(--ease-out); }
+.aef-jur__figure-btn:hover { background: var(--color-paper-2); }
+.aef-jur__figure-btn:focus-visible { outline: 2px solid var(--color-focus); outline-offset: -2px; }
+.aef-jur__figure-btn[aria-pressed="true"] { background: var(--color-accent-wash); box-shadow: inset 0 -3px 0 var(--color-accent); }
+
+/* Nome do documento abre o documento */
+.aef-jur__doc-open { padding: 0; border: 0; background: none; color: inherit; font: inherit; font-weight: 600; text-align: left; cursor: pointer; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.aef-jur__doc-open:hover { color: var(--color-accent-strong); text-decoration: underline; }
+.aef-jur__doc-open:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+
+/* Celular e tela média: Ver, Baixar e ••• com nome; ícones só no computador */
+.aef-jur__acoes-cel { display: flex; gap: var(--space-xs); grid-column: 1 / -1; margin-top: var(--space-2xs); }
+.aef-jur__acoes-cel .aef-jur__btn { flex: 1; min-height: 40px; justify-content: center; gap: 6px; }
+.aef-jur__acoes-cel .aef-jur__mais { flex: 0 0 48px; padding: 0; letter-spacing: 1px; }
+.aef-jur__doc > .aef-jur__actions { display: none; }
+@media (min-width: 1000px) {
+  .aef-jur__acoes-cel { display: none; }
+  .aef-jur__doc > .aef-jur__actions { display: flex; }
+}
+.aef-jur__mais-lista { gap: 0; padding-block: var(--space-xs); }
+.aef-jur__mais-item { display: flex; align-items: center; gap: var(--space-sm); width: 100%; min-height: 52px; padding: 0 var(--space-xs); border: 0; border-bottom: var(--rule-hair) solid var(--color-rule); background: none; color: var(--color-ink); font: inherit; font-size: var(--text-md); font-weight: 500; text-align: left; cursor: pointer; }
+.aef-jur__mais-item:last-child { border-bottom: 0; }
+.aef-jur__mais-item:hover { background: var(--color-paper-2); }
+.aef-jur__mais-item[data-perigo="true"] { color: var(--color-tone-red); }
+.aef-jur__mais-item:disabled { opacity: .5; cursor: not-allowed; }
+
+@media (max-width: 40rem) {
+  /* os quatro números numa linha só */
+  .aef-jur__figures { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .aef-jur__figure-btn { padding: var(--space-xs) var(--space-2xs); align-items: center; text-align: center; gap: 0; }
+  .aef-jur__figure-label { font-size: 11px; line-height: 1.25; order: 2; }
+  .aef-jur__figure-extra { display: none; }
+  .aef-jur__figure-value { font-size: var(--text-xl); }
+  .aef-jur__head .aef-jur__btn--primary { min-height: 48px; }
+  .aef-jur__doc { padding-block: var(--space-md); }
+}
