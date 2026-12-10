@@ -305,3 +305,5 @@ button.aef-prof__avatar:hover .aef-prof__photo-badge { transform: scale(1.1); }
 .aef-foto__zoom input { flex: 1; accent-color: var(--color-accent); min-height: 32px; }
 .aef-foto__acoes { display: flex; gap: var(--space-sm); width: 100%; }
 .aef-foto__acoes .aef-prof__btn { flex: 1; min-height: 44px; }
+.aef-prof__foot { display: flex; flex-wrap: wrap; gap: var(--space-xs); justify-content: space-between; }
+.aef-prof__instalar { color: var(--color-accent-strong); }

@@ -4,6 +4,7 @@ import { atualizarMeuContato, definirEntrada, desdeLabel, removerMinhaFoto, temp
 import { supabase } from "@/lib/supabase";
 import { FeedbackDialog } from "@/modules/AcaoEquipe";
 import { Icon } from "@/components/Icon";
+import { BotaoInstalar } from "@/pwa/AppInstalavel";
 import "../profile.css";
 import { ChapeuAniversario } from "@/components/ChapeuAniversario";
 import { AjustarFoto } from "@/components/AjustarFoto";
@@ -396,6 +397,7 @@ export function Profile({ user, onClose, onLogout, onUpdateUser }) {
         </div>
 
         <footer className="aef-prof__foot">
+          <BotaoInstalar className="aef-prof__logout aef-prof__instalar" />
           <button type="button" className="aef-prof__logout" onClick={onLogout}>
             <Icon name="logout" size={16} /> Sair da conta
           </button>

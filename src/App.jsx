@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useState } from "react";
+import { AvisoNovaVersao, CartaoInstalar } from "@/pwa/AppInstalavel";
 import { Card, CardContent } from "@/components/ui/card";
 import { Icon } from "@/components/Icon";
 import { AccessNotice, BottomNav, Sidebar } from "@/components/Navigation";
@@ -318,9 +319,11 @@ export default function App() {
           </header>
         )}
         <AccessNotice message={accessNotice} />
+        {active === "dashboard" && <CartaoInstalar />}
         <Fragment key={`${active}-${navKey}`}>{renderModule()}</Fragment>
       </main>
       {mobile && <BottomNav active={active} setActive={handleSetActive} navItems={allowedNavItems} />}
+      <AvisoNovaVersao />
     </div>
     </VoluntariosProvider>
   );

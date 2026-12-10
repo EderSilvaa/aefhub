@@ -4,6 +4,9 @@ import App from './App.jsx'
 import { InscricaoPublica } from './modules/InscricaoPublica.jsx'
 import { AvaliacaoPublica } from './modules/AvaliacaoPublica.jsx'
 import './index.css'
+import { registrarServiceWorker } from './pwa/pwa.js'
+
+registrarServiceWorker()
 
 // /inscricao/<action id> is the public sign-up page: no login, nothing else of the app.
 const inscricao = window.location.pathname.match(/^\/inscricao\/([\w-]+)\/?$/)
