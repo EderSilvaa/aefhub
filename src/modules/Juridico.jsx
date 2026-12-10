@@ -3,7 +3,7 @@ import { Icon } from "@/components/Icon";
 import { listEquipe } from "@/data/acoes";
 import {
   atualizarDocumento, definirUsuarioDemo, enviarDocumento, JURIDICO_CATEGORIAS, juridicoErrorMessage, linkDocumento,
-  listDocumentos, listLeituras, MAX_BYTES, novaVersao, podeApagar, podeEditar, registrarLeitura, removerDocumento, veRestritos,
+  fixarDocumento, listDocumentos, listLeituras, MAX_BYTES, novaVersao, ordemDosDocumentos, podeApagar, podeEditar, podeFixar, registrarLeitura, removerDocumento, veRestritos,
 } from "@/data/juridico";
 import { getInitials } from "@/lib/access";
 import "../juridico.css";
@@ -174,7 +174,7 @@ function Juridico({ mobile, user }) {
     setEnviando(`Enviando nova versão de ${doc.nome}…`);
     try {
       const { nova, antiga } = await novaVersao(doc, file);
-      setDocs(prev => [nova, ...prev.map(d => (d.id === antiga.id ? antiga : d))]);
+      setDocs(prev => [nova, ...prev.map(d => (d.id === antiga.id ? antiga : d))].sort(ordemDosDocumentos));
     } catch (e) {
       setErro(juridicoErrorMessage(e));
     }
@@ -221,6 +221,16 @@ function Juridico({ mobile, user }) {
       setViewing(v => (v && v.id === doc.id ? { ...v, url } : v));
     } catch (e) {
       setViewing(null);
+      setErro(juridicoErrorMessage(e));
+    }
+  };
+
+  const alternarFixado = async (doc) => {
+    setErro("");
+    try {
+      const fixadoEm = await fixarDocumento(doc.id, !doc.fixadoEm);
+      setDocs(prev => prev.map(d => (d.id === doc.id ? { ...d, fixadoEm } : d)).sort(ordemDosDocumentos));
+    } catch (e) {
       setErro(juridicoErrorMessage(e));
     }
   };
@@ -348,6 +358,9 @@ function Juridico({ mobile, user }) {
               <button type="button" className="aef-jur__btn aef-jur__btn--ghost" onClick={() => setMaisDe(null)}>Fechar</button>
             </div>
             <div className="aef-jur__sheet-body aef-jur__mais-lista">
+              {podeFixar(user) && maisDe.vigente && (
+                <button type="button" className="aef-jur__mais-item" onClick={() => { const d = maisDe; setMaisDe(null); alternarFixado(d); }}><Icon name="pin" size={17} /> {maisDe.fixadoEm ? "Desafixar do topo" : "Fixar no topo"}</button>
+              )}
               {podeEditar(maisDe, user) && (
                 <button type="button" className="aef-jur__mais-item" onClick={() => { const d = maisDe; setMaisDe(null); setEditErro(""); setEditing(d); }}><Icon name="settings" size={17} /> Editar informações</button>
               )}
@@ -389,10 +402,11 @@ function Juridico({ mobile, user }) {
                 const confirmaram = lidas.filter(l => l.confirmadoEm).length;
                 const editavel = podeEditar(doc, user);
                 return (
-                  <li key={doc.id} className="aef-jur__doc" data-historic={historico ? "true" : undefined}>
+                  <li key={doc.id} className="aef-jur__doc" data-historic={historico ? "true" : undefined} data-fixado={doc.fixadoEm && !historico ? "true" : undefined}>
                     <div className="aef-jur__doc-main">
                       <div className="aef-jur__doc-name">
                         <button type="button" className="aef-jur__doc-open" onClick={() => visualizar(doc)}>{doc.nome}</button>
+                        {doc.fixadoEm && !historico && <span className="aef-jur__tag aef-jur__tag--fixado" data-tone="red"><Icon name="pin" size={11} /> Fixado</span>}
                         {historico && <span className="aef-jur__tag">Versão antiga</span>}
                         {doc.restrito && <span className="aef-jur__tag" data-tone="red">Restrito</span>}
                         {doc.obrigatorio && !historico && <span className="aef-jur__tag" data-tone="amber">Leitura obrigatória</span>}
@@ -422,7 +436,7 @@ function Juridico({ mobile, user }) {
                     <div className="aef-jur__acoes-cel">
                       <button type="button" className="aef-jur__btn aef-jur__btn--outline" onClick={() => visualizar(doc)}><Icon name="eye" size={15} /> Ver</button>
                       <button type="button" className="aef-jur__btn aef-jur__btn--outline" onClick={() => baixarDoc(doc)}><Icon name="download" size={15} /> Baixar</button>
-                      {(editavel || podeApagar(user)) && (
+                      {(editavel || podeApagar(user) || (podeFixar(user) && !historico)) && (
                         <button type="button" className="aef-jur__btn aef-jur__btn--outline aef-jur__mais" aria-label={"Mais opções de " + doc.nome} onClick={() => setMaisDe(doc)}><span aria-hidden="true">•••</span></button>
                       )}
                     </div>
@@ -430,6 +444,11 @@ function Juridico({ mobile, user }) {
                       {editavel && (
                         <button type="button" className="aef-jur__icon-btn" title="Editar" aria-label={"Editar " + doc.nome} onClick={() => { setEditErro(""); setEditing(doc); }}>
                           <Icon name="settings" size={15} />
+                        </button>
+                      )}
+                      {podeFixar(user) && !historico && (
+                        <button type="button" className="aef-jur__icon-btn" data-ativo={doc.fixadoEm ? "true" : undefined} aria-pressed={!!doc.fixadoEm} title={doc.fixadoEm ? "Desafixar do topo" : "Fixar no topo"} aria-label={(doc.fixadoEm ? "Desafixar " : "Fixar ") + doc.nome} onClick={() => alternarFixado(doc)}>
+                          <Icon name="pin" size={15} />
                         </button>
                       )}
                       <button type="button" className="aef-jur__icon-btn" title="Visualizar" aria-label={"Visualizar " + doc.nome} onClick={() => visualizar(doc)}>

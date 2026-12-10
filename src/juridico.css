@@ -174,7 +174,7 @@
 .aef-jur__sub-validity { display: inline; }
 
 @media (min-width: 1000px) {
-  .aef-jur__cols, .aef-jur__doc { grid-template-columns: minmax(0, 2.6fr) minmax(0, 1.3fr) minmax(0, 1fr) 6rem minmax(0, 1fr) 9.75rem; align-items: center; }
+  .aef-jur__cols, .aef-jur__doc { grid-template-columns: minmax(0, 2.6fr) minmax(0, 1.3fr) minmax(0, 1fr) 6rem minmax(0, 1fr) 11.75rem; align-items: center; }
   .aef-jur__cols { display: grid; }
   .aef-jur__cell { display: block; }
   .aef-jur__actions { grid-column: auto; }
@@ -387,3 +387,8 @@
   .aef-jur__head .aef-jur__btn--primary { min-height: 48px; }
   .aef-jur__doc { padding-block: var(--space-md); }
 }
+
+/* Documento fixado: no topo, com marca vermelha */
+.aef-jur__doc[data-fixado="true"] { box-shadow: inset 3px 0 0 var(--color-accent); background: color-mix(in oklab, var(--color-accent) 4%, var(--color-surface)); }
+.aef-jur__tag--fixado { display: inline-flex; align-items: center; gap: 3px; }
+.aef-jur__icon-btn[data-ativo="true"] { color: var(--color-accent-strong); background: var(--color-accent-wash); }

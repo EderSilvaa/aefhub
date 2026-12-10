@@ -33,6 +33,10 @@ export const gestorDocumentos = user => ["super_admin", "juridico"].includes(use
 export const veRestritos = user => ["super_admin", "diretoria", "juridico"].includes(user?.profileId);
 export const podeEditar = (doc, user) => gestorDocumentos(user) || (doc.enviadoPor != null && doc.enviadoPor === user?.id);
 export const podeApagar = user => gestorDocumentos(user);
+export const podeFixar = user => ["super_admin", "diretoria", "juridico"].includes(user?.profileId);
+// Fixed documents first (latest pin on top), then the newest
+export const ordemDosDocumentos = (a, b) =>
+  (b.vigente && b.fixadoEm ? b.fixadoEm : "").localeCompare(a.vigente && a.fixadoEm ? a.fixadoEm : "") || (b.enviadoEm || "").localeCompare(a.enviadoEm || "");
 
 // ─── Demo store ──────────────────────────────────────────────────────────────
 const isoEmDias = n => { const d = new Date(); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); };
@@ -66,6 +70,7 @@ const fromRow = row => ({
   vigente: row.vigente !== false,
   restrito: !!row.restrito,
   obrigatorio: !!row.obrigatorio,
+  fixadoEm: row.fixado_em || null,
   versaoDe: row.versao_de || null,
   origem: row.origem || "upload",
   acaoId: row.acao_id || null,
@@ -85,11 +90,24 @@ const fromRow = row => ({
 export async function listDocumentos() {
   if (demo) {
     return readLS(DEMO_KEY, DEMO_SEED).filter(r => !r.restrito || veRestritos(demoUser)).map(fromRow)
-      .sort((a, b) => (b.enviadoEm || "").localeCompare(a.enviadoEm || ""));
+      .sort(ordemDosDocumentos);
   }
   const { data, error } = await supabase.from("documentos").select("*").order("enviado_em", { ascending: false });
   if (error) throw error;
-  return data.map(fromRow);
+  return data.map(fromRow).sort(ordemDosDocumentos);
+}
+
+// Pin or unpin for everyone (Super Admin, Diretoria, Jurídico). Returns the pin time or null.
+export async function fixarDocumento(id, fixar) {
+  if (demo) {
+    if (!podeFixar(demoUser)) throw new Error("Só a Diretoria e o Jurídico fixam documentos.");
+    const quando = fixar ? new Date().toISOString() : null;
+    writeLS(DEMO_KEY, readLS(DEMO_KEY, DEMO_SEED).map(r => (r.id === id ? { ...r, fixado_em: quando } : r)));
+    return quando;
+  }
+  const { data, error } = await supabase.rpc("fixar_documento", { doc_id: id, fixar });
+  if (error) throw error;
+  return data || null;
 }
 
 // Keeps the original name for people; the stored path only uses safe characters.
@@ -109,6 +127,7 @@ export async function enviarDocumento(file, extra = {}) {
     nome, categoria: extra.categoria || "outros", responsavel: extra.responsavel || null, restrito: !!extra.restrito,
     obrigatorio: !!extra.obrigatorio, validade: extra.validade || null, versao_de: extra.versaoDe || null,
     origem: extra.origem || "upload", acao_id: extra.acaoId || null, dados: extra.dados || null,
+    ...(extra.fixadoEm ? { fixado_em: extra.fixadoEm } : {}),
     tipo: file.type || null, tamanho: file.size,
   };
   if (demo) {
@@ -131,16 +150,17 @@ export async function enviarDocumento(file, extra = {}) {
 export async function novaVersao(doc, file) {
   const nova = await enviarDocumento(file, {
     nome: file.name, categoria: doc.categoria, responsavel: doc.responsavel, restrito: doc.restrito, obrigatorio: doc.obrigatorio,
-    validade: doc.validade, versaoDe: doc.id, origem: doc.origem, acaoId: doc.acaoId,
+    validade: doc.validade, versaoDe: doc.id, origem: doc.origem, acaoId: doc.acaoId, fixadoEm: doc.fixadoEm, // a pinned document stays pinned
   });
-  const antiga = await atualizarDocumento(doc.id, { ...doc, vigente: false });
+  const antiga = await atualizarDocumento(doc.id, { ...doc, vigente: false, desafixar: !!doc.fixadoEm });
   return { nova, antiga };
 }
 
-export async function atualizarDocumento(id, { categoria, validade, responsavel, vigente, restrito, obrigatorio }) {
+export async function atualizarDocumento(id, { categoria, validade, responsavel, vigente, restrito, obrigatorio, desafixar = false }) {
   const fields = {
     categoria, validade: validade || null, responsavel: responsavel?.trim() || null, vigente: vigente !== false,
     restrito: !!restrito, obrigatorio: !!obrigatorio,
+    ...(desafixar ? { fixado_em: null } : {}),
   };
   if (demo) {
     const rows = readLS(DEMO_KEY, DEMO_SEED).map(r => (r.id === id ? { ...r, ...fields, atualizado_por: demoUser?.id ?? null, atualizado_em: new Date().toISOString() } : r));
@@ -202,6 +222,7 @@ export async function registrarLeitura(documentoId, membroId, { confirmar = fals
 
 export function juridicoErrorMessage(error) {
   if (error) console.error("[documentos]", error);
+  if (error?.code === "PGRST202" || /fixado_em/.test(error?.message || "")) return "Para fixar documentos falta rodar o arquivo 032_documento_fixado.sql no Supabase.";
   if (["42P01", "PGRST205", "42703", "PGRST204"].includes(error?.code) || /bucket not found/i.test(error?.message || "")) {
     return "O banco está desatualizado: falta rodar o arquivo 010_documentos.sql no Supabase.";
   }
