@@ -612,14 +612,20 @@ export function Dashboard({ setActive, mobile, user }) {
   const [relatorio, setRelatorio] = useState(false);
   const [planosPendentes, setPlanosPendentes] = usePendencias(user);
   const docsVencendo = useDocsVencendo(user);
-  const [notifAberta, setNotifAberta] = useState(false);
+  // a tapped notification: /?abrir=sino opens the bell, /?abrir=votacao&id=… opens that vote
+  const pedidoUrl = (() => {
+    const b = new URLSearchParams(window.location.search);
+    return { abrir: b.get("abrir"), id: b.get("id") };
+  })();
+  const [notifAberta, setNotifAberta] = useState(pedidoUrl.abrir === "sino");
   const [pedidoAberto, setPedidoAberto] = useState(false);
   const [novaDemanda, setNovaDemanda] = useState(null);
   const [pedidoAviso, setPedidoAviso] = useState("");
   const [criarAberto, setCriarAberto] = useState(false);
   const [novaVotacao, setNovaVotacao] = useState(false);
   const [votacoes, setVotacoes] = useState([]);
-  const [votacaoAberta, setVotacaoAberta] = useState(null);
+  const [votacaoAberta, setVotacaoAberta] = useState(pedidoUrl.abrir === "votacao" ? pedidoUrl.id : null);
+  useEffect(() => { if (pedidoUrl.abrir) window.history.replaceState(null, "", window.location.pathname); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const [equipe, setEquipe] = useState([]);
   const carregarVotacoes = () => listVotacoes().then(setVotacoes).catch(() => {});
   useEffect(() => {

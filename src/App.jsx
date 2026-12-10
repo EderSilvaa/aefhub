@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useState } from "react";
-import { AvisoNovaVersao, CartaoInstalar } from "@/pwa/AppInstalavel";
+import { AvisoNovaVersao, CartaoInstalar, CartaoNotificacoes } from "@/pwa/AppInstalavel";
 import { Card, CardContent } from "@/components/ui/card";
 import { Icon } from "@/components/Icon";
 import { AccessNotice, BottomNav, Sidebar } from "@/components/Navigation";
@@ -85,7 +85,20 @@ export default function App() {
   const [members, setMembers] = useState([]);
   const [loginError, setLoginError] = useState("");
   // a volta do Google depois de conectar o Drive (?acervo=…) abre direto o Marketing
-  const [active, setActive] = useState(() => (new URLSearchParams(window.location.search).has("acervo") ? "marketing" : "dashboard"));
+  const [active, setActive] = useState(() => {
+    const busca = new URLSearchParams(window.location.search);
+    if (busca.has("acervo")) return "marketing";
+    // a tapped notification about a post opens the Marketing calendar on that day
+    if (busca.get("abrir") === "postagem") {
+      try {
+        sessionStorage.setItem("aef_mkt_aba", "calendario");
+        if (busca.get("dia")) sessionStorage.setItem("aef_mkt_dia", busca.get("dia"));
+      } catch { /* opens on Demandas */ }
+      window.history.replaceState(null, "", window.location.pathname);
+      return "marketing";
+    }
+    return "dashboard";
+  });
   // clicking the module already open takes it back to its first screen (e.g. Operações back to the list)
   const [navKey, setNavKey] = useState(0);
   const [showProfile, setShowProfile] = useState(false);
@@ -319,7 +332,7 @@ export default function App() {
           </header>
         )}
         <AccessNotice message={accessNotice} />
-        {active === "dashboard" && <CartaoInstalar />}
+        {active === "dashboard" && <><CartaoInstalar /><CartaoNotificacoes /></>}
         <Fragment key={`${active}-${navKey}`}>{renderModule()}</Fragment>
       </main>
       {mobile && <BottomNav active={active} setActive={handleSetActive} navItems={allowedNavItems} />}

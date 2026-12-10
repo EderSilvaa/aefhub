@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { ehSafariIphone, useInstalar, useNovaVersao } from "./pwa";
+import { useNotificacoes } from "./notificacoes";
 import "./pwa.css";
 
 const DISPENSOU = "aef_instalar_dispensado_em";
@@ -95,5 +96,76 @@ export function AvisoNovaVersao() {
         {atualizando ? "Atualizando…" : "Atualizar"}
       </button>
     </div>
+  );
+}
+
+// ─── Notificações no celular ─────────────────────────────────────────────────
+const DISPENSOU_NOTIF = "aef_notif_dispensado_em";
+const IconeSino = () => (
+  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9" /><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
+  </svg>
+);
+
+// Dashboard card: once the Hub can receive notifications and they are still off.
+export function CartaoNotificacoes() {
+  const { estado, ocupado, erro, ligar } = useNotificacoes();
+  const [fechado, setFechado] = useState(() => {
+    try { return Date.now() - Number(localStorage.getItem(DISPENSOU_NOTIF) || 0) < 30 * 24 * 3600 * 1000; } catch { return false; }
+  });
+  const [ligou, setLigou] = useState(false);
+  if (fechado || (estado !== "desligado" && !ligou)) return null;
+  const dispensar = () => { try { localStorage.setItem(DISPENSOU_NOTIF, String(Date.now())); } catch { /* private mode */ } setFechado(true); };
+  if (ligou && estado === "ligado") {
+    return (
+      <section className="aef-pwa__cartao aef-pwa__cartao--ok" role="status">
+        <span className="aef-pwa__cartao-sino"><IconeSino /></span>
+        <div className="aef-pwa__cartao-texto">
+          <h2>Notificações ligadas</h2>
+          <p>Mandamos uma de teste agora. Avisos, votações e suas postagens chegam neste aparelho.</p>
+        </div>
+        <div className="aef-pwa__cartao-acoes"><button type="button" className="aef-pwa__btn aef-pwa__btn--leve" onClick={() => setFechado(true)}>Fechar</button></div>
+      </section>
+    );
+  }
+  return (
+    <section className="aef-pwa__cartao" aria-labelledby="pwa-notif-t">
+      <span className="aef-pwa__cartao-sino"><IconeSino /></span>
+      <div className="aef-pwa__cartao-texto">
+        <h2 id="pwa-notif-t">Receba os avisos no celular</h2>
+        <p>Aviso novo, votação aberta e lembrete das suas postagens, mesmo com o Hub fechado.</p>
+        {erro && <p className="aef-pwa__erro" role="alert">{erro}</p>}
+      </div>
+      <div className="aef-pwa__cartao-acoes">
+        <button type="button" className="aef-pwa__btn aef-pwa__btn--cheio" disabled={ocupado} onClick={async () => { await ligar(); setLigou(true); }}>{ocupado ? "Ligando…" : "Ligar notificações"}</button>
+        <button type="button" className="aef-pwa__btn aef-pwa__btn--leve" onClick={dispensar}>Agora não</button>
+      </div>
+    </section>
+  );
+}
+
+// Profile: turn on or off at any time, and explain when it cannot.
+export function ControleNotificacoes() {
+  const { estado, ocupado, erro, ligar, desligar } = useNotificacoes();
+  if (!estado || estado === "sem-suporte") return null;
+  const texto = {
+    "instalar-antes": "No iPhone as notificações só funcionam com o Hub instalado na tela de início. Instale o app e ligue por ele.",
+    bloqueado: "As notificações do Hub estão bloqueadas neste aparelho. Libere nas configurações do celular (Notificações > AEF Hub) e volte aqui.",
+    desligado: "Aviso novo, votação aberta e lembrete das suas postagens, mesmo com o Hub fechado.",
+    ligado: "Ligadas neste aparelho. Avisos, votações e suas postagens chegam aqui.",
+  }[estado];
+  return (
+    <section className="aef-pwa__controle" aria-labelledby="pwa-controle-t">
+      <div className="aef-pwa__controle-topo">
+        <span className="aef-pwa__cartao-sino"><IconeSino /></span>
+        <div>
+          <h3 id="pwa-controle-t">Notificações no celular</h3>
+          <p>{texto}</p>
+        </div>
+      </div>
+      {erro && <p className="aef-pwa__erro" role="alert">{erro}</p>}
+      {estado === "desligado" && <button type="button" className="aef-pwa__btn aef-pwa__btn--cheio" disabled={ocupado} onClick={ligar}>{ocupado ? "Ligando…" : "Ligar notificações"}</button>}
+      {estado === "ligado" && <button type="button" className="aef-pwa__btn aef-pwa__btn--contorno" disabled={ocupado} onClick={desligar}>{ocupado ? "Desligando…" : "Desligar neste aparelho"}</button>}
+    </section>
   );
 }

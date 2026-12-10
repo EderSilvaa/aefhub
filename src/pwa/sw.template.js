@@ -28,3 +28,32 @@ self.addEventListener("fetch", event => {
     fetch(event.request).catch(() => caches.match("/offline.html", { ignoreSearch: true })),
   );
 });
+
+// ─── Notifications (sent by the "notificar" function) ───────────────────────
+self.addEventListener("push", event => {
+  let d = {};
+  try { d = event.data ? event.data.json() : {}; } catch { d = { corpo: event.data?.text() }; }
+  event.waitUntil(self.registration.showNotification(d.titulo || "AEF Hub", {
+    body: d.corpo || "",
+    icon: "/icons/icon-192.png",
+    badge: "/icons/badge-96.png",
+    tag: d.tag || undefined,
+    data: { url: d.url || "/" },
+    lang: "pt-BR",
+  }));
+});
+
+// Tapping opens the Hub on the right place (reuses an open Hub window when there is one).
+self.addEventListener("notificationclick", event => {
+  event.notification.close();
+  const alvo = new URL(event.notification.data?.url || "/", self.location.origin).href;
+  event.waitUntil((async () => {
+    const janelas = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+    const hub = janelas.find(c => new URL(c.url).origin === self.location.origin);
+    if (hub) {
+      await hub.focus();
+      return hub.navigate(alvo).catch(() => self.clients.openWindow(alvo));
+    }
+    return self.clients.openWindow(alvo);
+  })());
+});
