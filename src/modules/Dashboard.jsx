@@ -3,7 +3,7 @@ import { tarefasDoPop } from "@/modules/POPEditor";
 import { RelatorioSetor } from "@/modules/RelatorioSetor";
 import { supabase } from "@/lib/supabase";
 import { Icon } from "@/components/Icon";
-import { criarDemanda, listDemandas, marketingErrorMessage, tempoRelativo } from "@/data/marketing";
+import { criarDemanda, listDemandas, listPosts, marketingDateKey, marketingErrorMessage, tempoRelativo } from "@/data/marketing";
 import { listDocumentos } from "@/data/juridico";
 import { listAcoes, listEquipe } from "@/data/acoes";
 import { useVoluntarios } from "@/data/VoluntariosContext";
@@ -410,7 +410,7 @@ function prazoDocumento(validade) {
   return { texto: dias === 1 ? "Vence amanhã" : `Vence em ${dias} dias`, vencido: false };
 }
 
-function Notificacoes({ user, planos, setPlanos, documentos = [], votacoes = [], avisos = [], nomeMembro = () => "", onAbrirVotacao, onAbrirJuridico, onClose }) {
+function Notificacoes({ user, planos, setPlanos, documentos = [], votacoes = [], avisos = [], postsNovos = [], postsChegando = [], hojeKey = "", onAbrirCalendario, nomeMembro = () => "", onAbrirVotacao, onAbrirJuridico, onClose }) {
   const [avaliando, setAvaliando] = useState(null);
   const [aviso, setAviso] = useState("");
   useEffect(() => {
@@ -457,7 +457,30 @@ function Notificacoes({ user, planos, setPlanos, documentos = [], votacoes = [],
             </ul>
           </section>
         )}
-        {avisos.length === 0 && votacoes.length === 0 && planos.length === 0 && documentos.length === 0 && <p className="aef-dash__notif-empty">Nada esperando por você agora.</p>}
+        {(postsNovos.length > 0 || postsChegando.length > 0) && (
+          <section aria-labelledby="notif-posts" className="aef-dash__notif-sec">
+            <h3 id="notif-posts" className="aef-dash__notif-group">Suas postagens <span className="aef-dash__pending">{postsNovos.length + postsChegando.length}</span></h3>
+            <ul className="aef-dash__planos-list">
+              {[...postsNovos.map(p => [p, "nova"]), ...postsChegando.map(p => [p, "chegando"])].map(([p, tipo]) => {
+                const amanha = marketingDateKey(new Date(Date.now() + 86400000));
+                const quandoTxt = p.scheduledDate === hojeKey ? "Hoje" : p.scheduledDate === amanha ? "Amanhã" : p.scheduledDate ? p.scheduledDate.split("-").reverse().slice(0, 2).join("/") : "";
+                return (
+                  <li key={`${tipo}-${p.id}`}>
+                    <div>
+                      <strong>{p.acao}</strong>
+                      <span className="aef-dash__hint">
+                        {tipo === "nova" ? `${nomeMembro(p.criadoPor) || "Alguém"} colocou você nesta postagem · ` : ""}{p.canal}{quandoTxt ? ` · ${quandoTxt}${p.scheduledTime ? ` às ${p.scheduledTime}` : ""}` : ""}
+                      </span>
+                      {tipo === "chegando" && <span className={p.scheduledDate === hojeKey ? "aef-dash__notif-late" : "aef-dash__notif-soon"}>{p.scheduledDate === hojeKey ? "É hoje" : "É amanhã"}</span>}
+                    </div>
+                    <button type="button" className="aef-dash__btn aef-dash__btn--quiet" onClick={() => onAbrirCalendario(p)}>Ver no calendário</button>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        )}
+        {avisos.length === 0 && votacoes.length === 0 && planos.length === 0 && documentos.length === 0 && postsNovos.length === 0 && postsChegando.length === 0 && <p className="aef-dash__notif-empty">Nada esperando por você agora.</p>}
         {planos.length > 0 && (
           <section aria-labelledby="notif-planos" className="aef-dash__notif-sec">
             <h3 id="notif-planos" className="aef-dash__notif-group">Planos de Ação aguardando parecer <span className="aef-dash__pending">{planos.length}</span></h3>
@@ -617,7 +640,23 @@ export function Dashboard({ setActive, mobile, user }) {
   }, []);
   // new = written by someone else after I last opened the bell, in the last 7 days
   const avisosNovos = avisos.filter(a => a.criadoPor !== Number(user?.id) && a.criadoEm > vistoEm && Date.now() - new Date(a.criadoEm).getTime() < 7 * 86400000);
-  const fecharNotif = () => { setNotifAberta(false); if (avisosNovos.length) { marcarAvisosVistos(user); setVistoEm(avisosVistosEm(user)); } };
+  // Marketing posts where I am the one responsible: new ones (someone else put me there) and the ones coming up
+  const [posts, setPosts] = useState([]);
+  useEffect(() => {
+    if (!canAccessModule(user, "marketing")) return undefined;
+    const carregar = () => listPosts().then(setPosts).catch(() => {});
+    carregar();
+    const t = setInterval(carregar, 120000);
+    return () => clearInterval(t);
+  }, [user]);
+  const hojeKey = marketingDateKey(new Date());
+  const amanhaKey = marketingDateKey(new Date(Date.now() + 86400000));
+  const minhasPosts = posts.filter(p => p.responsavelId != null && Number(p.responsavelId) === Number(user?.id) && p.status !== "publicado");
+  const postsNovos = minhasPosts.filter(p => p.criadoPor != null && Number(p.criadoPor) !== Number(user?.id) && p.criadoEm > vistoEm && (!p.scheduledDate || p.scheduledDate >= hojeKey));
+  const postsChegando = minhasPosts.filter(p => p.scheduledDate === hojeKey || p.scheduledDate === amanhaKey)
+    .filter(p => !postsNovos.includes(p))
+    .sort((a, b) => `${a.scheduledDate} ${a.scheduledTime}`.localeCompare(`${b.scheduledDate} ${b.scheduledTime}`));
+  const fecharNotif = () => { setNotifAberta(false); if (avisosNovos.length || postsNovos.length) { marcarAvisosVistos(user); setVistoEm(avisosVistosEm(user)); } };
   const votosPendentes = votacoes.filter(v => !apurar(v).encerrada && possoVotar(v, user) && !meuVoto(v, user));
   const abrirVotacaoModal = id => { fecharNotif(); setVotacaoAberta(id); };
   useEffect(() => {
@@ -625,7 +664,7 @@ export function Dashboard({ setActive, mobile, user }) {
     const t = setTimeout(() => setPedidoAviso(""), 5000);
     return () => clearTimeout(t);
   }, [pedidoAviso]);
-  const totalNotif = planosPendentes.length + docsVencendo.length + votosPendentes.length + avisosNovos.length;
+  const totalNotif = planosPendentes.length + docsVencendo.length + votosPendentes.length + avisosNovos.length + postsNovos.length + postsChegando.length;
   useEffect(() => {
     let alive = true;
     listAcoes().then(rows => { if (alive) setAcoes(rows); }).catch(() => {}).finally(() => { if (alive) setCarregando(false); });
@@ -684,7 +723,7 @@ export function Dashboard({ setActive, mobile, user }) {
         <ModalVotacao votacao={votacoes.find(v => v.id === votacaoAberta)} user={user} nomeMembro={nomeMembro} onClose={() => setVotacaoAberta(null)} onMudou={carregarVotacoes} />
       )}
       {pedidoAviso && <p className="aef-dash__toast" role="status">{pedidoAviso}</p>}
-      {notifAberta && <Notificacoes user={user} planos={planosPendentes} setPlanos={setPlanosPendentes} documentos={docsVencendo} votacoes={votosPendentes} avisos={avisosNovos} nomeMembro={nomeMembro} onAbrirVotacao={abrirVotacaoModal} onAbrirJuridico={() => { fecharNotif(); setActive("juridico"); }} onClose={fecharNotif} />}
+      {notifAberta && <Notificacoes user={user} planos={planosPendentes} setPlanos={setPlanosPendentes} documentos={docsVencendo} votacoes={votosPendentes} avisos={avisosNovos} postsNovos={postsNovos} postsChegando={postsChegando} hojeKey={hojeKey} onAbrirCalendario={post => { fecharNotif(); try { sessionStorage.setItem("aef_mkt_aba", "calendario"); if (post?.scheduledDate) sessionStorage.setItem("aef_mkt_dia", post.scheduledDate); } catch { /* opens on Demandas */ } setActive("marketing"); }} nomeMembro={nomeMembro} onAbrirVotacao={abrirVotacaoModal} onAbrirJuridico={() => { fecharNotif(); setActive("juridico"); }} onClose={fecharNotif} />}
       {relatorio && <RelatorioSetor user={user} onClose={() => setRelatorio(false)} />}
 
       <div className="aef-dash__grid">

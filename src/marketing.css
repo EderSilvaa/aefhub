@@ -462,3 +462,4 @@
   .aef-mkt__cal-dia .aef-mkt__cal-send { font-size: var(--text-sm); }
   .aef-mkt__cal-dia .aef-mkt__cal-remove { width: 32px; height: 32px; }
 }
+.aef-mkt__cal-post-quem { font-weight: 700; color: var(--color-ink); }

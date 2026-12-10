@@ -1,6 +1,7 @@
 import { C } from "@/lib/theme";
 import { supabase } from "@/lib/supabase";
 import { listEquipe } from "@/data/acoes";
+import { ACCESS_PROFILES, DEMO_USERS } from "@/lib/access";
 
 // ─── APP ──────────────────────────────────────────────────────────────────────
 // ─── MARKETING ───────────────────────────────────────────────────────────────
@@ -184,6 +185,9 @@ const postFromRow = row => ({
   canal: row.canal,
   status: row.status,
   responsavel: row.responsavel || "",
+  responsavelId: row.responsavel_id ?? null,
+  criadoPor: row.criado_por ?? null,
+  criadoEm: row.criado_em,
   scheduledDate: row.data_agendada || "",
   scheduledTime: row.hora ? row.hora.slice(0, 5) : "",
   data: row.data_agendada ? marketingDateLabel(row.data_agendada) : new Date(row.criado_em).toLocaleDateString("pt-BR"),
@@ -197,16 +201,27 @@ export async function listPosts() {
   return data.map(postFromRow);
 }
 
-// post: { acao, legenda, canal, status, responsavel, scheduledDate, scheduledTime }
+// The Marketing team, to choose who takes a post: members with the Marketing module.
+export async function timeMarketing() {
+  if (!supabase) {
+    return DEMO_USERS.filter(u => (ACCESS_PROFILES[u.profileId]?.modules || []).includes("marketing")).map(u => ({ id: u.id, nome: u.name }));
+  }
+  const { data, error } = await supabase.rpc("time_marketing");
+  if (error) return []; // SQL 031 not run yet: the field stays free text
+  return data;
+}
+
+// post: { acao, legenda, canal, status, responsavel, responsavelId, scheduledDate, scheduledTime, criadoPor }
 export async function criarPost(post) {
   if (!supabase) {
-    const novo = { id: Date.now(), ...post, data: post.scheduledDate ? marketingDateLabel(post.scheduledDate) : new Date().toLocaleDateString("pt-BR"), googleCalendarSent: false };
+    const novo = { id: Date.now(), criadoEm: new Date().toISOString(), ...post, data: post.scheduledDate ? marketingDateLabel(post.scheduledDate) : new Date().toLocaleDateString("pt-BR"), googleCalendarSent: false };
     writeMarketingStore(MARKETING_STORAGE_KEYS.posts, [novo, ...readMarketingStore(MARKETING_STORAGE_KEYS.posts, POSTS_MOCK)]);
     return novo;
   }
   const { data, error } = await supabase.from("marketing_posts").insert({
     acao: post.acao.trim(), legenda: post.legenda?.trim() || null, canal: post.canal || "Instagram", status: post.status || "rascunho",
     responsavel: post.responsavel || null, data_agendada: post.scheduledDate || null, hora: post.scheduledTime || null,
+    ...(post.responsavelId ? { responsavel_id: post.responsavelId } : {}),
   }).select().single();
   if (error) throw error;
   return postFromRow(data);

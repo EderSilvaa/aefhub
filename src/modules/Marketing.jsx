@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "@/components/Icon";
 import { ACERVO_MOCK, MARKETING_REQUESTS_SEED, MARKETING_REQUEST_STATUS, MARKETING_STORAGE_KEYS, googleCalendarUrl, marketingDateKey, marketingDateLabel, readMarketingStore } from "@/data/marketing";
-import { atualizarStatusDemanda, criarDemanda as criarDemandaDb, criarPost, excluirPost, listDemandas, listPosts, marcarGoogleAgenda, marketingErrorMessage } from "@/data/marketing";
+import { atualizarStatusDemanda, criarDemanda as criarDemandaDb, criarPost, excluirPost, listDemandas, listPosts, marcarGoogleAgenda, marketingErrorMessage, timeMarketing } from "@/data/marketing";
 import { Acervo } from "@/modules/Acervo";
 import { acervoDemo, salvarProtegidaNoDrive } from "@/data/acervo";
 import "../marketing.css";
@@ -14,16 +14,28 @@ export const MARKETING_NAV_ITEMS = [
 ];
 
 export function Marketing({ mobile, user }) {
-  const [tab, setTab] = useState(() => (new URLSearchParams(window.location.search).has("acervo") ? "acervo" : "demandas"));
+  const [tab, setTab] = useState(() => {
+    if (new URLSearchParams(window.location.search).has("acervo")) return "acervo";
+    // the bell sends here to see a post in the calendar
+    try {
+      const aba = sessionStorage.getItem("aef_mkt_aba");
+      if (aba) return aba;
+    } catch { /* private mode */ }
+    return "demandas";
+  });
+  // forgotten only after the first render (React may run the initializer twice)
+  useEffect(() => { try { sessionStorage.removeItem("aef_mkt_aba"); sessionStorage.removeItem("aef_mkt_dia"); } catch { /* private mode */ } }, []);
   const [salvandoNoDrive, setSalvandoNoDrive] = useState(false);
   const [posts, setPosts] = useState([]);
   const [diaAberto, setDiaAberto] = useState("");
   // phone: the month is compact and the chosen day's posts show below it
-  const [diaEscolhido, setDiaEscolhido] = useState(() => marketingDateKey(new Date()));
+  // the bell can open a post's day: aef_mkt_dia (YYYY-MM-DD)
+  const diaPedido = (() => { try { return sessionStorage.getItem("aef_mkt_dia") || ""; } catch { return ""; } })();
+  const [diaEscolhido, setDiaEscolhido] = useState(() => diaPedido || marketingDateKey(new Date()));
   const [acervo, setAcervo] = useState(() => readMarketingStore(MARKETING_STORAGE_KEYS.acervo, ACERVO_MOCK));
   const [calendarCursor, setCalendarCursor] = useState(() => {
-    const today = new Date();
-    return new Date(today.getFullYear(), today.getMonth(), 1);
+    const base = diaPedido ? new Date(`${diaPedido}T12:00`) : new Date();
+    return new Date(base.getFullYear(), base.getMonth(), 1);
   });
   const [calendarNotice, setCalendarNotice] = useState("");
   const [requests, setRequests] = useState([]);
@@ -46,9 +58,12 @@ export function Marketing({ mobile, user }) {
       scheduledDate: marketingDateKey(nextDate),
       scheduledTime: "10:00",
       responsavel: "Equipe de Marketing",
+      responsavelId: "",
       legenda: "",
     };
   });
+  const [timeMkt, setTimeMkt] = useState([]);
+  useEffect(() => { timeMarketing().then(setTimeMkt).catch(() => {}); }, []);
   const [fotoSelecionada, setFotoSelecionada] = useState(null);
   const [mascarando, setMascarando] = useState(false);
   const [mascVisible, setMascVisible] = useState(false);
@@ -130,7 +145,7 @@ export function Marketing({ mobile, user }) {
   const diaNoMes = calendarCells.find(c => c?.key === diaEscolhido) || calendarCells.find(c => c?.posts.length) || calendarCells.find(Boolean);
   const cartaoPost = post => (
     <div key={post.id} className="aef-mkt__cal-post" data-tone={post.googleCalendarSent ? "green" : "blue"}>
-      <div className="aef-mkt__cal-post-meta"><span>{post.scheduledTime || "09:00"}</span><span>{post.canal}</span></div>
+      <div className="aef-mkt__cal-post-meta"><span>{post.scheduledTime || "09:00"}</span><span>{post.canal}</span>{post.responsavel && post.responsavel !== "Equipe de Marketing" && <span className="aef-mkt__cal-post-quem">{post.responsavel.split(" ")[0]}</span>}</div>
       <div title={post.acao} className="aef-mkt__cal-post-title">{post.acao}</div>
       <div className="aef-mkt__cal-post-actions">
         <button type="button" className="aef-mkt__cal-send" onClick={() => enviarGoogleAgenda(post)}>
@@ -153,11 +168,19 @@ export function Marketing({ mobile, user }) {
     if (!calendarForm.acao.trim() || !calendarForm.scheduledDate) return;
     setMarketingErro("");
     try {
-      const novoPost = await criarPost({ ...calendarForm, acao: calendarForm.acao.trim(), legenda: calendarForm.legenda.trim(), status: "agendado" });
+      const quem = timeMkt.find(m => String(m.id) === String(calendarForm.responsavelId));
+      const novoPost = await criarPost({
+        ...calendarForm, acao: calendarForm.acao.trim(), legenda: calendarForm.legenda.trim(), status: "agendado",
+        responsavel: quem ? quem.nome : calendarForm.responsavelId === "" && timeMkt.length ? "Equipe de Marketing" : calendarForm.responsavel,
+        responsavelId: quem ? quem.id : null, criadoPor: user?.id ?? null,
+      });
       setPosts(prev => [novoPost, ...prev]);
       const scheduled = new Date(`${calendarForm.scheduledDate}T12:00:00`);
       setCalendarCursor(new Date(scheduled.getFullYear(), scheduled.getMonth(), 1));
-      setCalendarNotice("Postagem adicionada ao calendário editorial.");
+      setDiaEscolhido(calendarForm.scheduledDate);
+      setCalendarNotice(quem && Number(quem.id) !== Number(user?.id)
+        ? `Postagem adicionada. ${quem.nome.split(" ")[0]} vai ver no sino do Hub.`
+        : "Postagem adicionada ao calendário editorial.");
       setCalendarForm(prev => ({ ...prev, acao: "", legenda: "" }));
     } catch (error) {
       setMarketingErro(marketingErrorMessage(error));
@@ -651,7 +674,20 @@ export function Marketing({ mobile, user }) {
                 </select>
               </div>
 
-              <div className="aef-mkt__field"><label htmlFor="mkt-cal-resp" className="aef-mkt__label">Responsável</label><input id="mkt-cal-resp" className="aef-mkt__input" value={calendarForm.responsavel} onChange={e => setCalendarForm(prev => ({ ...prev, responsavel: e.target.value }))} /></div>
+              <div className="aef-mkt__field">
+                <label htmlFor="mkt-cal-resp" className="aef-mkt__label">Responsável</label>
+                {timeMkt.length ? (
+                  <>
+                    <select id="mkt-cal-resp" className="aef-mkt__select" value={calendarForm.responsavelId} onChange={e => setCalendarForm(prev => ({ ...prev, responsavelId: e.target.value }))}>
+                      <option value="">Equipe de Marketing (sem uma pessoa)</option>
+                      {timeMkt.map(m => <option key={m.id} value={m.id}>{m.nome}{Number(m.id) === Number(user?.id) ? " (você)" : ""}</option>)}
+                    </select>
+                    <p className="aef-mkt__hint">A pessoa vê no sino do Hub que foi colocada na postagem e é lembrada um dia antes e no dia.</p>
+                  </>
+                ) : (
+                  <input id="mkt-cal-resp" className="aef-mkt__input" value={calendarForm.responsavel} onChange={e => setCalendarForm(prev => ({ ...prev, responsavel: e.target.value }))} />
+                )}
+              </div>
 
               <div className="aef-mkt__field"><label htmlFor="mkt-cal-legenda" className="aef-mkt__label">Observação ou legenda</label><textarea id="mkt-cal-legenda" className="aef-mkt__textarea" value={calendarForm.legenda} onChange={e => setCalendarForm(prev => ({ ...prev, legenda: e.target.value }))} rows={3} placeholder="Resumo do conteúdo…" /></div>
 
