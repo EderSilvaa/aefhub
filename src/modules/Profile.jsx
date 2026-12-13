@@ -36,7 +36,7 @@ const situacao = h => {
   return { texto: "Sem presença", tom: "neutra" };
 };
 
-export function Profile({ user, onClose, onLogout, onUpdateUser }) {
+export function Profile({ user, onClose, onLogout, onUpdateUser, onVerTour }) {
   const closeRef = useRef(null);
   const fotoMenuRef = useRef(false);
   const [feedbackDe, setFeedbackDe] = useState(null);
@@ -400,6 +400,11 @@ export function Profile({ user, onClose, onLogout, onUpdateUser }) {
 
         <footer className="aef-prof__foot">
           <BotaoInstalar className="aef-prof__logout aef-prof__instalar" />
+          {onVerTour && (
+            <button type="button" className="aef-prof__logout aef-prof__instalar" onClick={onVerTour}>
+              <Icon name="star" size={16} /> Ver o tour de boas-vindas
+            </button>
+          )}
           <button type="button" className="aef-prof__logout" onClick={onLogout}>
             <Icon name="logout" size={16} /> Sair da conta
           </button>

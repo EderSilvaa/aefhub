@@ -17,6 +17,7 @@ import { Login } from "@/modules/Login";
 import { Marketing } from "@/modules/Marketing";
 import { Operacoes } from "@/modules/Operacoes";
 import { Profile } from "@/modules/Profile";
+import { BoasVindas, jaViuBoasVindas } from "@/onboarding/BoasVindas";
 import { RH } from "@/modules/RH";
 
 // ─── STAT CARD ────────────────────────────────────────────────────────────────
@@ -102,6 +103,8 @@ export default function App() {
   // clicking the module already open takes it back to its first screen (e.g. Operações back to the list)
   const [navKey, setNavKey] = useState(0);
   const [showProfile, setShowProfile] = useState(false);
+  const [tourPedido, setTourPedido] = useState(false); // opened again from the profile
+  const [tourFechado, setTourFechado] = useState(false);
   const [accessNotice, setAccessNotice] = useState("");
   const mobile = useIsMobile();
 
@@ -315,7 +318,8 @@ export default function App() {
   return (
     <VoluntariosProvider enabled={googleAuthEnabled}>
     <div className="aef-shell">
-      {showProfile && <Profile user={user} onClose={() => setShowProfile(false)} onLogout={handleLogout} onUpdateUser={handleUserUpdate} />}
+      {showProfile && <Profile user={user} onClose={() => setShowProfile(false)} onLogout={handleLogout} onUpdateUser={handleUserUpdate} onVerTour={() => { setShowProfile(false); setTourPedido(true); }} />}
+      {(tourPedido || (!tourFechado && !jaViuBoasVindas(user))) && <BoasVindas user={user} onFechar={() => { setTourPedido(false); setTourFechado(true); }} />}
       {!mobile && <Sidebar active={active} setActive={handleSetActive} user={user} onOpenProfile={() => setShowProfile(true)} navItems={allowedNavItems} />}
       <main className={mobile ? "aef-shell__main aef-shell__main--mobile" : "aef-shell__main"}>
         {/* Mobile top bar */}
