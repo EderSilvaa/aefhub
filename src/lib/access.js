@@ -2,42 +2,45 @@
 export const SESSION_STORAGE_KEY = "aef_session_v1";
 export const USERS_STORAGE_KEY = "aef_users_v1";
 export const MODULE_IDS = ["dashboard", "rh", "operacoes", "financeiro", "marketing", "juridico"];
+// Every profile opens every tab; the profile only sets the sector and a few special powers
+// (Ocorrências and Acessos stay with RH and Super Admin).
+const TODAS_AS_ABAS = MODULE_IDS;
 
 export const ACCESS_PROFILES = {
   super_admin: {
     label: "Super Admin",
     department: "Governança",
-    modules: ["dashboard", "rh", "operacoes", "financeiro", "marketing", "juridico"],
+    modules: TODAS_AS_ABAS,
   },
   diretoria: {
     label: "Diretoria",
     department: "Diretoria",
-    modules: ["dashboard", "rh", "operacoes", "financeiro", "marketing", "juridico"],
+    modules: TODAS_AS_ABAS,
   },
   financeiro: {
     label: "Financeiro",
     department: "Financeiro",
-    modules: ["dashboard", "financeiro", "juridico"],
+    modules: TODAS_AS_ABAS,
   },
   rh: {
     label: "RH",
     department: "Recursos Humanos",
-    modules: ["dashboard", "rh", "operacoes"],
+    modules: TODAS_AS_ABAS,
   },
   operacoes: {
     label: "Operacoes",
     department: "Operacoes",
-    modules: ["dashboard", "operacoes", "rh"],
+    modules: TODAS_AS_ABAS,
   },
   marketing: {
     label: "Marketing",
     department: "Marketing",
-    modules: ["dashboard", "marketing"],
+    modules: TODAS_AS_ABAS,
   },
   juridico: {
     label: "Juridico",
     department: "Juridico",
-    modules: ["dashboard", "juridico", "financeiro"],
+    modules: TODAS_AS_ABAS,
   },
 };
 
