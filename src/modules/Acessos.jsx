@@ -18,6 +18,7 @@ export function createAccessDraft(user) {
     city: user?.city || "",
     active: user?.active !== false,
     allowedModules: user?.allowedModules ? [...user.allowedModules] : [...(ACCESS_PROFILES[user?.profileId || "marketing"]?.modules || ["dashboard"])],
+    aprovaOrcamento: !!user?.aprovaOrcamento,
   };
 }
 
@@ -235,8 +236,12 @@ export function Acessos({ currentUser, users, onSaveUser, onToggleUserStatus, on
               <section className="aef-acc__grupo">
                 <h3>Perfil de acesso</h3>
                 <select className="aef-rh__input aef-acc__select" value={draft.profileId} onChange={e => handleProfileChange(e.target.value)} aria-label="Perfil de acesso">
-                  {Object.entries(ACCESS_PROFILES).map(([id, profile]) => <option key={id} value={id}>{profile.label}</option>)}
+                  {Object.entries(ACCESS_PROFILES).map(([id, profile]) => <option key={id} value={id}>{id === "membro" ? "Membro (sem setor)" : profile.label}</option>)}
                 </select>
+                <button type="button" className="aef-acc__modulo aef-acc__extra" aria-pressed={!!draft.aprovaOrcamento}
+                  onClick={() => setDraft(prev => ({ ...prev, aprovaOrcamento: !prev.aprovaOrcamento }))}>
+                  <Icon name="dollar" size={15} /> Aprova o orçamento das ações
+                </button>
               </section>
               <section className="aef-acc__grupo">
                 <div className="aef-acc__grupo-head">

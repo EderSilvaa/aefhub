@@ -50,5 +50,6 @@ export async function loadMember(session) {
     noAmorDesde: data.no_amor_desde,
     fotoUrl: data.foto_url || null,
     aniversario: data.aniversario || null,
+    aprovaOrcamento: !!data.aprova_orcamento,
   });
 }

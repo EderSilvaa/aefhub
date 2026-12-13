@@ -46,7 +46,8 @@ export const PARECERES = [
 // The final report document started on this day; actions finished before it are not "pending".
 export const RELATORIO_FINAL_DESDE = "2026-11-28";
 
-export const podeAvaliarPlano = user => ["super_admin", "financeiro"].includes(user?.profileId);
+// Financeiro, Super Admin and anyone RH marked as "aprova o orçamento" (e.g. the treasurer)
+export const podeAvaliarPlano = user => ["super_admin", "financeiro"].includes(user?.profileId) || !!user?.aprovaOrcamento;
 
 const vazia = v => v == null || v === "" || (Array.isArray(v) && v.length === 0);
 export const faltando = (perguntas, respostas) => perguntas.filter(q => q.obrigatoria && vazia(respostas?.[q.id]));

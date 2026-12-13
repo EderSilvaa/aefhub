@@ -18,6 +18,7 @@ function fromRow(row) {
     noAmorDesde: row.no_amor_desde,
     fotoUrl: row.foto_url || null,
     aniversario: row.aniversario || null,
+    aprovaOrcamento: !!row.aprova_orcamento,
   });
 }
 
@@ -32,6 +33,7 @@ function toRow(user) {
     telefone: user.phone?.trim() || null,
     cidade: user.city?.trim() || null,
     ativo: user.active !== false,
+    aprova_orcamento: !!user.aprovaOrcamento,
   };
 }
 

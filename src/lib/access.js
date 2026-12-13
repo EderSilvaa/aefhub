@@ -42,6 +42,11 @@ export const ACCESS_PROFILES = {
     department: "Juridico",
     modules: TODAS_AS_ABAS,
   },
+  membro: {
+    label: "Membro",
+    department: "",
+    modules: TODAS_AS_ABAS,
+  },
 };
 
 export const DEMO_USERS = [
@@ -93,6 +98,7 @@ export function buildManagedUser(account) {
     noAmorDesde: account.noAmorDesde || null,
     fotoUrl: account.fotoUrl || null,
     aniversario: account.aniversario || null,
+    aprovaOrcamento: !!account.aprovaOrcamento,
   };
 }
 
@@ -119,6 +125,7 @@ export function buildUserSession(account) {
     noAmorDesde: managed.noAmorDesde,
     fotoUrl: managed.fotoUrl,
     aniversario: managed.aniversario,
+    aprovaOrcamento: managed.aprovaOrcamento,
   };
 }
 

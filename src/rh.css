@@ -718,3 +718,4 @@
 .aef-fb__barras li[data-tone="amber"] { --tone: #d97706; }
 .aef-fb__barras li[data-tone="red"] { --tone: var(--color-accent); }
 .aef-fb__barras li[data-tone="amber"] strong { color: #b45309; }
+.aef-acc__extra { margin-top: var(--space-xs); width: 100%; justify-content: flex-start; }
