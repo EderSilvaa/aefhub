@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
+import { Icon } from "@/components/Icon";
 import { acaoErrorMessage, getAcao, updateAcao } from "@/data/acoes";
 import { juridicoErrorMessage, linkDocumento, listDocumentos } from "@/data/juridico";
 import {
-  arquivarPlano, avaliarPlano, enviarPlano, faltando, gerarRelatorioFinal, PARECERES, PERGUNTAS_PLANO, PERGUNTAS_RELATORIO,
+  arquivarPlano, avaliarPlano, enviarArquivoPlano, enviarPlano, faltando, faltandoNoPlano, PLANO_COM_ARQUIVO, gerarRelatorioFinal, PARECERES, PERGUNTAS_PLANO, PERGUNTAS_RELATORIO,
   PLANO_STATUS, podeAvaliarPlano, respostaTexto, salvarPlano,
 } from "@/data/planos";
 import { GastosEditor, somaGastos } from "@/components/GastosEditor";
@@ -140,6 +141,7 @@ export function AcaoPlano({ acao, onChange, user, editable, relatoriosPendentes 
   const [erro, setErro] = useState("");
   const [aviso, setAviso] = useState("");
   const [avaliando, setAvaliando] = useState(false);
+  const [enviandoArq, setEnviandoArq] = useState(false);
   const status = acao.planoStatus || "rascunho";
   const info = PLANO_STATUS[status] || PLANO_STATUS.rascunho;
   const concluida = acao.status === "concluída" || acao.status === "cancelada";
@@ -152,8 +154,35 @@ export function AcaoPlano({ acao, onChange, user, editable, relatoriosPendentes 
     try { onChange(await tarefa()); if (ok) setAviso(ok); } catch (e) { setErro(acaoErrorMessage(e)); }
     setBusy(false);
   };
+  // the ready plan as a file: saved at once (with the draft) so it is not lost if the page closes
+  const anexarArquivo = async file => {
+    if (!file) return;
+    setEnviandoArq(true); setErro(""); setAviso("");
+    try {
+      const arquivo = await enviarArquivoPlano(acao, file, user);
+      const novas = { ...respostas, arquivo };
+      setRespostas(novas);
+      onChange(await salvarPlano(acao, novas, updateAcao));
+      setAviso("Arquivo do plano anexado. Agora preencha o orçamento e de onde vem o recurso, e envie ao Financeiro.");
+    } catch (e) { setErro(juridicoErrorMessage(e)); }
+    setEnviandoArq(false);
+  };
+  const tirarArquivo = () => {
+    if (!confirm("Tirar o arquivo do plano? Ele continua guardado em Documentos.")) return;
+    const { arquivo, ...resto } = respostas;
+    setRespostas(resto);
+    rodar(() => salvarPlano(acao, resto, updateAcao), "Arquivo tirado do plano.");
+  };
+  const abrirArquivo = async arq => {
+    try {
+      const url = await linkDocumento(arq);
+      if (url) window.open(url, "_blank", "noopener");
+    } catch (e) { setErro(juridicoErrorMessage(e)); }
+  };
+  const planoVisto = podeEditar ? respostas : (acao.plano || {});
+  const arq = planoVisto.arquivo;
   const enviar = () => {
-    const falta = faltando(PERGUNTAS_PLANO, respostas);
+    const falta = faltandoNoPlano(respostas);
     if (falta.length) { setErro(`Responda: ${falta[0].texto}`); return; }
     rodar(() => enviarPlano(acao, respostas, updateAcao), "Plano enviado ao Financeiro.");
   };
@@ -197,7 +226,30 @@ export function AcaoPlano({ acao, onChange, user, editable, relatoriosPendentes 
         <p className="aef-ops__hint">Antes da aprovação, não faça compras, contratações nem campanhas para a ação.</p>
       )}
 
-      <FormularioPerguntas perguntas={PERGUNTAS_PLANO} respostas={podeEditar ? respostas : (acao.plano || {})} onChange={setRespostas} disabled={!podeEditar} prefixo={`plano-${acao.id}`} />
+      {(podeEditar || arq) && (
+        <section className="aef-plano__arquivo" aria-label="Plano em arquivo">
+          {arq ? (
+            <div className="aef-plano__arq-linha">
+              <span className="aef-plano__arq-icone" aria-hidden="true"><Icon name="file" size={18} /></span>
+              <span className="aef-plano__arq-nome"><strong>Plano em arquivo</strong><small>{arq.nome}</small></span>
+              <button type="button" className="aef-ops__btn aef-ops__btn--outline" onClick={() => abrirArquivo(arq)}>Abrir</button>
+              {podeEditar && <button type="button" className="aef-ops__link-btn" disabled={busy || enviandoArq} onClick={tirarArquivo}>Tirar</button>}
+            </div>
+          ) : (
+            <label className="aef-plano__arq-enviar" data-busy={enviandoArq || undefined}>
+              <input type="file" className="aef-ops__file" disabled={enviandoArq}
+                accept=".pdf,.doc,.docx,.odt,.jpg,.jpeg,.png,application/pdf,image/*,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                onChange={e => { anexarArquivo(e.target.files?.[0]); e.target.value = ""; }} />
+              <Icon name="upload" size={18} />
+              <span><strong>{enviandoArq ? "Enviando o arquivo…" : "Já tem o plano pronto? Envie o arquivo"}</strong>
+                <small>PDF, Word ou foto, até 20 MB. Com o arquivo, só o orçamento e de onde vem o recurso são obrigatórios.</small></span>
+            </label>
+          )}
+        </section>
+      )}
+
+      <FormularioPerguntas perguntas={PERGUNTAS_PLANO.map(q => (arq && !PLANO_COM_ARQUIVO.includes(q.id) ? { ...q, obrigatoria: false } : q))}
+        respostas={planoVisto} onChange={setRespostas} disabled={!podeEditar} prefixo={`plano-${acao.id}`} />
 
       {erro && <p className="aef-ops__error" role="alert">{erro}</p>}
       {aviso && <p className="aef-ops__hint" role="status">{aviso}</p>}

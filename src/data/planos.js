@@ -51,6 +51,21 @@ export const podeAvaliarPlano = user => ["super_admin", "financeiro"].includes(u
 
 const vazia = v => v == null || v === "" || (Array.isArray(v) && v.length === 0);
 export const faltando = (perguntas, respostas) => perguntas.filter(q => q.obrigatoria && vazia(respostas?.[q.id]));
+// With the plan sent as a file, only the budget and where the money comes from stay required (the Financeiro needs them).
+export const PLANO_COM_ARQUIVO = ["orcamento", "fontes"];
+export const faltandoNoPlano = respostas => faltando(
+  respostas?.arquivo ? PERGUNTAS_PLANO.filter(q => PLANO_COM_ARQUIVO.includes(q.id)) : PERGUNTAS_PLANO, respostas);
+
+// The plan as a ready file (Word, PDF, photo): it goes to Documentos > Ações, tied to the action,
+// and the plan keeps a small reference { id, nome, path, conteudo (demo only) }.
+export async function enviarArquivoPlano(acao, file, user) {
+  const ext = (file.name.match(/\.[a-z0-9]{1,5}$/i) || [""])[0].toLowerCase();
+  const doc = await enviarDocumento(file, {
+    nome: `Plano de Ação (arquivo) — ${acao.nome} (${acao.data})${ext}`,
+    categoria: "acoes", origem: "plano_arquivo", acaoId: acao.id, responsavel: user?.name || acao.responsavel || "",
+  });
+  return { id: doc.id, nome: doc.nome, path: doc.path || "", ...(doc.conteudo ? { conteudo: doc.conteudo } : {}) };
+}
 
 const brl = v => (vazia(v) ? "" : Number(v).toLocaleString("pt-BR", { style: "currency", currency: "BRL" }));
 export const respostaTexto = (q, v) => {
@@ -66,7 +81,7 @@ export const respostaTexto = (q, v) => {
 export const salvarPlano = (acao, respostas, updateAcao) => updateAcao(acao.id, { plano: respostas, plano_status: "rascunho" });
 
 export async function enviarPlano(acao, respostas, updateAcao) {
-  const falta = faltando(PERGUNTAS_PLANO, respostas);
+  const falta = faltandoNoPlano(respostas);
   if (falta.length) throw Object.assign(new Error(`Responda: ${falta[0].texto}`), { code: "P0001" });
   return updateAcao(acao.id, { plano: respostas, plano_status: "enviado", plano_enviado_em: new Date().toISOString() });
 }
@@ -121,7 +136,10 @@ export async function arquivarPlano(acao, user) {
     subtitulo: `${acao.nome} · ${acao.data}${acao.local ? ` · ${acao.local}` : ""}`,
     secoes: [
       { titulo: "Identificação", linhas: [["Ação", acao.nome], ["Data", acao.data], ["Local", acao.local || "—"], ["Responsável", acao.responsavel || "—"]] },
-      { titulo: "Plano", linhas: PERGUNTAS_PLANO.map(q => [q.texto, respostaTexto(q, respostas[q.id])]) },
+      { titulo: "Plano", linhas: [
+        ...(respostas.arquivo ? [["Plano em arquivo", `${respostas.arquivo.nome} (em Documentos > Ações)`]] : []),
+        ...PERGUNTAS_PLANO.filter(q => !respostas.arquivo || !vazia(respostas[q.id])).map(q => [q.texto, respostaTexto(q, respostas[q.id])]),
+      ] },
       {
         titulo: "Parecer do Setor Financeiro",
         linhas: [["Parecer", status], ...(acao.planoParecer ? [["Ajustes / motivo", acao.planoParecer]] : []), ["Por", user?.name || acao.planoAvaliadoPor || "—"], ["Em", hoje()]],
