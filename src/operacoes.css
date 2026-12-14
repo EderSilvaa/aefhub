@@ -305,7 +305,7 @@
 .aef-ops__public-logo { --logo-w: 9rem; width: var(--logo-w); height: auto; margin: calc(var(--logo-w) * -0.159) 0 calc(var(--logo-w) * -0.204); }
 .aef-ops__public-action { display: grid; gap: var(--space-3xs); padding: var(--space-sm) var(--space-md); border-radius: var(--radius-control); background: var(--color-accent-wash); }
 .aef-ops__public-type { font-size: var(--text-sm); font-weight: 600; color: var(--color-accent-strong); }
-.aef-ops__public-desc { padding: var(--space-md); border-radius: var(--radius-control); background: var(--color-paper-2); font-size: var(--text-sm); white-space: pre-wrap; }
+.aef-ops__public-desc { padding: var(--space-md); border-radius: var(--radius-control); background: var(--color-paper-2); font-size: var(--text-sm); white-space: pre-wrap; overflow-wrap: anywhere; }
 .aef-ops__public-desc[data-placeholder="true"] { color: var(--color-ink-2); }
 .aef-ops__public-done { display: grid; justify-items: center; gap: var(--space-xs); padding: var(--space-sm) 0; text-align: center; }
 .aef-ops__public-done-icon { display: inline-flex; color: var(--color-tone-green); }
@@ -546,7 +546,7 @@
 
 /* Public sign-up page (/inscricao/<id>): the same card as the old preview, as a full page */
 .aef-pub { min-height: 100dvh; display: flex; justify-content: center; align-items: flex-start; padding: var(--space-lg) var(--space-md) var(--space-2xl); background: var(--color-paper-2); }
-.aef-pub__card { max-height: none; overflow: visible; box-shadow: 0 1px 2px color-mix(in oklab, var(--color-ink) 8%, transparent); }
+.aef-pub__card { min-width: 0; overflow-wrap: anywhere; max-height: none; overflow: visible; box-shadow: 0 1px 2px color-mix(in oklab, var(--color-ink) 8%, transparent); }
 @media (max-width: 30rem) { .aef-pub { padding: 0; } .aef-pub__card { border-radius: 0; min-height: 100dvh; } }
 .aef-pub .aef-ops__public-brand .aef-pub__kicker { margin-top: var(--space-md); }
 /* several-choice questions: square marks instead of round ones */
@@ -855,7 +855,8 @@ button.aef-insc__drop { font-size: var(--text-sm); font-weight: 600; color: var(
 .aef-insc__repetidos { display: flex; gap: 8px; align-items: flex-start; margin: 0 0 var(--space-sm); padding: 10px 12px; border-radius: var(--radius-control); background: #fdecec; color: var(--color-ink-2); font-size: var(--text-sm); line-height: 1.4; }
 .aef-insc__repetidos svg { flex: none; margin-top: 2px; color: var(--color-accent); }
 .aef-pub__aviso { font-size: var(--text-xs); }
-.aef-pub__card .aef-ops__dialog-body, .aef-pub__card .aef-ops__public-action { align-content: start; }
+.aef-pub__card .aef-ops__dialog-body, .aef-pub__card .aef-ops__public-action { align-content: start; min-width: 0; }
+.aef-pub__card .aef-ops__stack > * { min-width: 0; }
 .aef-insc__fecha { display: flex; align-items: center; gap: var(--space-xs); flex-wrap: wrap; margin-top: var(--space-xs); font-size: var(--text-sm); }
 .aef-insc__fecha label { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; color: var(--color-ink-2); }
 .aef-insc__fecha .aef-ops__input { width: auto; min-width: 0; flex: 1 1 180px; max-width: 230px; min-height: 38px; }
