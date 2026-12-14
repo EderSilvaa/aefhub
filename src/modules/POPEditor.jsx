@@ -129,7 +129,7 @@ export function popParaWhatsApp(acao, pop) {
     linhas.push("", "*👥 Quem faz o quê*");
     p.funcoes.forEach(f => {
       linhas.push("", `*${f.nome}:* ${f.pessoas.length ? f.pessoas.join(", ") : "_falta gente_"}`);
-      f.tarefas.forEach(x => linhas.push(`${marca(x)} ${x.item}${x.responsavel ? ` (${x.responsavel})` : ""}`));
+      f.tarefas.forEach(x => linhas.push(`${marca(x)} ${x.item}${x.responsavel ? ` → _${x.responsavel}_` : ""}`));
     });
   }
   if (p.cardapio.length) {
@@ -161,18 +161,26 @@ function Tarefa({ x, podeMarcar, onToggle, lado, quem }) {
   );
 }
 
-// "Who does it" for one task: the function's people first, then the rest of the team.
-function QuemFaz({ x, f, pessoas, onEscolher }) {
-  const daFuncao = f.pessoas || [];
-  const outras = pessoas.filter(n => !daFuncao.includes(n));
-  const atual = x.responsavel || "";
+// Who does one task: the names already on it (× takes one off) and a list to add another;
+// the function's people come first, then the rest of the team.
+function QuemFaz({ x, f, pessoas, onMudar }) {
+  const nomes = quemDaTarefa(x);
+  const daFuncao = (f.pessoas || []).filter(n => !nomes.includes(n));
+  const outras = pessoas.filter(n => !nomes.includes(n) && !daFuncao.includes(n));
   return (
-    <select className="aef-pop__quem" data-vazio={atual ? undefined : "true"} aria-label={`Quem faz: ${x.item}`} value={atual} onChange={e => onEscolher(e.target.value)}>
-      <option value="">Quem faz? (ninguém ainda)</option>
-      {atual && !daFuncao.includes(atual) && !outras.includes(atual) && <option value={atual}>{atual}</option>}
-      {daFuncao.length > 0 && <optgroup label={f.nome}>{daFuncao.map(n => <option key={n} value={n}>{n}</option>)}</optgroup>}
-      {outras.length > 0 && <optgroup label="Outras pessoas">{outras.map(n => <option key={n} value={n}>{n}</option>)}</optgroup>}
-    </select>
+    <div className="aef-pop__quem-linha">
+      {nomes.map(n => (
+        <span key={n} className="aef-pop__chip aef-pop__chip--mini">{n}
+          <button type="button" aria-label={`Tirar ${n} de ${x.item}`} onClick={() => onMudar(n, false)}><Icon name="x" size={11} /></button>
+        </span>
+      ))}
+      <select className="aef-pop__quem" data-vazio={nomes.length ? undefined : "true"} aria-label={`Quem faz: ${x.item}`} value=""
+        onChange={e => { if (e.target.value) onMudar(e.target.value, true); }}>
+        <option value="">{nomes.length ? "+ mais alguém" : "Quem faz? (ninguém ainda)"}</option>
+        {daFuncao.length > 0 && <optgroup label={f.nome}>{daFuncao.map(n => <option key={n} value={n}>{n}</option>)}</optgroup>}
+        {outras.length > 0 && <optgroup label="Outras pessoas">{outras.map(n => <option key={n} value={n}>{n}</option>)}</optgroup>}
+      </select>
+    </div>
   );
 }
 
@@ -201,7 +209,7 @@ function FuncaoCard({ f, podeMarcar, pessoas, onToggle, onPessoa, onQuem }) {
         <ul className="aef-ops__tasks">
           {f.tarefas.map((x, i) => (
             <Tarefa key={i} x={x} podeMarcar={podeMarcar} onToggle={() => onToggle(i, x)}
-              quem={podeMarcar ? <QuemFaz x={x} f={f} pessoas={pessoas} onEscolher={n => onQuem(i, x, n)} /> : null} />
+              quem={podeMarcar ? <QuemFaz x={x} f={f} pessoas={pessoas} onMudar={(n, entra) => onQuem(i, x, n, entra)} /> : null} />
           ))}
         </ul>
       )}
@@ -257,7 +265,7 @@ export function POPView({ acao, pop, podeMarcar, podeEditar, pessoas = [], onTog
               <FuncaoCard key={fi} f={f} podeMarcar={podeMarcar} pessoas={pessoas}
                 onToggle={(i, x) => onToggle("funcoes", fi, i, { funcao: f.nome, item: x.item, feito: x.status !== "concluído" })}
                 onPessoa={(n, entra) => onPessoa(fi, f.nome, n, entra)}
-                onQuem={(i, x, n) => onQuem(fi, f.nome, i, x.item, n)} />
+                onQuem={(i, x, n, entra) => onQuem(fi, f.nome, i, x.item, n, entra)} />
             ))}
           </div>
         </section>
@@ -286,6 +294,8 @@ const clonarPop = pop => JSON.parse(JSON.stringify(popNormalizado(pop) || popVaz
 const acharFuncao = (p, fi, nome) => (p.funcoes[fi] && p.funcoes[fi].nome === nome ? p.funcoes[fi] : p.funcoes.find(f => f.nome === nome));
 const acharTarefa = (lista, i, item) => (lista[i] && lista[i].item === item ? lista[i] : lista.find(x => x.item === item));
 const mesmoNome = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase();
+export const quemDaTarefa = x => (x.responsavel || "").split(/\s*,\s*/).filter(Boolean);
+const juntarQuem = (x, nomes) => { if (nomes.length) x.responsavel = nomes.join(", "); else delete x.responsavel; };
 
 // alvo = { funcao, item, feito }: marks the task as done (feito true) or not done
 export function marcarNoPop(pop, grupo, fi, i, alvo) {
@@ -305,22 +315,24 @@ export function pessoaNaFuncao(pop, fi, funcao, pessoa, entra) {
   if (entra) { if (!f.pessoas.some(n => mesmoNome(n, pessoa))) f.pessoas.push(pessoa.trim()); }
   else {
     f.pessoas = f.pessoas.filter(n => n !== pessoa);
-    f.tarefas.forEach(x => { if (x.responsavel === pessoa) delete x.responsavel; });
+    f.tarefas.forEach(x => juntarQuem(x, quemDaTarefa(x).filter(n => n !== pessoa)));
   }
   return p;
 }
 
-// who does one task ("" = nobody); the person also joins the function
-export function quemFazTarefa(pop, fi, funcao, i, item, pessoa) {
+// puts a person on one task (entra true) or takes them off; more than one person can share a task.
+// Whoever takes a task also joins the function.
+export function quemFazTarefa(pop, fi, funcao, i, item, pessoa, entra) {
   const p = clonarPop(pop);
   const f = acharFuncao(p, fi, funcao);
   const x = f && acharTarefa(f.tarefas, i, item);
   if (!x) return p;
-  if (pessoa) {
-    x.responsavel = pessoa;
+  const nomes = quemDaTarefa(x);
+  if (entra) {
+    if (!nomes.some(n => mesmoNome(n, pessoa))) juntarQuem(x, [...nomes, pessoa]);
     f.pessoas = f.pessoas || [];
     if (!f.pessoas.some(n => mesmoNome(n, pessoa))) f.pessoas.push(pessoa);
-  } else delete x.responsavel;
+  } else juntarQuem(x, nomes.filter(n => n !== pessoa));
   return p;
 }
 

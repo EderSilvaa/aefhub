@@ -303,7 +303,7 @@ export function AcaoDetail({ acao, onBack, onChange, onRepetir, equipe, mobile, 
   };
   const toggleTask = (grupo, fi, idx, alvo) => mudarNoPop(p => marcarNoPop(p, grupo, fi, idx, alvo));
   const pessoaPop = (fi, funcao, pessoa, entra) => mudarNoPop(p => pessoaNaFuncao(p, fi, funcao, pessoa, entra));
-  const quemPop = (fi, funcao, idx, item, pessoa) => mudarNoPop(p => quemFazTarefa(p, fi, funcao, idx, item, pessoa));
+  const quemPop = (fi, funcao, idx, item, pessoa, entra) => mudarNoPop(p => quemFazTarefa(p, fi, funcao, idx, item, pessoa, entra));
 
   const totalTasks = tarefasDoPop(pop).length;
   const doneTasks = tarefasDoPop(pop).filter(t => t.status === "concluído").length;
