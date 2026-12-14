@@ -979,3 +979,4 @@ button.aef-insc__drop { font-size: var(--text-sm); font-weight: 600; color: var(
 .aef-insc__previa summary { font-size: var(--text-sm); font-weight: 600; color: var(--color-accent); cursor: pointer; }
 .aef-insc__previa p { margin: var(--space-xs) 0 0; padding: 10px 12px; border-radius: var(--radius-control); background: #e7f6e9; color: var(--color-ink); font-size: var(--text-sm); line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
 .aef-insc__convite .aef-ops__btn--primary[data-done] { background: #15803d; border-color: #15803d; color: #fff; }
+.aef-insc__fecha-ok { min-height: 38px; padding-inline: 14px; }

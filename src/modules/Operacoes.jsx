@@ -141,6 +141,9 @@ export function AcaoDetail({ acao, onBack, onChange, onRepetir, equipe, mobile, 
   const [showSorteio, setShowSorteio] = useState(false);
   const [copiadoLink, setCopiadoLink] = useState(false);
   const [copiadaMsg, setCopiadaMsg] = useState(false);
+  // closing time being chosen: phones fill the field with "now" as soon as it is touched, so nothing is saved until Salvar
+  const [fechaRascunho, setFechaRascunho] = useState(null);
+  const [fechaErro, setFechaErro] = useState("");
   const sorteioStored = sorteioDe(acao);
   const [config, setConfig] = useState(() => configDe(acao));
   const [descDraft, setDescDraft] = useState(config.descricao);
@@ -191,7 +194,12 @@ export function AcaoDetail({ acao, onBack, onChange, onRepetir, equipe, mobile, 
   const abrirInscricoes = () => mudarConfig(passouDoFechamento(config)
     ? { abertas: true, formulario: { ...(config.formulario || {}), fechaEm: "" } }
     : { abertas: true });
-  const salvarFechamento = local => mudarConfig({ formulario: { ...(config.formulario || {}), fechaEm: local ? new Date(local).toISOString() : "" } });
+  const salvarFechamento = local => {
+    if (local && new Date(local).getTime() <= Date.now() + 60000) { setFechaErro("Escolha um dia e horário que ainda não passaram."); return; }
+    setFechaErro("");
+    setFechaRascunho(null);
+    mudarConfig({ formulario: { ...(config.formulario || {}), fechaEm: local ? new Date(local).toISOString() : "" } });
+  };
   // ISO -> value for <input type="datetime-local">, in local time
   const paraCampoLocal = iso => {
     if (!iso) return "";
@@ -572,8 +580,14 @@ export function AcaoDetail({ acao, onBack, onChange, onRepetir, equipe, mobile, 
                 <div className="aef-insc__fecha">
                   <label htmlFor={`ops-fecha-${acao.id}`}><Icon name="clock" size={14} />{fechaEm ? "Fecha sozinha" : "Fechar sozinha em"}</label>
                   <input id={`ops-fecha-${acao.id}`} className="aef-ops__input" type="datetime-local" disabled={inscBusy}
-                    min={paraCampoLocal(new Date().toISOString())} value={paraCampoLocal(fechaEm)} onChange={e => salvarFechamento(e.target.value)} />
-                  {fechaEm && <button type="button" className="aef-ops__link-btn" disabled={inscBusy} onClick={() => salvarFechamento("")}>Tirar</button>}
+                    min={paraCampoLocal(new Date().toISOString())} value={fechaRascunho ?? paraCampoLocal(fechaEm)} onChange={e => { setFechaErro(""); setFechaRascunho(e.target.value); }} />
+                  {fechaRascunho !== null && fechaRascunho !== paraCampoLocal(fechaEm) ? (
+                    <>
+                      <button type="button" className="aef-ops__btn aef-ops__btn--primary aef-insc__fecha-ok" disabled={inscBusy || !fechaRascunho} onClick={() => salvarFechamento(fechaRascunho)}>Salvar</button>
+                      <button type="button" className="aef-ops__link-btn" onClick={() => { setFechaRascunho(null); setFechaErro(""); }}>Cancelar</button>
+                    </>
+                  ) : fechaEm && <button type="button" className="aef-ops__link-btn" disabled={inscBusy} onClick={() => salvarFechamento("")}>Tirar</button>}
+                  {fechaErro && <p className="aef-ops__error" role="alert" style={{ flexBasis: "100%", margin: 0 }}>{fechaErro}</p>}
                 </div>
               )}
               {fechouSozinha(config) && <p className="aef-insc__dica"><strong>Fecharam sozinhas {quandoFecha(fechaEm)}.</strong> Para abrir de novo, toque em Abrir.</p>}
