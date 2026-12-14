@@ -140,7 +140,6 @@ export function AcaoDetail({ acao, onBack, onChange, onRepetir, equipe, mobile, 
   };
   const [showSorteio, setShowSorteio] = useState(false);
   const [copiadoLink, setCopiadoLink] = useState(false);
-  const [copiadaMsg, setCopiadaMsg] = useState(false);
   // closing time being chosen: phones fill the field with "now" as soon as it is touched, so nothing is saved until Salvar
   const [fechaRascunho, setFechaRascunho] = useState(null);
   const [fechaErro, setFechaErro] = useState("");
@@ -176,20 +175,15 @@ export function AcaoDetail({ acao, onBack, onChange, onRepetir, equipe, mobile, 
   };
 
   const linkInscricao = linkDeInscricao(acao.id);
+  // open sign-ups: Copiar takes the whole group message (date, place, description and link); closed: just the link
   const copiarLink = () => {
-    copiarTexto(linkInscricao).then(ok => {
+    copiarTexto(estaAberta(config) ? mensagemConvite(acao, config, linkInscricao) : linkInscricao).then(ok => {
       if (!ok) { setInscErro("Não deu para copiar automaticamente. Selecione o link e copie à mão."); return; }
       setCopiadoLink(true);
       setTimeout(() => setCopiadoLink(false), 1800);
     });
   };
-  const copiarMensagem = () => {
-    copiarTexto(mensagemConvite(acao, config, linkInscricao)).then(ok => {
-      if (!ok) { setInscErro("Não deu para copiar automaticamente. Use o botão do WhatsApp."); return; }
-      setCopiadaMsg(true);
-      setTimeout(() => setCopiadaMsg(false), 2200);
-    });
-  };
+
   // opening again after the closing time has passed drops that time
   const abrirInscricoes = () => mudarConfig(passouDoFechamento(config)
     ? { abertas: true, formulario: { ...(config.formulario || {}), fechaEm: "" } }
@@ -592,20 +586,12 @@ export function AcaoDetail({ acao, onBack, onChange, onRepetir, equipe, mobile, 
               )}
               {fechouSozinha(config) && <p className="aef-insc__dica"><strong>Fecharam sozinhas {quandoFecha(fechaEm)}.</strong> Para abrir de novo, toque em Abrir.</p>}
               {aberta && (
-                <div className="aef-insc__convite">
-                  <button type="button" className="aef-ops__btn aef-ops__btn--primary" data-done={copiadaMsg ? "true" : undefined} onClick={copiarMensagem} aria-live="polite">
-                    <Icon name={copiadaMsg ? "check" : "chat"} size={16} />{copiadaMsg ? "Mensagem copiada" : "Copiar mensagem do grupo"}
-                  </button>
-                  <a className="aef-ops__btn aef-ops__btn--outline aef-insc__wpp" href={`https://wa.me/?text=${encodeURIComponent(mensagemConvite(acao, config, linkInscricao))}`} target="_blank" rel="noopener noreferrer">WhatsApp</a>
-                </div>
-              )}
-              {aberta && (
                 <details className="aef-insc__previa">
-                  <summary>Ver a mensagem</summary>
+                  <summary>Ver a mensagem que o Copiar leva</summary>
                   <p>{mensagemConvite(acao, config, linkInscricao)}</p>
                 </details>
               )}
-              <p className="aef-insc__dica">{aberta ? "A mensagem já leva a data, o local, a descrição da página e o link. É só colar no grupo. Quem se inscreve aparece aqui embaixo." : "Fechadas: quem abrir o link vê o aviso \"Inscrições fechadas\"."}</p>
+              <p className="aef-insc__dica">{aberta ? "Copiar já leva a mensagem pronta para o grupo do WhatsApp: data, local, descrição e o link. Quem se inscreve aparece aqui embaixo." : "Fechadas: quem abrir o link vê o aviso \"Inscrições fechadas\"."}</p>
               {aberta && (
                 <details className="aef-insc__qr">
                   <summary>QR Code para story</summary>

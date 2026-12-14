@@ -972,11 +972,7 @@ button.aef-insc__drop { font-size: var(--text-sm); font-weight: 600; color: var(
 .aef-gastos__add { display: flex; flex-wrap: wrap; gap: var(--space-xs); }
 .aef-gastos__total { margin: 0; font-size: var(--text-sm); }
 
-/* Inscrições: mensagem pronta para o grupo do WhatsApp */
-.aef-insc__convite { display: flex; gap: var(--space-xs); }
-.aef-insc__convite .aef-ops__btn--primary { flex: 1; min-width: 0; gap: 6px; }
-.aef-insc__wpp { flex: none; text-decoration: none; }
+/* Inscrições: prévia da mensagem que o Copiar leva para o grupo */
 .aef-insc__previa summary { font-size: var(--text-sm); font-weight: 600; color: var(--color-accent); cursor: pointer; }
 .aef-insc__previa p { margin: var(--space-xs) 0 0; padding: 10px 12px; border-radius: var(--radius-control); background: #e7f6e9; color: var(--color-ink); font-size: var(--text-sm); line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
-.aef-insc__convite .aef-ops__btn--primary[data-done] { background: #15803d; border-color: #15803d; color: #fff; }
 .aef-insc__fecha-ok { min-height: 38px; padding-inline: 14px; }
