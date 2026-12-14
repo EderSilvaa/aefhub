@@ -166,7 +166,8 @@ export function InscricaoPublica({ acaoId }) {
         )}
         <div className="aef-ops__dialog-body aef-ops__stack">
           <div className="aef-ops__public-brand">
-            <img className="aef-ops__public-logo" src="/logo-vermelha.png" alt="Amor em Foco" />
+            {/* with a cover photo the logo would compete with it: the photo leads */}
+            {!acao?.capa && <img className="aef-ops__public-logo" src="/logo-vermelha.png" alt="Amor em Foco" />}
             <p className="aef-ops__hint aef-pub__kicker">Inscrição de voluntário</p>
           </div>
 
