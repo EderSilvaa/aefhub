@@ -1017,11 +1017,15 @@ export function ModalSorteio({ acao, horario = "", user, onClose, mobile, sortei
                 <li className="aef-ops__figure" data-tone="purple"><span className="aef-ops__figure-label">Veteranos</span><span className="aef-ops__figure-value">{totalVeteranos}</span></li>
               </ul>
 
-              {tagsDoPool.length > 0 && (
+              {pool.length > 0 && (
                 <div className="aef-ops__field">
                   <span className="aef-ops__label">Tirar do sorteio</span>
-                  <span className="aef-ops__hint" style={{ marginTop: 0 }}>Toque numa tag para deixar fora quem tem ela. As tags vêm da Rede, no RH.</span>
-                  <div className="aef-sort__filtros">
+                  <span className="aef-ops__hint" style={{ marginTop: 0 }}>
+                    {tagsDoPool.length > 0
+                      ? "Toque numa tag para deixar fora quem tem ela. As tags vêm da Rede, no RH."
+                      : "Nenhum inscrito tem tag ou falta na Rede ainda. Quando tiver (Faltou no ano, Costuma atrasar, Tem carro…), ela aparece aqui para tirar do sorteio. Para tirar alguém agora, desmarque na lista abaixo."}
+                  </span>
+                  {tagsDoPool.length > 0 && <div className="aef-sort__filtros">
                     {tagsDoPool.map(([t, n]) => {
                       const on = semTags.includes(t);
                       return (
@@ -1031,7 +1035,7 @@ export function ModalSorteio({ acao, horario = "", user, onClose, mobile, sortei
                         </button>
                       );
                     })}
-                  </div>
+                  </div>}
                 </div>
               )}
 
