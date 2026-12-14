@@ -147,37 +147,62 @@ function Check({ feito, rotulo, onToggle, disabled }) {
   );
 }
 
-function Tarefa({ x, podeMarcar, onToggle, lado }) {
+function Tarefa({ x, podeMarcar, onToggle, lado, quem }) {
   const feito = x.status === "concluído";
   return (
     <li className="aef-ops__task" data-done={feito ? "true" : undefined}>
       <Check feito={feito} rotulo={x.item} disabled={!podeMarcar} onToggle={onToggle} />
       <div className="aef-ops__task-main">
         <div className="aef-ops__task-name">{x.item}</div>
-        {x.responsavel && <div className="aef-ops__task-qty">{x.responsavel}</div>}
+        {quem || (x.responsavel && <div className="aef-ops__task-qty">{x.responsavel}</div>)}
       </div>
       {lado && <div className="aef-ops__task-owner">{lado}</div>}
     </li>
   );
 }
 
+// "Who does it" for one task: the function's people first, then the rest of the team.
+function QuemFaz({ x, f, pessoas, onEscolher }) {
+  const daFuncao = f.pessoas || [];
+  const outras = pessoas.filter(n => !daFuncao.includes(n));
+  const atual = x.responsavel || "";
+  return (
+    <select className="aef-pop__quem" data-vazio={atual ? undefined : "true"} aria-label={`Quem faz: ${x.item}`} value={atual} onChange={e => onEscolher(e.target.value)}>
+      <option value="">Quem faz? (ninguém ainda)</option>
+      {atual && !daFuncao.includes(atual) && !outras.includes(atual) && <option value={atual}>{atual}</option>}
+      {daFuncao.length > 0 && <optgroup label={f.nome}>{daFuncao.map(n => <option key={n} value={n}>{n}</option>)}</optgroup>}
+      {outras.length > 0 && <optgroup label="Outras pessoas">{outras.map(n => <option key={n} value={n}>{n}</option>)}</optgroup>}
+    </select>
+  );
+}
+
 // One function: name, who, and the tasks (closed until tapped, so the list stays short on the phone).
-function FuncaoCard({ f, podeMarcar, onToggle }) {
+// Whoever can edit the POP adds people and picks who does each task right here, without Editar.
+function FuncaoCard({ f, podeMarcar, pessoas, onToggle, onPessoa, onQuem }) {
   const [aberta, setAberta] = useState(false);
   const feitas = f.tarefas.filter(x => x.status === "concluído").length;
   return (
     <article className="aef-ops__panel aef-pop__funcao" data-aberta={aberta || undefined}>
-      <button type="button" className="aef-pop__funcao-cab" aria-expanded={aberta} onClick={() => setAberta(v => !v)} disabled={!f.tarefas.length}>
+      <button type="button" className="aef-pop__funcao-cab" aria-expanded={aberta} onClick={() => setAberta(v => !v)} disabled={!f.tarefas.length && !podeMarcar}>
         <span className="aef-pop__funcao-txt">
           <strong>{f.nome}</strong>
           <span className="aef-pop__pessoas" data-vazio={f.pessoas.length ? undefined : "true"}>{f.pessoas.length ? f.pessoas.join(", ") : "Ninguém ainda"}</span>
         </span>
         {f.tarefas.length > 0 && <span className="aef-ops__pop-count" data-tone={feitas === f.tarefas.length ? "green" : undefined}>{feitas}/{f.tarefas.length}</span>}
-        {f.tarefas.length > 0 && <span className="aef-ops__chev" aria-hidden="true"><Icon name="chevronRight" size={16} /></span>}
+        {(f.tarefas.length > 0 || podeMarcar) && <span className="aef-ops__chev" aria-hidden="true"><Icon name="chevronRight" size={16} /></span>}
       </button>
-      {aberta && (
+      {aberta && podeMarcar && (
+        <div className="aef-pop__quem-funcao">
+          <span className="aef-pop__quem-rotulo">Pessoas em {f.nome}</span>
+          <Pessoas lista={f.pessoas || []} rotulo={f.nome} listaId="pop-pessoas-ver" onAdd={n => onPessoa(n, true)} onTirar={n => onPessoa(n, false)} />
+        </div>
+      )}
+      {aberta && f.tarefas.length > 0 && (
         <ul className="aef-ops__tasks">
-          {f.tarefas.map((x, i) => <Tarefa key={i} x={x} podeMarcar={podeMarcar} onToggle={() => onToggle(i)} />)}
+          {f.tarefas.map((x, i) => (
+            <Tarefa key={i} x={x} podeMarcar={podeMarcar} onToggle={() => onToggle(i, x)}
+              quem={podeMarcar ? <QuemFaz x={x} f={f} pessoas={pessoas} onEscolher={n => onQuem(i, x, n)} /> : null} />
+          ))}
         </ul>
       )}
     </article>
@@ -185,7 +210,7 @@ function FuncaoCard({ f, podeMarcar, onToggle }) {
 }
 
 // Read view: what the team opens on the phone before and during the action.
-export function POPView({ acao, pop, podeMarcar, podeEditar, onToggle, onEditar }) {
+export function POPView({ acao, pop, podeMarcar, podeEditar, pessoas = [], onToggle, onPessoa, onQuem, onEditar }) {
   const p = popNormalizado(pop);
   const [aviso, setAviso] = useState("");
   const copiar = () => copiarTexto(popParaWhatsApp(acao, pop)).then(ok => {
@@ -226,8 +251,14 @@ export function POPView({ acao, pop, podeMarcar, podeEditar, onToggle, onEditar 
       {p.funcoes.length > 0 && (
         <section aria-labelledby="pop-funcoes">
           <h3 id="pop-funcoes" className="aef-pop__h aef-pop__h--fora">Quem faz o quê</h3>
+          {podeMarcar && <datalist id="pop-pessoas-ver">{pessoas.map(n => <option key={n} value={n} />)}</datalist>}
           <div className="aef-pop__funcoes">
-            {p.funcoes.map((f, fi) => <FuncaoCard key={fi} f={f} podeMarcar={podeMarcar} onToggle={i => onToggle("funcoes", fi, i)} />)}
+            {p.funcoes.map((f, fi) => (
+              <FuncaoCard key={fi} f={f} podeMarcar={podeMarcar} pessoas={pessoas}
+                onToggle={(i, x) => onToggle("funcoes", fi, i, { funcao: f.nome, item: x.item, feito: x.status !== "concluído" })}
+                onPessoa={(n, entra) => onPessoa(fi, f.nome, n, entra)}
+                onQuem={(i, x, n) => onQuem(fi, f.nome, i, x.item, n)} />
+            ))}
           </div>
         </section>
       )}
@@ -236,7 +267,7 @@ export function POPView({ acao, pop, podeMarcar, podeEditar, onToggle, onEditar 
         <section className="aef-ops__panel aef-pop__bloco" aria-labelledby="pop-cardapio">
           <h3 id="pop-cardapio" className="aef-pop__h">Cardápio</h3>
           <ul className="aef-ops__tasks">
-            {p.cardapio.map((x, i) => <Tarefa key={i} x={x} podeMarcar={podeMarcar} lado={x.qtd && x.qtd !== "—" ? x.qtd : ""} onToggle={() => onToggle("cardapio", null, i)} />)}
+            {p.cardapio.map((x, i) => <Tarefa key={i} x={x} podeMarcar={podeMarcar} lado={x.qtd && x.qtd !== "—" ? x.qtd : ""} onToggle={() => onToggle("cardapio", null, i, { item: x.item, feito: x.status !== "concluído" })} />)}
           </ul>
         </section>
       )}
@@ -248,11 +279,48 @@ export function POPView({ acao, pop, podeMarcar, podeEditar, onToggle, onEditar 
   );
 }
 
-// marks a task in the normalized POP and returns the new one (saved as version 2 from then on)
-export function marcarNoPop(pop, grupo, fi, i) {
-  const p = JSON.parse(JSON.stringify(popNormalizado(pop)));
-  const lista = grupo === "cardapio" ? p.cardapio : p.funcoes[fi].tarefas;
-  lista[i].status = lista[i].status === "concluído" ? "pendente" : "concluído";
+// Changes to the POP, applied to whatever version is saved now (see mudarPop): the function and
+// the task are found by name (the position is only a hint), so someone else's edit in the
+// meantime doesn't send the change to the wrong place. Saved as version 2 from then on.
+const clonarPop = pop => JSON.parse(JSON.stringify(popNormalizado(pop) || popVazio()));
+const acharFuncao = (p, fi, nome) => (p.funcoes[fi] && p.funcoes[fi].nome === nome ? p.funcoes[fi] : p.funcoes.find(f => f.nome === nome));
+const acharTarefa = (lista, i, item) => (lista[i] && lista[i].item === item ? lista[i] : lista.find(x => x.item === item));
+const mesmoNome = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase();
+
+// alvo = { funcao, item, feito }: marks the task as done (feito true) or not done
+export function marcarNoPop(pop, grupo, fi, i, alvo) {
+  const p = clonarPop(pop);
+  const lista = grupo === "cardapio" ? p.cardapio : acharFuncao(p, fi, alvo.funcao)?.tarefas;
+  const x = lista && acharTarefa(lista, i, alvo.item);
+  if (x) x.status = alvo.feito ? "concluído" : "pendente";
+  return p;
+}
+
+// puts a person in a function (entra true) or takes them out (and off that function's tasks)
+export function pessoaNaFuncao(pop, fi, funcao, pessoa, entra) {
+  const p = clonarPop(pop);
+  const f = acharFuncao(p, fi, funcao);
+  if (!f) return p;
+  f.pessoas = f.pessoas || [];
+  if (entra) { if (!f.pessoas.some(n => mesmoNome(n, pessoa))) f.pessoas.push(pessoa.trim()); }
+  else {
+    f.pessoas = f.pessoas.filter(n => n !== pessoa);
+    f.tarefas.forEach(x => { if (x.responsavel === pessoa) delete x.responsavel; });
+  }
+  return p;
+}
+
+// who does one task ("" = nobody); the person also joins the function
+export function quemFazTarefa(pop, fi, funcao, i, item, pessoa) {
+  const p = clonarPop(pop);
+  const f = acharFuncao(p, fi, funcao);
+  const x = f && acharTarefa(f.tarefas, i, item);
+  if (!x) return p;
+  if (pessoa) {
+    x.responsavel = pessoa;
+    f.pessoas = f.pessoas || [];
+    if (!f.pessoas.some(n => mesmoNome(n, pessoa))) f.pessoas.push(pessoa);
+  } else delete x.responsavel;
   return p;
 }
 
@@ -263,21 +331,21 @@ const limpar = p => ({
   cardapio: p.cardapio.map(x => ({ ...x, item: x.item.trim(), qtd: (x.qtd || "").trim() })).filter(x => x.item),
 });
 
-function Pessoas({ lista, onChange, rotulo }) {
+function Pessoas({ lista, onChange, onAdd, onTirar, rotulo, listaId = "pop-pessoas" }) {
   const [nova, setNova] = useState("");
   const add = () => {
     const nome = nova.trim();
-    if (nome && !lista.some(n => n.toLowerCase() === nome.toLowerCase())) onChange([...lista, nome]);
+    if (nome && !lista.some(n => n.toLowerCase() === nome.toLowerCase())) (onAdd ? onAdd(nome) : onChange([...lista, nome]));
     setNova("");
   };
   return (
     <div className="aef-pop__chips">
       {lista.map(n => (
         <span key={n} className="aef-pop__chip">{n}
-          <button type="button" aria-label={`Tirar ${n} de ${rotulo}`} onClick={() => onChange(lista.filter(x => x !== n))}><Icon name="x" size={12} /></button>
+          <button type="button" aria-label={`Tirar ${n} de ${rotulo}`} onClick={() => (onTirar ? onTirar(n) : onChange(lista.filter(x => x !== n)))}><Icon name="x" size={12} /></button>
         </span>
       ))}
-      <input className="aef-ops__input aef-pop__chip-input" list="pop-pessoas" autoComplete="off" placeholder="+ pessoa" aria-label={`Adicionar pessoa em ${rotulo || "função"}`}
+      <input className="aef-ops__input aef-pop__chip-input" list={listaId} autoComplete="off" placeholder="+ pessoa" aria-label={`Adicionar pessoa em ${rotulo || "função"}`}
         value={nova} onChange={e => setNova(e.target.value)} onBlur={add}
         onKeyDown={e => { if (e.key === "Enter" || e.key === ",") { e.preventDefault(); add(); } }} />
     </div>

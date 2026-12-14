@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Icon } from "@/components/Icon";
 import { contagemLabel, diasAte, OPS_STATUS_TONE, OPS_TIPO_TONE, OPS_TEMA, temContagem } from "@/data/operacoes";
 import { useRefreshResumo, useVoluntarios } from "@/data/VoluntariosContext";
-import { acaoErrorMessage, addParticipacao, cancelarAcao, createAcao, getAcao, listAcoes, listEquipe, listParticipacoes, reabrirAcao, setCoordena, updateAcao, volId } from "@/data/acoes";
+import { acaoErrorMessage, addParticipacao, cancelarAcao, createAcao, getAcao, listAcoes, listEquipe, listParticipacoes, mudarPop, reabrirAcao, setCoordena, updateAcao, volId } from "@/data/acoes";
 import { estaAberta, fechaEmDe, fechouSozinha, passouDoFechamento, quandoFecha } from "@/data/inscricoes";
 import { configDe, enviarCapa, linkDeInscricao, mensagemConvite, listInscricoes, perguntasDe, possiveisRepetidos, removerInscricao, salvarConfig, salvarSorteio, sorteioDe } from "@/data/inscricoes";
 import { EditorPerguntas } from "@/modules/EditorPerguntas";
@@ -10,7 +10,7 @@ import { AcaoPlano } from "@/modules/PlanoAcao";
 import { gerarTermoCancelamento, PLANO_STATUS, RELATORIO_FINAL_DESDE } from "@/data/planos";
 import { listDocumentos } from "@/data/juridico";
 import { AcaoEquipe, AcaoRelatorio, FinalizarAcao, useNomeParticipante } from "@/modules/AcaoEquipe";
-import { marcarNoPop, popDeOutra, POPEditor, popModelo, popNormalizado, popVazio, POPView, tarefasDoPop } from "@/modules/POPEditor";
+import { marcarNoPop, pessoaNaFuncao, popDeOutra, POPEditor, popModelo, popNormalizado, popVazio, POPView, quemFazTarefa, tarefasDoPop } from "@/modules/POPEditor";
 import { Inventario } from "@/modules/Inventario";
 import { copiarTexto } from "@/lib/copiar";
 import { TagChips } from "@/components/TagsVoluntario";
@@ -293,12 +293,17 @@ export function AcaoDetail({ acao, onBack, onChange, onRepetir, equipe, mobile, 
     }
   };
 
-  const toggleTask = (grupo, fi, idx) => {
+  // shows the change at once, then saves it on top of the POP as it is saved now
+  const mudarNoPop = mudar => {
     if (encerrada || !editable) return;
-    const next = marcarNoPop(pop, grupo, fi, idx);
-    setPop(next);
-    updateAcao(acao.id, { pop: next }).then(onChange).catch(error => setAcaoErro(acaoErrorMessage(error)));
+    setPop(p => mudar(p));
+    mudarPop(acao.id, mudar)
+      .then(updated => { setPop(updated.pop); onChange(updated); })
+      .catch(error => setAcaoErro(acaoErrorMessage(error)));
   };
+  const toggleTask = (grupo, fi, idx, alvo) => mudarNoPop(p => marcarNoPop(p, grupo, fi, idx, alvo));
+  const pessoaPop = (fi, funcao, pessoa, entra) => mudarNoPop(p => pessoaNaFuncao(p, fi, funcao, pessoa, entra));
+  const quemPop = (fi, funcao, idx, item, pessoa) => mudarNoPop(p => quemFazTarefa(p, fi, funcao, idx, item, pessoa));
 
   const totalTasks = tarefasDoPop(pop).length;
   const doneTasks = tarefasDoPop(pop).filter(t => t.status === "concluído").length;
@@ -437,7 +442,8 @@ export function AcaoDetail({ acao, onBack, onChange, onRepetir, equipe, mobile, 
       )}
 
       {tab === "pop" && !popRascunho && pop && (
-        <POPView acao={acao} pop={pop} podeMarcar={podeEditarPop} podeEditar={podeEditarPop} onToggle={toggleTask} onEditar={() => setPopRascunho(pop)} />
+        <POPView acao={acao} pop={pop} podeMarcar={podeEditarPop} podeEditar={podeEditarPop} pessoas={pessoasPop}
+          onToggle={toggleTask} onPessoa={pessoaPop} onQuem={quemPop} onEditar={() => setPopRascunho(pop)} />
       )}
 
       {tab === "plano" && <AcaoPlano acao={acao} onChange={onChange} user={user} editable={editable} relatoriosPendentes={relatoriosPendentes} />}

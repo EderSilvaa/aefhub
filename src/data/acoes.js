@@ -183,6 +183,18 @@ export async function updateAcao(id, fields) {
   return fromRow(data);
 }
 
+// Changes the POP on top of the version saved right now, not the one on this screen,
+// so two people marking tasks or adding names at the same time don't erase each other.
+export async function mudarPop(id, mudar) {
+  if (demo) {
+    const row = demo.acoes.find(a => a.id === id);
+    return updateAcao(id, { pop: mudar(copy(row.pop)) });
+  }
+  const { data, error } = await supabase.from("acoes").select("pop").eq("id", id).single();
+  if (error) throw error;
+  return updateAcao(id, { pop: mudar(data.pop) });
+}
+
 // ─── Who takes part ──────────────────────────────────────────────────────────
 const partFromRow = p => ({
   id: p.id,
