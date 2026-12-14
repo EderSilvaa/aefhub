@@ -1010,3 +1010,5 @@ button.aef-insc__drop { font-size: var(--text-sm); font-weight: 600; color: var(
 .aef-pop__quem-linha .aef-pop__quem { margin-top: 0; }
 .aef-pop__chip--mini { padding: 1px 2px 1px 8px; font-size: var(--text-xs); }
 .aef-pop__chip--mini button { width: 20px; height: 20px; }
+.aef-pop__servir { width: 100%; margin-top: 4px; min-height: 34px !important; padding-block: 4px !important; font-size: var(--text-sm); }
+.aef-pop__servir-editor { flex: 1 0 100% !important; font-size: var(--text-sm); }

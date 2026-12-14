@@ -112,7 +112,7 @@ export function popDeOutra(pop, rotulo) {
   return {
     ...JSON.parse(JSON.stringify(p)), origem: rotulo,
     funcoes: p.funcoes.map(f => ({ nome: f.nome, pessoas: [], tarefas: f.tarefas.map(x => t(x.item)) })),
-    cardapio: p.cardapio.map(x => ({ ...c(x.item, x.qtd || ""), ...(x.estoque ? { estoque: x.estoque } : {}) })),
+    cardapio: p.cardapio.map(x => ({ ...c(x.item, x.qtd || ""), ...(x.servir ? { servir: x.servir } : {}), ...(x.estoque ? { estoque: x.estoque } : {}) })),
   };
 }
 
@@ -134,7 +134,7 @@ export function popParaWhatsApp(acao, pop) {
   }
   if (p.cardapio.length) {
     linhas.push("", "*🍽️ Cardápio*");
-    p.cardapio.forEach(x => linhas.push(`${marca(x)} ${x.item}${x.qtd && x.qtd !== "—" ? `: ${x.qtd}` : ""}${x.responsavel ? ` (${x.responsavel})` : ""}`));
+    p.cardapio.forEach(x => linhas.push(`${marca(x)} ${x.item}${x.servir ? `: ${x.servir}` : ""}${x.qtd && x.qtd !== "—" ? ` · ${x.qtd}` : ""}${x.responsavel ? ` → _${x.responsavel}_` : ""}`));
   }
   return linhas.join("\n");
 }
@@ -158,6 +158,19 @@ function Tarefa({ x, podeMarcar, onToggle, lado, quem }) {
       </div>
       {lado && <div className="aef-ops__task-owner">{lado}</div>}
     </li>
+  );
+}
+
+// What will be served, typed right on the menu item; saved when leaving the field.
+function OQueServir({ x, onSalvar }) {
+  const [texto, setTexto] = useState(x.servir || "");
+  const [antes, setAntes] = useState(x.servir || "");
+  if ((x.servir || "") !== antes) { setAntes(x.servir || ""); setTexto(x.servir || ""); }
+  const salvar = () => { if (texto.trim() !== (x.servir || "")) onSalvar(texto); };
+  return (
+    <input className="aef-ops__input aef-pop__servir" aria-label={`O que vai ser servido: ${x.item}`} placeholder="O que vai ser servido?"
+      value={texto} onChange={e => setTexto(e.target.value)} onBlur={salvar}
+      onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); e.currentTarget.blur(); } }} />
   );
 }
 
@@ -218,7 +231,7 @@ function FuncaoCard({ f, podeMarcar, pessoas, onToggle, onPessoa, onQuem }) {
 }
 
 // Read view: what the team opens on the phone before and during the action.
-export function POPView({ acao, pop, podeMarcar, podeEditar, pessoas = [], onToggle, onPessoa, onQuem, onEditar }) {
+export function POPView({ acao, pop, podeMarcar, podeEditar, pessoas = [], onToggle, onPessoa, onQuem, onServir, onEditar }) {
   const p = popNormalizado(pop);
   const [aviso, setAviso] = useState("");
   const copiar = () => copiarTexto(popParaWhatsApp(acao, pop)).then(ok => {
@@ -275,7 +288,12 @@ export function POPView({ acao, pop, podeMarcar, podeEditar, pessoas = [], onTog
         <section className="aef-ops__panel aef-pop__bloco" aria-labelledby="pop-cardapio">
           <h3 id="pop-cardapio" className="aef-pop__h">Cardápio</h3>
           <ul className="aef-ops__tasks">
-            {p.cardapio.map((x, i) => <Tarefa key={i} x={x} podeMarcar={podeMarcar} lado={x.qtd && x.qtd !== "—" ? x.qtd : ""} onToggle={() => onToggle("cardapio", null, i, { item: x.item, feito: x.status !== "concluído" })} />)}
+            {p.cardapio.map((x, i) => (
+              <Tarefa key={i} x={x} podeMarcar={podeMarcar} lado={x.qtd && x.qtd !== "—" ? x.qtd : ""} onToggle={() => onToggle("cardapio", null, i, { item: x.item, feito: x.status !== "concluído" })}
+                quem={podeMarcar && onServir
+                  ? <><OQueServir x={x} onSalvar={texto => onServir(i, x.item, texto)} />{x.responsavel && <div className="aef-ops__task-qty">{x.responsavel}</div>}</>
+                  : (x.servir || x.responsavel) && <div className="aef-ops__task-qty">{[x.servir, x.responsavel].filter(Boolean).join(" · ")}</div>} />
+            ))}
           </ul>
         </section>
       )}
@@ -320,6 +338,15 @@ export function pessoaNaFuncao(pop, fi, funcao, pessoa, entra) {
   return p;
 }
 
+// what will be served in one menu item ("" = not decided yet)
+export function servirNoCardapio(pop, i, item, texto) {
+  const p = clonarPop(pop);
+  const x = acharTarefa(p.cardapio, i, item);
+  if (!x) return p;
+  if (texto.trim()) x.servir = texto.trim(); else delete x.servir;
+  return p;
+}
+
 // puts a person on one task (entra true) or takes them off; more than one person can share a task.
 // Whoever takes a task also joins the function.
 export function quemFazTarefa(pop, fi, funcao, i, item, pessoa, entra) {
@@ -340,7 +367,10 @@ const limpar = p => ({
   ...p,
   roteiro: p.roteiro.map(x => ({ hora: x.hora || "", oque: (x.oque || "").trim(), local: (x.local || "").trim() })).filter(x => x.oque),
   funcoes: p.funcoes.map(f => ({ ...f, nome: f.nome.trim(), tarefas: f.tarefas.map(x => ({ ...x, item: x.item.trim() })).filter(x => x.item) })).filter(f => f.nome),
-  cardapio: p.cardapio.map(x => ({ ...x, item: x.item.trim(), qtd: (x.qtd || "").trim() })).filter(x => x.item),
+  cardapio: p.cardapio.map(x => {
+    const { servir, ...resto } = x;
+    return { ...resto, item: x.item.trim(), qtd: (x.qtd || "").trim(), ...((servir || "").trim() ? { servir: servir.trim() } : {}) };
+  }).filter(x => x.item),
 });
 
 function Pessoas({ lista, onChange, onAdd, onTirar, rotulo, listaId = "pop-pessoas" }) {
@@ -458,6 +488,7 @@ export function POPEditor({ inicial, pessoas = [], onSalvar, onCancelar }) {
             <input className="aef-ops__input" aria-label={`Item ${i + 1}`} placeholder="Ex.: Café com leite" value={x.item} onChange={e => mudarLista("cardapio", i, { item: e.target.value })} />
             <input className="aef-ops__input" aria-label={`Quantidade ${i + 1}`} placeholder="Qtd." value={x.qtd || ""} onChange={e => mudarLista("cardapio", i, { qtd: e.target.value })} />
             <Lixeira rotulo={`Tirar ${x.item || "item"}`} onClick={() => tirar("cardapio", i)} />
+            <input className="aef-ops__input aef-pop__servir-editor" aria-label={`${x.item || "Item"}: o que vai ser servido`} placeholder="O que vai ser servido? Ex.: arroz, frango e farofa" value={x.servir || ""} onChange={e => mudarLista("cardapio", i, { servir: e.target.value })} />
             {(estoque.length > 0 || x.estoque) && (
               <label className="aef-pop__estoque">
                 <Icon name="box" size={14} />
