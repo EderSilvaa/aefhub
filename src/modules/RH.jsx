@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { estaOnline, useOnline, vistoLabel } from "@/lib/online";
 import { Icon } from "@/components/Icon";
 import { marketingDateLabel } from "@/data/marketing";
 import { listParceiros, PARCEIRO_STATUS, parceiroErrorMessage, salvarParceiro } from "@/data/parceiros";
@@ -123,11 +124,13 @@ function ParceiroForm({ inicial, segmentos, onSaved, onCancel }) {
 export function RHMemberRow({ member }) {
   const profile = ACCESS_PROFILES[member.profileId] || ACCESS_PROFILES.marketing;
   const moduleCount = member.allowedModules?.length || 0;
+  const ligado = estaOnline(useOnline(), member.id);
+  const visto = ligado ? "Online agora" : vistoLabel(member.vistoEm);
   return (
     <li className="aef-rh__row">
       <div className="min-w-0">
-        <div className="aef-rh__row-name">{member.name}</div>
-        <div className="aef-rh__row-sub">{member.position || profile.label}</div>
+        <div className="aef-rh__row-name">{ligado && <span className="aef-online-ponto" aria-hidden="true" />}{member.name}</div>
+        <div className="aef-rh__row-sub">{member.position || profile.label}{visto && <span className="aef-online-visto" data-ligado={ligado ? "sim" : undefined}> · {visto}</span>}</div>
       </div>
       <div className="min-w-0">
         <div className="aef-rh__status" data-tone="red">{profile.label}</div>

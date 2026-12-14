@@ -19,6 +19,7 @@ function fromRow(row) {
     fotoUrl: row.foto_url || null,
     aniversario: row.aniversario || null,
     aprovaOrcamento: !!row.aprova_orcamento,
+    vistoEm: row.visto_em || null,
   });
 }
 

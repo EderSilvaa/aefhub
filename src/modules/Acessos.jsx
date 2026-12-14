@@ -1,4 +1,5 @@
 import { ChapeuAniversario } from "@/components/ChapeuAniversario";
+import { estaOnline, useOnline } from "@/lib/online";
 import { ehAniversario } from "@/lib/aniversario";
 import { useEffect, useState } from "react";
 import { Icon } from "@/components/Icon";
@@ -23,6 +24,7 @@ export function createAccessDraft(user) {
 }
 
 export function Acessos({ currentUser, users, onSaveUser, onToggleUserStatus, onResetUsers }) {
+  const online = useOnline();
   // without a reset there is no local demo directory: the list is the database's members table
   const remote = !onResetUsers;
   const [saving, setSaving] = useState(false);
@@ -197,7 +199,10 @@ export function Acessos({ currentUser, users, onSaveUser, onToggleUserStatus, on
         {filteredUsers.map(item => (
           <li key={item.id}>
             <button type="button" className="aef-acc__item" onClick={() => abrir(item)} aria-label={`Editar acesso de ${item.name}`}>
-              <span className="aef-acc__avatar" aria-hidden="true">{item.fotoUrl ? <img src={item.fotoUrl} alt="" /> : iniciais(item.name)}</span>
+              <span className="aef-acc__avatar-wrap" aria-hidden="true">
+                <span className="aef-acc__avatar">{item.fotoUrl ? <img src={item.fotoUrl} alt="" /> : iniciais(item.name)}</span>
+                {estaOnline(online, item.id) && <span className="aef-online-dot" />}
+              </span>
               <span className="aef-acc__quem">
                 <span className="aef-acc__nome">{item.name}{ehAniversario(item.aniversario) && <> <ChapeuAniversario size={14} title={`Hoje é aniversário de ${item.name}!`} /></>}</span>
                 <span className="aef-acc__email">{item.email}</span>

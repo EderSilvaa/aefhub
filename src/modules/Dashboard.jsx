@@ -17,6 +17,7 @@ import { ApagarAviso, NovoAviso } from "@/modules/Avisos";
 import { listReacoes, reagir } from "@/data/reacoes";
 import { ehAniversario } from "@/lib/aniversario";
 import { ChapeuAniversario } from "@/components/ChapeuAniversario";
+import { estaOnline, useOnline, vistoLabel } from "@/lib/online";
 import "../dashboard.css";
 
 // ─── DASHBOARD ────────────────────────────────────────────────────────────────
@@ -138,7 +139,48 @@ function eventosReais({ acoes, documentos, voluntarios, votacoes = [], avisos = 
   return eventos;
 }
 
+// "3 online agora" under the greeting: the faces of who has the Hub open; tapping lists the
+// whole team, online first, then the others with when they last used the Hub.
+function EquipeOnline({ equipe, user }) {
+  const online = useOnline();
+  const [aberto, setAberto] = useState(false);
+  if (!equipe.length) return null;
+  const on = equipe.filter(m => estaOnline(online, m.id));
+  const off = equipe.filter(m => !estaOnline(online, m.id)).sort((a, b) => (b.vistoEm || "").localeCompare(a.vistoEm || ""));
+  const foto = m => (m.fotoUrl ? <img src={m.fotoUrl} alt="" loading="lazy" /> : getInitials(m.nome));
+  const pessoa = (m, ligado) => (
+    <li key={m.id}>
+      <span className="aef-online__avatar" aria-hidden="true">{foto(m)}{ligado && <span className="aef-online-dot" />}</span>
+      <span className="aef-online__quem">
+        <strong>{m.nome}{String(m.id) === String(user?.id) ? " (você)" : ""}</strong>
+        <small>{ligado ? "Online agora" : (vistoLabel(m.vistoEm) || "Ainda não entrou no Hub")}</small>
+      </span>
+    </li>
+  );
+  return (
+    <div className="aef-online">
+      <button type="button" className="aef-online__btn" aria-expanded={aberto} aria-haspopup="dialog" onClick={() => setAberto(o => !o)}>
+        {on.length > 0 && <span className="aef-online__fotos" aria-hidden="true">{on.slice(0, 4).map(m => <span key={m.id} className="aef-online__mini">{foto(m)}</span>)}</span>}
+        <span className="aef-online__ponto" aria-hidden="true" />
+        {on.length} online agora
+        <span className="aef-online__seta" aria-hidden="true">{aberto ? "▴" : "▾"}</span>
+      </button>
+      {aberto && (
+        <>
+          <div className="aef-dash__criar-fundo" onClick={() => setAberto(false)} />
+          <div className="aef-online__lista" role="dialog" aria-label="Quem está no Hub">
+            <p className="aef-online__titulo">Online agora · {on.length}</p>
+            <ul>{on.map(m => pessoa(m, true))}</ul>
+            {off.length > 0 && <><p className="aef-online__titulo">Fora do Hub</p><ul>{off.map(m => pessoa(m, false))}</ul></>}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
 export function Mural({ novaDemanda, votacoes, avisos = [], user, onAbrirVotacao, onAvisosMudou }) {
+  const online = useOnline();
   const voluntarios = useVoluntarios();
   const [acoes, setAcoes] = useState([]);
   const [documentos, setDocumentos] = useState([]);
@@ -233,6 +275,7 @@ export function Mural({ novaDemanda, votacoes, avisos = [], user, onAbrirVotacao
           {membro.fotoUrl ? <img src={membro.fotoUrl} alt="" loading="lazy" /> : getInitials(membro.nome)}
         </span>
         {ehAniversario(membro.aniversario) && <span className="aef-dash__avatar-hat"><ChapeuAniversario size={16} title={`Hoje é aniversário de ${membro.nome}!`} /></span>}
+        {estaOnline(online, membro.id) && <span className="aef-online-dot" title={`${membro.nome} está online`} />}
       </span>
     );
   };
@@ -689,6 +732,7 @@ export function Dashboard({ setActive, mobile, user }) {
         <div>
           <h1 className="aef-dash__title">{saudacao}{firstName ? `, ${firstName}` : ""}</h1>
           <p className="aef-dash__date">{today}</p>
+          <EquipeOnline equipe={equipe} user={user} />
         </div>
         <div className="aef-dash__header-actions">
           <button type="button" className="aef-dash__report-btn aef-dash__bell" onClick={() => setNotifAberta(true)}

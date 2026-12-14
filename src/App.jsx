@@ -7,6 +7,7 @@ import { useIsMobile } from "@/hooks/useIsMobile";
 import { buildManagedUser, buildUserSession, canAccessModule, clearUserDirectory, clearUserSession, getAllowedNavItems, getDefaultModule, getModuleLabel, getSeedUsers, normalizeEmail, persistUserDirectory, persistUserSession, restoreUserDirectory, restoreUserSession } from "@/lib/access";
 import { listMembers, memberErrorMessage, saveMember, setMemberActive } from "@/data/membros";
 import { VoluntariosProvider } from "@/data/VoluntariosContext";
+import { OnlineProvider } from "@/lib/online";
 import { googleAuthEnabled, loadMember, NOT_ALLOWED_MESSAGE, signInWithGoogle, signOutGoogle, takeAuthErrorFromUrl } from "@/lib/googleAuth";
 import { supabase } from "@/lib/supabase";
 import { C, FONT_DISPLAY } from "@/lib/theme";
@@ -317,6 +318,7 @@ export default function App() {
 
   return (
     <VoluntariosProvider enabled={googleAuthEnabled}>
+    <OnlineProvider userId={user?.id}>
     <div className="aef-shell">
       {showProfile && <Profile user={user} onClose={() => setShowProfile(false)} onLogout={handleLogout} onUpdateUser={handleUserUpdate} onVerTour={() => { setShowProfile(false); setTourPedido(true); }} />}
       {(tourPedido || (!tourFechado && !jaViuBoasVindas(user))) && <BoasVindas user={user} onFechar={() => { setTourPedido(false); setTourFechado(true); }} />}
@@ -342,6 +344,7 @@ export default function App() {
       {mobile && <BottomNav active={active} setActive={handleSetActive} navItems={allowedNavItems} />}
       <AvisoNovaVersao />
     </div>
+    </OnlineProvider>
     </VoluntariosProvider>
   );
 }

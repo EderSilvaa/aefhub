@@ -99,6 +99,7 @@ export function buildManagedUser(account) {
     fotoUrl: account.fotoUrl || null,
     aniversario: account.aniversario || null,
     aprovaOrcamento: !!account.aprovaOrcamento,
+    vistoEm: account.vistoEm || null,
   };
 }
 
