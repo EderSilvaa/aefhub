@@ -14,6 +14,7 @@ import { marcarNoPop, popDeOutra, POPEditor, popModelo, popNormalizado, popVazio
 import { Inventario } from "@/modules/Inventario";
 import { copiarTexto } from "@/lib/copiar";
 import { TagChips } from "@/components/TagsVoluntario";
+import { todasAsTags } from "@/lib/tagsVoluntario";
 import { EscolherDoAcervo } from "@/components/EscolherDoAcervo";
 import { acervoDemo, urlDaImagem } from "@/data/acervo";
 import "../operacoes.css";
@@ -650,7 +651,7 @@ export function AcaoDetail({ acao, onBack, onChange, onRepetir, equipe, mobile, 
                         <div className="aef-insc__linha">
                           <div className="aef-insc__quem">
                             <strong>{i.nome}</strong>
-                            <small>{[i.idade && `${i.idade} anos`, i.telefone].filter(Boolean).join(" · ")}</small>
+                            <small>{[i.idade && `${i.idade} anos`, i.telefone, vol && (vol.actions === 1 ? "1 ação" : `${vol.actions || 0} ações`), vol?.faltas12m > 0 && (vol.faltas12m === 1 ? "1 falta no ano" : `${vol.faltas12m} faltas no ano`)].filter(Boolean).join(" · ")}</small>
                           </div>
                           {podeMexerInsc && (
                             <button type="button" className="aef-eq__tirar" title="Remover" aria-label={"Remover " + i.nome} onClick={() => removerInscrito(i.id)}><Icon name="trash" size={15} /></button>
@@ -661,7 +662,7 @@ export function AcaoDetail({ acao, onBack, onChange, onRepetir, equipe, mobile, 
                           {i.novato && <span className="aef-ops__tag" data-tone="green">Primeira vez</span>}
                           {i.penalizado && <span className="aef-ops__tag" data-tone="red">Penalizado</span>}
                           {!i.autorizaImagem && <span className="aef-ops__tag" data-tone="amber">Sem uso de imagem</span>}
-                          {vol && <TagChips person={vol} max={2} />}
+                          {vol && <TagChips person={vol} max={4} />}
                           {respostas.length > 0 && (
                             <button type="button" className="aef-insc__ver" aria-expanded={aberto} onClick={() => setAbertoInsc(aberto ? null : i.id)}>
                               {aberto ? "Esconder respostas" : `Respostas (${respostas.length})`}
@@ -810,8 +811,15 @@ export function ModalSorteio({ acao, horario = "", user, onClose, mobile, sortei
   const [saveErro, setSaveErro] = useState("");
 
   // Only the people who signed up for this action take part in the draw
-  const pool = (inscritosFonte || []).map(i => ({
+  // each person carries what the Rede knows (tags, absences, actions done)
+  const pool = (inscritosFonte || []).map(i => {
+    const vol = i.voluntarioId ? volunteers.find(v => volId(v) === i.voluntarioId) : null;
+    return {
         key: `i${i.id}`,
+        vol,
+        // "Faltou no ano" catches a single absence too (the Rede's "Faltas" tag needs 2)
+        tags: vol ? [...(vol.faltas12m > 0 ? ["Faltou no ano"] : []), ...todasAsTags(vol)] : [],
+        faltas: vol?.faltas12m || 0,
         voluntarioId: i.voluntarioId,
         name: i.nome,
         telefone: i.telefone,
@@ -819,12 +827,19 @@ export function ModalSorteio({ acao, horario = "", user, onClose, mobile, sortei
         penalizado: i.penalizado,
         area: i.ultimaAcao ? "Voluntário(a)" : "Novo cadastro",
         initials: i.nome.split(" ").map(p => p[0]).slice(0, 2).join("").toUpperCase(),
-        actions: volunteers.find(v => volId(v) === i.voluntarioId)?.actions ?? (i.novato ? 0 : 1),
-      }));
+        actions: vol?.actions ?? (i.novato ? 0 : 1),
+      };
+  });
+  // tags present among the sign-ups, most common first: each one can take its people out of the draw
+  const tagsDoPool = [...pool.reduce((m, v) => { v.tags.forEach(t => m.set(t, (m.get(t) || 0) + 1)); return m; }, new Map())]
+    .sort((a, b) => b[1] - a[1]);
 
   const [etapa, setEtapa] = useState(stored ? "resultado" : "config");
   const [vagas, setVagas] = useState(stored?.vagas ?? (acao.voluntarios > 0 ? acao.voluntarios : 12));
   const [minNovatos, setMinNovatos] = useState(stored?.minNovatos ?? 3);
+  // "Tirar do sorteio": tag labels whose people stay out
+  const [semTags, setSemTags] = useState(stored?.semTags || []);
+  const foraPorTag = v => v.tags.find(t => semTags.includes(t));
   // keeps the choices of the last draw; people who signed up after it come in checked
   const [inscritos, setInscritos] = useState(() => {
     const init = {};
@@ -840,7 +855,7 @@ export function ModalSorteio({ acao, horario = "", user, onClose, mobile, sortei
   // answers after the message: { key: "confirmou" | "nao_vai" }
   const [respostas, setRespostas] = useState(stored?.respostas || {});
   const salvarExtras = patch => {
-    onSave({ vagas, minNovatos, inscritos, resultado, grupoLink, mensagem, avisados, respostas, ...patch })
+    onSave({ vagas, minNovatos, semTags, inscritos, resultado, grupoLink, mensagem, avisados, respostas, ...patch })
       .catch(error => setSaveErro(`Não foi salvo: ${acaoErrorMessage(error)}`));
   };
   const quando = `${acao.data}${horario ? ` às ${horario.replace(":", "h")}` : ""}${acao.local ? `, em ${acao.local}` : ""}`;
@@ -876,7 +891,7 @@ export function ModalSorteio({ acao, horario = "", user, onClose, mobile, sortei
     salvarExtras({ avisados: novo });
   };
 
-  const elegiveis = pool.filter(v => inscritos[v.key] && !v.penalizado);
+  const elegiveis = pool.filter(v => inscritos[v.key] && !v.penalizado && !foraPorTag(v));
   const totalNovatos = elegiveis.filter(v => v.novato).length;
   const totalVeteranos = elegiveis.filter(v => !v.novato).length;
   const podeSortear = elegiveis.length > 0 && vagas > 0;
@@ -900,7 +915,7 @@ export function ModalSorteio({ acao, horario = "", user, onClose, mobile, sortei
     setSaveErro("");
     setAvisados({});
     setRespostas({});
-    onSave({ vagas, minNovatos, inscritos, resultado: novoResultado, grupoLink, mensagem, avisados: {}, respostas: {} })
+    onSave({ vagas, minNovatos, semTags, inscritos, resultado: novoResultado, grupoLink, mensagem, avisados: {}, respostas: {} })
       .catch(error => setSaveErro(`O sorteio não foi salvo: ${acaoErrorMessage(error)}`));
   };
 
@@ -1002,6 +1017,24 @@ export function ModalSorteio({ acao, horario = "", user, onClose, mobile, sortei
                 <li className="aef-ops__figure" data-tone="purple"><span className="aef-ops__figure-label">Veteranos</span><span className="aef-ops__figure-value">{totalVeteranos}</span></li>
               </ul>
 
+              {tagsDoPool.length > 0 && (
+                <div className="aef-ops__field">
+                  <span className="aef-ops__label">Tirar do sorteio</span>
+                  <span className="aef-ops__hint" style={{ marginTop: 0 }}>Toque numa tag para deixar fora quem tem ela. As tags vêm da Rede, no RH.</span>
+                  <div className="aef-sort__filtros">
+                    {tagsDoPool.map(([t, n]) => {
+                      const on = semTags.includes(t);
+                      return (
+                        <button key={t} type="button" className="aef-sort__filtro" aria-pressed={on}
+                          onClick={() => setSemTags(prev => on ? prev.filter(x => x !== t) : [...prev, t])}>
+                          {on && <Icon name="x" size={12} />}{t} <span>{n}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
               <div className="aef-ops__pool-head">
                 <span className="aef-ops__label">Inscritos nesta ação ({pool.length})</span>
                 <div style={{ display: "flex", gap: "var(--space-2xs)" }}>
@@ -1014,9 +1047,11 @@ export function ModalSorteio({ acao, horario = "", user, onClose, mobile, sortei
                 <p className="aef-ops__hint">Esta ação não tem inscritos. O sorteio é feito só entre quem se inscreveu pela página de inscrição.</p>
               )}
               <div className="aef-ops__pool">
-                {pool.map((v) => (
-                  <label key={v.key} className="aef-ops__pool-row" data-blocked={v.penalizado ? "true" : undefined}>
-                    <input type="checkbox" disabled={v.penalizado} checked={!!inscritos[v.key]}
+                {pool.map((v) => {
+                  const fora = foraPorTag(v);
+                  return (
+                  <label key={v.key} className="aef-ops__pool-row" data-blocked={v.penalizado || fora ? "true" : undefined}>
+                    <input type="checkbox" disabled={v.penalizado || !!fora} checked={!!inscritos[v.key] && !fora && !v.penalizado}
                       onChange={e => setInscritos(prev => ({ ...prev, [v.key]: e.target.checked }))}
                     />
                     <div className="aef-ops__person-main">
@@ -1024,15 +1059,18 @@ export function ModalSorteio({ acao, horario = "", user, onClose, mobile, sortei
                         {v.name}
                         {v.novato && <span className="aef-ops__tag" data-tone="green">Novato</span>}
                         {v.penalizado && <span className="aef-ops__tag" data-tone="red">Penalizado</span>}
+                        {fora && <span className="aef-ops__tag" data-tone="red">Fora: {fora}</span>}
                       </div>
                       <div className="aef-ops__meta">
-                        <span>{v.area}</span>
-                        <span>{v.actions} ações</span>
+                        <span>{v.actions === 1 ? "1 ação" : `${v.actions} ações`}</span>
+                        {v.faltas > 0 && <span>{v.faltas === 1 ? "1 falta" : `${v.faltas} faltas`} no ano</span>}
                         {v.penalizado && v.motivoPenalidade && <span>{v.motivoPenalidade}</span>}
                       </div>
+                      {v.vol && <TagChips person={v.vol} max={3} />}
                     </div>
                   </label>
-                ))}
+                  );
+                })}
               </div>
             </>
           )}

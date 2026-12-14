@@ -976,3 +976,11 @@ button.aef-insc__drop { font-size: var(--text-sm); font-weight: 600; color: var(
 .aef-insc__previa summary { font-size: var(--text-sm); font-weight: 600; color: var(--color-accent); cursor: pointer; }
 .aef-insc__previa p { margin: var(--space-xs) 0 0; padding: 10px 12px; border-radius: var(--radius-control); background: #e7f6e9; color: var(--color-ink); font-size: var(--text-sm); line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
 .aef-insc__fecha-ok { min-height: 38px; padding-inline: 14px; }
+
+/* Sorteio: tirar quem tem uma tag */
+.aef-sort__filtros { display: flex; flex-wrap: wrap; gap: 6px; }
+.aef-sort__filtro { display: inline-flex; align-items: center; gap: 4px; min-height: 34px; padding: 4px 12px; border: 1px solid var(--color-rule); border-radius: var(--radius-pill); background: var(--color-surface); color: var(--color-ink-2); font: inherit; font-size: var(--text-sm); cursor: pointer; }
+.aef-sort__filtro span { color: var(--color-muted); font-size: var(--text-xs); }
+.aef-sort__filtro[aria-pressed="true"] { border-color: var(--color-accent); background: #fdecec; color: var(--color-accent); font-weight: 600; text-decoration: line-through; }
+.aef-ops__pool-row .aef-tags { margin-top: 4px; }
+.aef-ops__dialog-foot .aef-ops__btn--grow2 { min-width: 0; white-space: normal; line-height: 1.2; text-align: center; }
