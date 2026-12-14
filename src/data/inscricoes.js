@@ -87,6 +87,25 @@ export const passouDoFechamento = cfg => !!fechaEmDe(cfg) && new Date(fechaEmDe(
 export const estaAberta = cfg => !!cfg?.abertas && !passouDoFechamento(cfg);
 export const fechouSozinha = cfg => !!cfg?.abertas && passouDoFechamento(cfg);
 const DIAS_CURTOS = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
+const DIAS_LONGOS = ["Domingo", "Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado"];
+
+// Ready-to-send WhatsApp message for the group: name, when, where, the page's description, the closing time and the link.
+// *text* is bold on WhatsApp.
+export function mensagemConvite(acao, config, link) {
+  const [d, m, y] = (acao.data || "").split("/").map(Number);
+  const dia = d && m && y ? `${DIAS_LONGOS[new Date(y, m - 1, d).getDay()]}, ${acao.data}` : acao.data;
+  const horario = config.formulario?.horario;
+  const fecha = fechaEmDe(config);
+  const linhas = [`❤️ *Inscrições abertas: ${(acao.nome || "").trim()}*`, ""];
+  if (dia) linhas.push(`📅 ${dia}`);
+  if (horario) linhas.push(`⏰ ${horario.replace(":", "h")}`);
+  if (acao.local) linhas.push(`📍 ${acao.local.trim()}`);
+  const desc = (config.descricao || "").trim();
+  if (desc) linhas.push("", desc);
+  if (fecha) linhas.push("", `⏳ Inscrições até ${quandoFecha(fecha)}`);
+  linhas.push("", "👉 Inscreva-se pelo link:", link);
+  return linhas.join("\n");
+}
 // "sex, 12/12 às 18h" (18h30 when there are minutes)
 export function quandoFecha(iso) {
   if (!iso) return "";

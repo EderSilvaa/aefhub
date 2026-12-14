@@ -4,7 +4,7 @@ import { contagemLabel, diasAte, OPS_STATUS_TONE, OPS_TIPO_TONE, OPS_TEMA, temCo
 import { useRefreshResumo, useVoluntarios } from "@/data/VoluntariosContext";
 import { acaoErrorMessage, addParticipacao, cancelarAcao, createAcao, getAcao, listAcoes, listEquipe, listParticipacoes, reabrirAcao, setCoordena, updateAcao, volId } from "@/data/acoes";
 import { estaAberta, fechaEmDe, fechouSozinha, passouDoFechamento, quandoFecha } from "@/data/inscricoes";
-import { configDe, enviarCapa, linkDeInscricao, listInscricoes, perguntasDe, possiveisRepetidos, removerInscricao, salvarConfig, salvarSorteio, sorteioDe } from "@/data/inscricoes";
+import { configDe, enviarCapa, linkDeInscricao, mensagemConvite, listInscricoes, perguntasDe, possiveisRepetidos, removerInscricao, salvarConfig, salvarSorteio, sorteioDe } from "@/data/inscricoes";
 import { EditorPerguntas } from "@/modules/EditorPerguntas";
 import { AcaoPlano } from "@/modules/PlanoAcao";
 import { gerarTermoCancelamento, PLANO_STATUS, RELATORIO_FINAL_DESDE } from "@/data/planos";
@@ -140,6 +140,7 @@ export function AcaoDetail({ acao, onBack, onChange, onRepetir, equipe, mobile, 
   };
   const [showSorteio, setShowSorteio] = useState(false);
   const [copiadoLink, setCopiadoLink] = useState(false);
+  const [copiadaMsg, setCopiadaMsg] = useState(false);
   const sorteioStored = sorteioDe(acao);
   const [config, setConfig] = useState(() => configDe(acao));
   const [descDraft, setDescDraft] = useState(config.descricao);
@@ -177,6 +178,13 @@ export function AcaoDetail({ acao, onBack, onChange, onRepetir, equipe, mobile, 
       if (!ok) { setInscErro("Não deu para copiar automaticamente. Selecione o link e copie à mão."); return; }
       setCopiadoLink(true);
       setTimeout(() => setCopiadoLink(false), 1800);
+    });
+  };
+  const copiarMensagem = () => {
+    copiarTexto(mensagemConvite(acao, config, linkInscricao)).then(ok => {
+      if (!ok) { setInscErro("Não deu para copiar automaticamente. Use o botão do WhatsApp."); return; }
+      setCopiadaMsg(true);
+      setTimeout(() => setCopiadaMsg(false), 2200);
     });
   };
   // opening again after the closing time has passed drops that time
@@ -569,7 +577,21 @@ export function AcaoDetail({ acao, onBack, onChange, onRepetir, equipe, mobile, 
                 </div>
               )}
               {fechouSozinha(config) && <p className="aef-insc__dica"><strong>Fecharam sozinhas {quandoFecha(fechaEm)}.</strong> Para abrir de novo, toque em Abrir.</p>}
-              <p className="aef-insc__dica">{aberta ? "Mande o link no grupo do WhatsApp. Quem se inscreve aparece aqui embaixo." : "Fechadas: quem abrir o link vê o aviso \"Inscrições fechadas\"."}</p>
+              {aberta && (
+                <div className="aef-insc__convite">
+                  <button type="button" className="aef-ops__btn aef-ops__btn--primary" data-done={copiadaMsg ? "true" : undefined} onClick={copiarMensagem} aria-live="polite">
+                    <Icon name={copiadaMsg ? "check" : "chat"} size={16} />{copiadaMsg ? "Mensagem copiada" : "Copiar mensagem do grupo"}
+                  </button>
+                  <a className="aef-ops__btn aef-ops__btn--outline aef-insc__wpp" href={`https://wa.me/?text=${encodeURIComponent(mensagemConvite(acao, config, linkInscricao))}`} target="_blank" rel="noopener noreferrer">WhatsApp</a>
+                </div>
+              )}
+              {aberta && (
+                <details className="aef-insc__previa">
+                  <summary>Ver a mensagem</summary>
+                  <p>{mensagemConvite(acao, config, linkInscricao)}</p>
+                </details>
+              )}
+              <p className="aef-insc__dica">{aberta ? "A mensagem já leva a data, o local, a descrição da página e o link. É só colar no grupo. Quem se inscreve aparece aqui embaixo." : "Fechadas: quem abrir o link vê o aviso \"Inscrições fechadas\"."}</p>
               {aberta && (
                 <details className="aef-insc__qr">
                   <summary>QR Code para story</summary>
