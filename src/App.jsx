@@ -80,6 +80,29 @@ function Placeholder({ title, icon, desc }) {
 // Patrimônio = unidade com código (GAR-03), circula e volta. Consumível = material da ONG por quantidade, divisível entre pessoas.
 // Doação = lote que chegou (simples ou misto, ex. cesta), tem saldo e validade, e sai para ações, famílias ou repasse.
 // ─── APP ─────────────────────────────────────────────────────────────────────
+// The first screen, read once when the app loads (a notification or the Drive return can ask for one).
+// Outside the component so it runs only once and clearing the address bar can't undo it.
+const TELA_INICIAL = (() => {
+  const busca = new URLSearchParams(window.location.search);
+  if (busca.has("acervo")) return "marketing";
+  // a tapped notification about a new action opens that action in Operações
+  if (busca.get("abrir") === "acao" && busca.get("id")) {
+    try { sessionStorage.setItem("aef_abrir_acao", busca.get("id")); } catch { /* it just opens the list */ }
+    window.history.replaceState(null, "", window.location.pathname);
+    return "operacoes";
+  }
+  // a tapped notification about a post opens the Marketing calendar on that day
+  if (busca.get("abrir") === "postagem") {
+    try {
+      sessionStorage.setItem("aef_mkt_aba", "calendario");
+      if (busca.get("dia")) sessionStorage.setItem("aef_mkt_dia", busca.get("dia"));
+    } catch { /* opens on Demandas */ }
+    window.history.replaceState(null, "", window.location.pathname);
+    return "marketing";
+  }
+  return "dashboard";
+})();
+
 export default function App() {
   const [usersDirectory, setUsersDirectory] = useState(() => restoreUserDirectory());
   const [user, setUser] = useState(() => (googleAuthEnabled ? null : restoreUserSession()));
@@ -87,20 +110,7 @@ export default function App() {
   const [members, setMembers] = useState([]);
   const [loginError, setLoginError] = useState("");
   // a volta do Google depois de conectar o Drive (?acervo=…) abre direto o Marketing
-  const [active, setActive] = useState(() => {
-    const busca = new URLSearchParams(window.location.search);
-    if (busca.has("acervo")) return "marketing";
-    // a tapped notification about a post opens the Marketing calendar on that day
-    if (busca.get("abrir") === "postagem") {
-      try {
-        sessionStorage.setItem("aef_mkt_aba", "calendario");
-        if (busca.get("dia")) sessionStorage.setItem("aef_mkt_dia", busca.get("dia"));
-      } catch { /* opens on Demandas */ }
-      window.history.replaceState(null, "", window.location.pathname);
-      return "marketing";
-    }
-    return "dashboard";
-  });
+  const [active, setActive] = useState(TELA_INICIAL);
   // clicking the module already open takes it back to its first screen (e.g. Operações back to the list)
   const [navKey, setNavKey] = useState(0);
   const [showProfile, setShowProfile] = useState(false);

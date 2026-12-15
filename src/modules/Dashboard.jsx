@@ -68,6 +68,7 @@ export function BalanceCard({ onClick, mobile }) {
 
 export const MURAL_TIPOS = {
   acao_iniciada: { icon: "settings", tone: "green", label: "Ação" },
+  acao_nova: { icon: "settings", tone: "green", label: "Ação nova" },
   votacao: { icon: "shield", tone: "amber", label: "Votação" },
   aviso: { icon: "bell", tone: "blue", label: "Aviso" },
   tempo_casa: { icon: "star", tone: "amber", label: "Tempo de casa" },
@@ -90,6 +91,12 @@ function eventosReais({ acoes, documentos, voluntarios, votacoes = [], avisos = 
   const hoje = new Date().toLocaleDateString("sv-SE");
   const eventos = [];
   for (const a of acoes) {
+    // a new action: who created it, for the first two weeks
+    if (a.criadoEm && Date.now() - new Date(a.criadoEm).getTime() < 14 * 86400000 && a.status !== "cancelada") {
+      const quando = a.dataISO ? a.dataISO.split("-").reverse().slice(0, 2).join("/") : "";
+      eventos.push({ id: `acao-nova-${a.id}`, tipo: "acao_nova", autorId: a.criadoPor || null, autor: (a.criadoPor && nomeMembro(a.criadoPor)) || a.responsavel || "Operações",
+        texto: "criou a ação", alvo: a.nome, quando: a.criadoEm, destaque: [quando, a.local].filter(Boolean).join(" · "), acao: a });
+    }
     if (a.relatorio?.finalizadaEm) {
       // the impact, from the final report: people served and volunteers present
       const publico = Number(a.relatorio.publico) || 0;
@@ -179,7 +186,7 @@ function EquipeOnline({ equipe, user }) {
   );
 }
 
-export function Mural({ novaDemanda, votacoes, avisos = [], user, onAbrirVotacao, onAvisosMudou }) {
+export function Mural({ novaDemanda, votacoes, avisos = [], user, onAbrirVotacao, onAbrirAcao, onAvisosMudou }) {
   const online = useOnline();
   const voluntarios = useVoluntarios();
   const [acoes, setAcoes] = useState([]);
@@ -312,10 +319,11 @@ export function Mural({ novaDemanda, votacoes, avisos = [], user, onAbrirVotacao
       <ul className="aef-dash__feed">
         {visiveis.map((ev) => {
           const cfg = MURAL_TIPOS[ev.tipo] || MURAL_TIPOS.doc;
-          const clicavel = !!ev.votacao;
-          const falta = clicavel && !apurar(ev.votacao).encerrada && possoVotar(ev.votacao, user) && !meuVoto(ev.votacao, user);
+          const clicavel = !!ev.votacao || !!(ev.acao && onAbrirAcao);
+          const abrir = ev.votacao ? () => onAbrirVotacao(ev.votacao.id) : ev.acao && onAbrirAcao ? () => onAbrirAcao(ev.acao) : undefined;
+          const falta = !!ev.votacao && !apurar(ev.votacao).encerrada && possoVotar(ev.votacao, user) && !meuVoto(ev.votacao, user);
           return (
-            <li key={ev.id} className="aef-dash__event" data-tone={cfg.tone} data-tipo={ev.tipo} data-clickable={clicavel ? "true" : undefined} onClick={clicavel ? () => onAbrirVotacao(ev.votacao.id) : undefined}>
+            <li key={ev.id} className="aef-dash__event" data-tone={cfg.tone} data-tipo={ev.tipo} data-clickable={clicavel ? "true" : undefined} onClick={abrir}>
               {avatarDe(ev, cfg)}
               <div>
                 <p className={ev.aviso ? "aef-dash__event-text aef-dash__event-text--full" : "aef-dash__event-text"}>
@@ -786,7 +794,7 @@ export function Dashboard({ setActive, mobile, user }) {
           <AcoesEmAndamento acoes={acoes} carregando={carregando} podeAbrir={pode("operacoes")} onOpen={abrirAcao} />
         </div>
         <section className="aef-dash__main" aria-label="Mural de atividades">
-          <Mural novaDemanda={novaDemanda} votacoes={votacoes} avisos={avisos} user={user} onAbrirVotacao={setVotacaoAberta} onAvisosMudou={carregarAvisos} />
+          <Mural novaDemanda={novaDemanda} votacoes={votacoes} avisos={avisos} user={user} onAbrirVotacao={setVotacaoAberta} onAbrirAcao={pode("operacoes") ? abrirAcao : undefined} onAvisosMudou={carregarAvisos} />
         </section>
       </div>
     </div>

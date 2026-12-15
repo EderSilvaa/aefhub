@@ -1,5 +1,5 @@
 // AEF Hub: função "notificar". Manda as notificações para o celular de quem ligou no Hub.
-// Quem chama é o próprio banco (SQL 033): aviso novo, votação aberta, postagem com responsável e,
+// Quem chama é o próprio banco (SQL 033 e 038): aviso novo, votação aberta, ação nova, postagem com responsável e,
 // todo dia às 8h, o lembrete das postagens de hoje e de amanhã. O Hub chama com "teste" quando
 // alguém liga as notificações, para confirmar que chegou.
 // Cada coisa é avisada uma vez só (tabela push_enviados), então chamar de novo não repete nada.
@@ -87,6 +87,18 @@ async function aviso(id: string) {
   });
 }
 
+// a new action: the whole team hears about it (except who created it)
+async function acao(id: string) {
+  const { data: a } = await db.from("acoes").select("id, nome, data, local, criado_por, criado_em").eq("id", id).maybeSingle();
+  if (!a || !recente(a.criado_em) || !(await primeiraVez(`acao:${a.id}`))) return 0;
+  const autor = primeiroNome(await nomeDe(a.criado_por));
+  const onde = [a.data ? diaBr(a.data) : "", a.local || ""].filter(Boolean).join(" · ");
+  return enviar(await membrosAtivos(a.criado_por), {
+    titulo: `Nova ação: ${corta(a.nome, 60)}`, corpo: `${autor} criou a ação${onde ? ` · ${onde}` : ""}`,
+    url: `/?abrir=acao&id=${a.id}`, tag: `acao-${a.id}`,
+  });
+}
+
 async function votacao(id: string) {
   const { data: v } = await db.from("votacoes").select("id, titulo, eleitores, encerra_em, criada_por, criada_em").eq("id", id).maybeSingle();
   if (!v || !recente(v.criada_em) || !(await primeiraVez(`votacao:${v.id}`))) return 0;
@@ -138,7 +150,7 @@ async function teste(req: Request) {
   const { data: m } = await db.from("membros").select("id").eq("email", email).eq("ativo", true).maybeSingle();
   if (!m) return json({ erro: "Membro não encontrado." }, 403);
   const n = await enviar([m.id], {
-    titulo: "Notificações ligadas", corpo: "Pronto! Avisos, votações e suas postagens vão chegar aqui.", url: "/", tag: "teste",
+    titulo: "Notificações ligadas", corpo: "Pronto! Avisos, votações, ações novas e suas postagens vão chegar aqui.", url: "/", tag: "teste",
   });
   return json({ enviados: n });
 }
@@ -152,6 +164,7 @@ Deno.serve(async req => {
     switch (corpo?.tipo) {
       case "aviso": return json({ enviados: await aviso(String(corpo.id)) });
       case "votacao": return json({ enviados: await votacao(String(corpo.id)) });
+      case "acao": return json({ enviados: await acao(String(corpo.id)) });
       case "postagem": return json({ enviados: await postagem(Number(corpo.id)) });
       case "lembretes": return json({ enviados: await lembretes() });
       case "teste": return await teste(req);

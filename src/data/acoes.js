@@ -97,6 +97,7 @@ function fromRow(row) {
     local: row.local || "",
     status: statusDaAcao(row.status, row.data),
     criadoEm: row.criado_em || null,
+    criadoPor: row.criado_por || null,
     cancelamento: row.status === "cancelada" ? { motivo: row.cancelada_motivo || "", em: row.cancelada_em, por: nomeMembro(row.cancelada_por) } : null,
     responsavelId: row.responsavel_id,
     responsavel: nomeMembro(row.responsavel_id),
