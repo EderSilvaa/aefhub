@@ -1012,3 +1012,6 @@ button.aef-insc__drop { font-size: var(--text-sm); font-weight: 600; color: var(
 .aef-pop__chip--mini button { width: 20px; height: 20px; }
 .aef-pop__servir { width: 100%; margin-top: 4px; min-height: 34px !important; padding-block: 4px !important; font-size: var(--text-sm); }
 .aef-pop__servir-editor { flex: 1 0 100% !important; font-size: var(--text-sm); }
+/* photos in the round avatars (team of the action, inventory by person) */
+.aef-eq__avatar, .aef-inv__avatar { overflow: hidden; }
+.aef-eq__avatar img, .aef-inv__avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }

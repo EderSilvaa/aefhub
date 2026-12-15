@@ -3,6 +3,7 @@ import { Icon } from "@/components/Icon";
 import { marketingDateKey } from "@/data/marketing";
 import { carregarInventario, esquecerInventarioDoAparelho, INV_STORAGE_KEY as CHAVE_INV, inventarioDemo, inventarioDoAparelho, inventarioErro, salvarMudancas } from "@/data/inventario";
 import { useVoluntarios } from "@/data/VoluntariosContext";
+import { listEquipe } from "@/data/acoes";
 import { DEMO_USERS, getInitials } from "@/lib/access";
 
 // ─── INVENTÁRIO ───────────────────────────────────────────────────────────────
@@ -461,6 +462,16 @@ export function InvDetalhe({ item, onClose, onTransferir, onSaida, onTriar, onEs
 
 export function Inventario({ user, acoes = [] }) {
   const volunteers = useVoluntarios();
+  // team photos, found by name (items say who has them by name)
+  const [fotosEquipe, setFotosEquipe] = useState({});
+  useEffect(() => {
+    let vivo = true;
+    listEquipe().then(lista => {
+      if (vivo) setFotosEquipe(Object.fromEntries(lista.filter(m => m.fotoUrl).map(m => [m.nome.trim().toLowerCase(), m.fotoUrl])));
+    }).catch(() => {});
+    return () => { vivo = false; };
+  }, []);
+  const fotoDoNome = nome => fotosEquipe[(nome || "").trim().toLowerCase()] || null;
   const [itens, setItens] = useState([]);
   const [carregado, setCarregado] = useState(false);
   const [erroInv, setErroInv] = useState("");
@@ -655,7 +666,7 @@ export function Inventario({ user, acoes = [] }) {
               <section key={pessoa} className="aef-ops__panel" aria-label={`Itens com ${pessoa}`}>
                 <div className="aef-ops__panel-head">
                   <div className="aef-inv__person">
-                    <span className="aef-inv__avatar" aria-hidden="true">{getInitials(pessoa)}</span>
+                    <span className="aef-inv__avatar" aria-hidden="true">{fotoDoNome(pessoa) ? <img src={fotoDoNome(pessoa)} alt="" loading="lazy" /> : getInitials(pessoa)}</span>
                     <div>
                       <h3 className="aef-ops__h3">{pessoa}</h3>
                       <p className="aef-ops__hint">

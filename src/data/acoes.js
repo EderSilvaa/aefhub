@@ -61,7 +61,7 @@ export async function listEquipe() {
     const desde = { 1: "2019-03-15", 7: `${hoje.getFullYear() - 3}-${String(hoje.getMonth() + 1).padStart(2, "0")}-${String(hoje.getDate()).padStart(2, "0")}` };
     // demo "last seen": a little while ago for some, yesterday and last week for others
     const visto = { 1: 3, 2: 47, 4: 60 * 20, 6: 60 * 26, 7: 60 * 24 * 6 };
-    equipeCache = DEMO_USERS.map(u => ({ id: u.id, nome: u.name, cargo: u.position || "", area: ACCESS_PROFILES[u.profileId]?.department || "", fotoUrl: null, noAmorDesde: desde[u.id] || null, aniversario: u.id === 2 ? `${String(hoje.getMonth() + 1).padStart(2, "0")}-${String(hoje.getDate()).padStart(2, "0")}` : null,
+    equipeCache = DEMO_USERS.map(u => ({ id: u.id, nome: u.name, cargo: u.position || "", area: ACCESS_PROFILES[u.profileId]?.department || "", fotoUrl: localStorage.getItem(`aef_demo_foto_${u.id}`) || null, noAmorDesde: desde[u.id] || null, aniversario: u.id === 2 ? `${String(hoje.getMonth() + 1).padStart(2, "0")}-${String(hoje.getDate()).padStart(2, "0")}` : null,
       vistoEm: visto[u.id] ? new Date(Date.now() - visto[u.id] * 60000).toISOString() : null }));
     return equipeCache;
   }

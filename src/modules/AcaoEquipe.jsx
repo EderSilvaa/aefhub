@@ -5,7 +5,7 @@ import { popNormalizado } from "@/modules/POPEditor";
 import { baixarDoEstoque, estoquePorNome, numeroDaQtd, useEstoque } from "@/modules/Inventario";
 import { createPortal } from "react-dom";
 import { Icon } from "@/components/Icon";
-import { useVoluntarios, useVoluntariosFaltando } from "@/data/VoluntariosContext";
+import { useVoluntarios, useVoluntariosActions, useVoluntariosFaltando } from "@/data/VoluntariosContext";
 import {
   acaoErrorMessage, addOcorrencias, addParticipacao, CRITERIOS_AVALIACAO, feedbackAberto, FEEDBACK_DIAS, finalizarAcao, listAvaliacoes, listFeedbacks,
   mediaDasNotas, removeParticipacao, salvarAvaliacoes, saveFeedback, setCoordena, setPresenca, TIPOS_DA_ACAO, TIPOS_REGISTRO, voluntariosDaAcao, volId,
@@ -27,20 +27,31 @@ export function useNomeParticipante(equipe) {
   const volunteers = useVoluntarios();
   const avisarFaltando = useVoluntariosFaltando();
   const faltando = useRef(new Set());
+  // volunteer photos live in a private folder: their links are asked for when someone is shown
+  const actions = useVoluntariosActions();
+  const fotoUrls = actions?.fotoUrls;
+  const fotosPedir = useRef(new Set());
   const nomeDe = useMemo(() => {
     const vols = new Map(volunteers.map(v => [volId(v), v]));
     const membros = new Map(equipe.map(m => [m.id, m]));
     return part => {
       if (part.membroId) {
         const m = membros.get(part.membroId);
-        return { nome: m?.nome || "Membro removido", sub: m?.cargo || "Organização" };
+        return { nome: m?.nome || "Membro removido", sub: m?.cargo || "Organização", foto: m?.fotoUrl || null };
       }
       const v = vols.get(part.voluntarioId);
       // someone who signed up after the list was loaded: ask for a fresh list
       if (!v && part.voluntarioId != null) faltando.current.add(part.voluntarioId);
-      return { nome: v?.name || "Voluntário removido", sub: v?.area && v.area !== "Sem área" ? v.area : "Voluntário" };
+      if (v?.fotoPath && !fotoUrls?.[v.fotoPath]) fotosPedir.current.add(v.fotoPath);
+      return { nome: v?.name || "Voluntário removido", sub: v?.area && v.area !== "Sem área" ? v.area : "Voluntário", foto: (v?.fotoPath && fotoUrls?.[v.fotoPath]) || null };
     };
-  }, [volunteers, equipe]);
+  }, [volunteers, equipe, fotoUrls]);
+  useEffect(() => {
+    if (!fotosPedir.current.size || !actions) return;
+    const paths = [...fotosPedir.current];
+    fotosPedir.current.clear();
+    actions.requestFotos(paths);
+  });
   useEffect(() => {
     if (!faltando.current.size) return;
     const ids = [...faltando.current];
@@ -139,11 +150,11 @@ export function AcaoEquipe({ acao, parts, setParts, equipe, editable, chamada = 
   const chegaram = parts.filter(p => p.presenca === "presente").length;
 
   const pessoa = (part, organizador) => {
-    const { nome, sub } = nomeDe(part);
+    const { nome, sub, foto } = nomeDe(part);
     const pres = presencaInfo(part.presenca);
     return (
       <li key={part.id} className="aef-eq__pessoa" data-chegou={fazChamada && part.presenca === "presente" ? "true" : undefined}>
-        <span className="aef-eq__avatar" data-coord={part.coordena || undefined} aria-hidden="true">{iniciais(nome)}</span>
+        <span className="aef-eq__avatar" data-coord={part.coordena || undefined} aria-hidden="true">{foto ? <img src={foto} alt="" loading="lazy" /> : iniciais(nome)}</span>
         <span className="aef-eq__txt">
           <strong>{nome}</strong>
           {(sub || (organizador && fazChamada)) && <small>{organizador && fazChamada ? (part.coordena ? "Coordenação" : "Apoio") : sub}</small>}
