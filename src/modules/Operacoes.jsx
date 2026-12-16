@@ -925,7 +925,9 @@ export function ModalSorteio({ acao, horario = "", user, onClose, mobile, sortei
     const restoPool = shuffle([...novatosRestantes, ...veteranos]);
     const completar = restoPool.slice(0, vagas - novatosSorteados.length);
     const sorteados = [...novatosSorteados, ...completar];
-    const reserva = restoPool.slice(vagas - novatosSorteados.length);
+    // unchecked by hand: not drawn, but go to the end of the reserve; out by tag or penalty: out of both
+    const desmarcados = shuffle(pool.filter(v => !inscritos[v.key] && !v.penalizado && !foraPorTag(v)));
+    const reserva = [...restoPool.slice(vagas - novatosSorteados.length), ...desmarcados];
     const enxuto = v => ({ key: v.key, voluntarioId: v.voluntarioId || null, name: v.name, telefone: v.telefone || "", novato: !!v.novato });
     const novoResultado = { sorteados: sorteados.map(enxuto), reserva: reserva.map(enxuto), geradaEm: new Date().toLocaleString("pt-BR"), geradoPor: user?.name || "—" };
     setResultado(novoResultado);
@@ -1065,6 +1067,9 @@ export function ModalSorteio({ acao, horario = "", user, onClose, mobile, sortei
                 </div>
               </div>
 
+              {pool.length > 0 && (
+                <p className="aef-ops__hint">Quem você desmarcar não é sorteado, mas entra no fim da lista reserva. Quem sai por tag ou penalidade fica fora do sorteio e da reserva.</p>
+              )}
               {pool.length === 0 && (
                 <p className="aef-ops__hint">Esta ação não tem inscritos. O sorteio é feito só entre quem se inscreveu pela página de inscrição.</p>
               )}
