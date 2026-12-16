@@ -6,6 +6,7 @@ import { Icon } from "@/components/Icon";
 import { criarDemanda, listDemandas, listPosts, marketingDateKey, marketingErrorMessage, tempoRelativo } from "@/data/marketing";
 import { listDocumentos } from "@/data/juridico";
 import { listAcoes, listEquipe } from "@/data/acoes";
+import { contarInscritos, fechamentoDe } from "@/data/inscricoes";
 import { useVoluntarios } from "@/data/VoluntariosContext";
 import { canAccessModule, getInitials } from "@/lib/access";
 import { podeAvaliarPlano } from "@/data/planos";
@@ -69,6 +70,7 @@ export function BalanceCard({ onClick, mobile }) {
 export const MURAL_TIPOS = {
   acao_iniciada: { icon: "settings", tone: "green", label: "Ação" },
   acao_nova: { icon: "settings", tone: "green", label: "Ação nova" },
+  inscricoes_fechadas: { icon: "users", tone: "teal", label: "Inscrições" },
   votacao: { icon: "shield", tone: "amber", label: "Votação" },
   aviso: { icon: "bell", tone: "blue", label: "Aviso" },
   tempo_casa: { icon: "star", tone: "amber", label: "Tempo de casa" },
@@ -87,7 +89,13 @@ const quandoFoi = iso => (Date.now() - new Date(iso).getTime() > 30 * 86400000
   : tempoRelativo(iso));
 
 // What really happened, from the data each person can see: actions, documents, sign-ups from the site.
-function eventosReais({ acoes, documentos, voluntarios, votacoes = [], avisos = [], equipe = [], nomeMembro }) {
+// Actions whose sign-ups closed in the last two weeks (the Mural shows how many signed up).
+const fechadasRecentes = acoes => acoes.filter(a => {
+  const fechou = a.status !== "cancelada" && fechamentoDe(a);
+  return fechou && Date.now() - new Date(fechou).getTime() < 14 * 86400000;
+});
+
+function eventosReais({ acoes, documentos, voluntarios, votacoes = [], avisos = [], equipe = [], nomeMembro, inscritosPorAcao = {} }) {
   const hoje = new Date().toLocaleDateString("sv-SE");
   const eventos = [];
   for (const a of acoes) {
@@ -106,6 +114,13 @@ function eventosReais({ acoes, documentos, voluntarios, votacoes = [], avisos = 
     } else if (!["concluída", "cancelada"].includes(a.status) && a.dataISO === hoje) {
       eventos.push({ id: `acao-dia-${a.id}`, tipo: "acao_iniciada", autor: a.responsavel || "Operações", texto: "está com ação hoje:", alvo: a.nome, quando: `${a.dataISO}T08:00:00` });
     }
+  }
+  // sign-ups closed: how many people signed up
+  for (const a of fechadasRecentes(acoes)) {
+    const n = inscritosPorAcao[a.id];
+    if (n == null) continue;
+    eventos.push({ id: `insc-fim-${a.id}`, tipo: "inscricoes_fechadas", semPessoa: true, autor: "Inscrições encerradas:", texto: "", alvo: a.nome,
+      quando: fechamentoDe(a), destaque: `${n} ${n === 1 ? "pessoa se inscreveu" : "pessoas se inscreveram"}`, acao: a });
   }
   for (const d of documentos) {
     if (!d.enviadoEm || !d.vigente) continue;
@@ -199,6 +214,12 @@ export function Mural({ novaDemanda, votacoes, avisos = [], user, onAbrirVotacao
     listEquipe().then(rows => { if (alive) setEquipe(rows); }).catch(() => {});
     return () => { alive = false; };
   }, []);
+  const [inscritosPorAcao, setInscritosPorAcao] = useState({});
+  useEffect(() => {
+    let alive = true;
+    contarInscritos(fechadasRecentes(acoes).map(a => a.id)).then(c => { if (alive) setInscritosPorAcao(c); }).catch(() => {});
+    return () => { alive = false; };
+  }, [acoes]);
   const nomeMembro = id => equipe.find(m => Number(m.id) === Number(id))?.nome || "";
   const [expandido, setExpandido] = useState(false);
   const [reacoes, setReacoes] = useState({});
@@ -264,7 +285,7 @@ export function Mural({ novaDemanda, votacoes, avisos = [], user, onAbrirVotacao
     }, solicitacao];
   });
   // newest first
-  const reais = [...atividadesMarketing, ...eventosReais({ acoes, documentos, voluntarios: supabase ? voluntarios : [], votacoes, avisos, equipe, nomeMembro })]
+  const reais = [...atividadesMarketing, ...eventosReais({ acoes, documentos, voluntarios: supabase ? voluntarios : [], votacoes, avisos, equipe, nomeMembro, inscritosPorAcao })]
     .map(ev => ({ ...ev, tempo: ev.tempoFixo || (ev.quando ? quandoFoi(ev.quando) : ev.tempo) }))
     .sort((a, b) => String(b.quando || "").localeCompare(String(a.quando || "")))
     .slice(0, 40);

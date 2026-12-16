@@ -128,6 +128,31 @@ export function configDe(acao) {
   };
 }
 
+// When the sign-ups closed: at the set time (fechaEm) or by hand (Fechar), the earliest of the two.
+// null while still open or when they never had a closing.
+export function fechamentoDe(acao) {
+  const cfg = configDe(acao);
+  const fechaEm = cfg.formulario?.fechaEm;
+  const auto = fechaEm && new Date(fechaEm) <= new Date() ? fechaEm : null;
+  const mao = !cfg.abertas && acao.inscricoesFechadasEm ? acao.inscricoesFechadasEm : null;
+  return [auto, mao].filter(Boolean).sort((a, b) => new Date(a) - new Date(b))[0] || null;
+}
+
+// How many sign-ups each action has: { [acaoId]: n }.
+export async function contarInscritos(acaoIds) {
+  if (!acaoIds.length) return {};
+  let rows;
+  if (demo) rows = readLS(DEMO_LIST, []).filter(i => acaoIds.includes(i.acao_id));
+  else {
+    const { data, error } = await supabase.from("inscricoes").select("acao_id").in("acao_id", acaoIds);
+    if (error) throw error;
+    rows = data;
+  }
+  const contagem = Object.fromEntries(acaoIds.map(id => [id, 0]));
+  rows.forEach(r => { contagem[r.acao_id] = (contagem[r.acao_id] || 0) + 1; });
+  return contagem;
+}
+
 // Returns the new settings and the updated action (online it goes through updateAcao).
 export async function salvarConfig(acao, mudancas, updateAcao) {
   const atual = configDe(acao);

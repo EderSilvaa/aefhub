@@ -108,6 +108,7 @@ function fromRow(row) {
     })(),
     pop: row.pop || null,
     inscricoesAbertas: !!row.inscricoes_abertas,
+    inscricoesFechadasEm: row.inscricoes_fechadas_em || null,
     descricaoPublica: row.descricao_publica || "",
     capaPath: row.capa_path || "",
     formulario: row.formulario || null,
