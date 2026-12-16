@@ -909,14 +909,19 @@ export function ModalSorteio({ acao, horario = "", user, onClose, mobile, sortei
     salvarExtras({ avisados: novo });
   };
 
+  // the fields may be empty while the user types: count an empty field as its minimum
+  const vagasNum = Math.max(1, Number(vagas) || 1);
+  const minNovatosNum = Math.max(0, Number(minNovatos) || 0);
   const elegiveis = pool.filter(v => inscritos[v.key] && !v.penalizado && !foraPorTag(v));
   const totalNovatos = elegiveis.filter(v => v.novato).length;
   const totalVeteranos = elegiveis.filter(v => !v.novato).length;
-  const podeSortear = elegiveis.length > 0 && vagas > 0;
+  const podeSortear = elegiveis.length > 0 && vagasNum > 0;
   // fewer people than spots: no draw needed, everyone is in
-  const todosEntram = podeSortear && elegiveis.length <= vagas;
+  const todosEntram = podeSortear && elegiveis.length <= vagasNum;
 
   const realizar = () => {
+    const vagas = vagasNum;
+    const minNovatos = minNovatosNum;
     const novatos = elegiveis.filter(v => v.novato);
     const veteranos = elegiveis.filter(v => !v.novato);
     const minNov = Math.min(minNovatos, novatos.length, vagas);
@@ -1023,11 +1028,11 @@ export function ModalSorteio({ acao, horario = "", user, onClose, mobile, sortei
               <div className="aef-ops__row2">
                 <div className="aef-ops__field">
                   <label className="aef-ops__label" htmlFor="ops-vagas">Vagas</label>
-                  <input id="ops-vagas" className="aef-ops__input" type="number" min={1} value={vagas} onChange={e => setVagas(Math.max(1, +e.target.value || 1))} />
+                  <input id="ops-vagas" className="aef-ops__input" type="number" min={1} value={vagas} onChange={e => setVagas(e.target.value === "" ? "" : Math.max(1, +e.target.value || 1))} onBlur={() => { if (vagas === "") setVagas(1); }} />
                 </div>
                 <div className="aef-ops__field">
                   <label className="aef-ops__label" htmlFor="ops-min-novatos">Mínimo de novatos</label>
-                  <input id="ops-min-novatos" className="aef-ops__input" type="number" min={0} value={minNovatos} onChange={e => setMinNovatos(Math.max(0, +e.target.value || 0))} />
+                  <input id="ops-min-novatos" className="aef-ops__input" type="number" min={0} value={minNovatos} onChange={e => setMinNovatos(e.target.value === "" ? "" : Math.max(0, +e.target.value || 0))} onBlur={() => { if (minNovatos === "") setMinNovatos(0); }} />
                 </div>
               </div>
 
@@ -1160,7 +1165,7 @@ export function ModalSorteio({ acao, horario = "", user, onClose, mobile, sortei
             <>
               <button type="button" className="aef-ops__btn aef-ops__btn--outline aef-ops__btn--grow" onClick={onClose}>Cancelar</button>
               <button type="button" className="aef-ops__btn aef-ops__btn--primary aef-ops__btn--grow2" disabled={!podeSortear} onClick={realizar}>
-                {!podeSortear ? "Marque quem participa do sorteio" : todosEntram ? `Chamar ${elegiveis.length === 1 ? "o inscrito" : `todos os ${elegiveis.length}`}${elegiveis.length < vagas ? ` (sobram ${vagas - elegiveis.length} vagas)` : ""}` : "Realizar sorteio"}
+                {!podeSortear ? "Marque quem participa do sorteio" : todosEntram ? `Chamar ${elegiveis.length === 1 ? "o inscrito" : `todos os ${elegiveis.length}`}${elegiveis.length < vagasNum ? ` (sobram ${vagasNum - elegiveis.length} vagas)` : ""}` : "Realizar sorteio"}
               </button>
             </>
           )}
