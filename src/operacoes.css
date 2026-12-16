@@ -1015,3 +1015,7 @@ button.aef-insc__drop { font-size: var(--text-sm); font-weight: 600; color: var(
 /* photos in the round avatars (team of the action, inventory by person) */
 .aef-eq__avatar, .aef-inv__avatar { overflow: hidden; }
 .aef-eq__avatar img, .aef-inv__avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
+/* draw result: the WhatsApp button sits next to the name, the same size as Confirmou / Não vai */
+.aef-ops__draw-body .aef-ops__person { align-items: flex-start; }
+.aef-ops__draw-body .aef-ops__num { padding-top: 2px; }
+.aef-ops__draw-body .aef-zap { min-height: 30px; padding: 0 11px; gap: 4px; }
