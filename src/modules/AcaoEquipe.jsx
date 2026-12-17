@@ -8,9 +8,10 @@ import { Icon } from "@/components/Icon";
 import { useVoluntarios, useVoluntariosActions, useVoluntariosFaltando } from "@/data/VoluntariosContext";
 import {
   acaoErrorMessage, addOcorrencias, addParticipacao, CRITERIOS_AVALIACAO, feedbackAberto, FEEDBACK_DIAS, finalizarAcao, listAvaliacoes, listFeedbacks,
-  mediaDasNotas, removeParticipacao, salvarAvaliacoes, saveFeedback, setCoordena, setPresenca, TIPOS_DA_ACAO, TIPOS_REGISTRO, voluntariosDaAcao, volId,
+  mediaDasNotas, removeParticipacao, salvarAvaliacoes, saveFeedback, setCoordena, setPresenca, setPresencaCapacitacao, TIPOS_DA_ACAO, TIPOS_REGISTRO, voluntariosDaAcao, volId,
 } from "@/data/acoes";
 import { RelatorioFinalDoc } from "@/modules/PlanoAcao";
+import { listInscricoes } from "@/data/inscricoes";
 import "../operacoes.css";
 
 const semAcento = text => (text || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
@@ -105,6 +106,17 @@ export function AcaoEquipe({ acao, parts, setParts, equipe, editable, chamada = 
   const opcoesVols = volunteers.filter(v => !naAcao.has(`v${volId(v)}`) && v.status !== "penalizado" && !v.penalizado)
     .map(v => ({ key: `v${volId(v)}`, label: v.name, sub: v.area !== "Sem área" ? v.area : "", voluntarioId: volId(v), person: v, tagsBusca: todasAsTags(v).map(t => t.label || t) }));
   const volDe = part => (part.voluntarioId ? volunteers.find(v => volId(v) === part.voluntarioId) : null);
+  // who signed up saying it's their first time: "1ª vez" next to the name
+  const [primeiraVez, setPrimeiraVez] = useState(() => new Set());
+  useEffect(() => {
+    let alive = true;
+    listInscricoes(acao.id)
+      .then(lista => { if (alive) setPrimeiraVez(new Set(lista.filter(i => i.experiencia === "primeira_vez" && i.voluntarioId).map(i => i.voluntarioId))); })
+      .catch(() => {});
+    return () => { alive = false; };
+  }, [acao.id]);
+  // roll call: at the training (any day) or on the day of the action (only on the day)
+  const [modoChamada, setModoChamada] = useState(chamada ? "dia" : null);
 
   const adicionar = async opt => {
     setBusy(true); setErro("");
@@ -122,11 +134,13 @@ export function AcaoEquipe({ acao, parts, setParts, equipe, editable, chamada = 
     } catch (error) { setErro(acaoErrorMessage(error)); }
     setBusy(false);
   };
-  // roll call on the day: tap who arrived (tap again to undo)
+  // roll call: tap who arrived (tap again to undo)
+  const campoChamada = modoChamada === "capacitacao" ? "presencaCapacitacao" : "presenca";
   const marcarChegada = async part => {
     setBusy(true); setErro("");
     try {
-      const updated = await setPresenca(part.id, part.presenca === "presente" ? null : "presente");
+      const novo = part[campoChamada] === "presente" ? null : "presente";
+      const updated = await (modoChamada === "capacitacao" ? setPresencaCapacitacao(part.id, novo) : setPresenca(part.id, novo));
       setParts(prev => prev.map(p => (p.id === part.id ? updated : p)));
     } catch (error) { setErro(acaoErrorMessage(error)); }
     setBusy(false);
@@ -146,25 +160,34 @@ export function AcaoEquipe({ acao, parts, setParts, equipe, editable, chamada = 
   const orgs = parts.filter(p => p.papel === "organizador").sort((x, y) => Number(!!y.coordena) - Number(!!x.coordena));
   const vols = parts.filter(p => p.papel === "voluntario");
   const coord = orgs.filter(p => p.coordena).length;
-  const fazChamada = chamada && podeMexer && parts.length > 0;
-  const chegaram = parts.filter(p => p.presenca === "presente").length;
+  const fazChamada = !!modoChamada && podeMexer && parts.length > 0;
+  const chegaram = parts.filter(p => p[campoChamada] === "presente").length;
+  // the training roll call happened once someone was marked there
+  const houveCapacitacao = parts.some(p => p.presencaCapacitacao === "presente");
+  const faltouCapacitacao = part => houveCapacitacao && modoChamada !== "capacitacao" && part.papel === "voluntario" && part.presencaCapacitacao !== "presente";
 
   const pessoa = (part, organizador) => {
     const { nome, sub, foto } = nomeDe(part);
     const pres = presencaInfo(part.presenca);
     return (
-      <li key={part.id} className="aef-eq__pessoa" data-chegou={fazChamada && part.presenca === "presente" ? "true" : undefined}>
+      <li key={part.id} className="aef-eq__pessoa" data-chegou={fazChamada && part[campoChamada] === "presente" ? "true" : undefined}>
         <span className="aef-eq__avatar" data-coord={part.coordena || undefined} aria-hidden="true">{foto ? <img src={foto} alt="" loading="lazy" /> : iniciais(nome)}</span>
         <span className="aef-eq__txt">
           <strong>{nome}</strong>
           {(sub || (organizador && fazChamada)) && <small>{organizador && fazChamada ? (part.coordena ? "Coordenação" : "Apoio") : sub}</small>}
-          {!organizador && volDe(part) && <TagChips person={volDe(part)} max={3} />}
+          {!organizador && (() => {
+            const extras = [
+              faltouCapacitacao(part) && { id: "x-cap", label: "Faltou na capacitação", tone: "red" },
+              primeiraVez.has(part.voluntarioId) && { id: "x-1a", label: "1ª vez", tone: "green" },
+            ].filter(Boolean);
+            return (volDe(part) || extras.length > 0) && <TagChips person={volDe(part)} max={extras.length + 3} extras={extras} />;
+          })()}
         </span>
         <span className="aef-eq__lado">
           {fazChamada ? (
-            <button type="button" className="aef-eq__chegou" aria-pressed={part.presenca === "presente"} disabled={busy}
-              aria-label={part.presenca === "presente" ? `${nome} chegou. Tocar para desfazer.` : `Marcar que ${nome} chegou`} onClick={() => marcarChegada(part)}>
-              <Icon name="check" size={14} strokeWidth={2.5} />{part.presenca === "presente" ? "Chegou" : "Chegou?"}
+            <button type="button" className="aef-eq__chegou" aria-pressed={part[campoChamada] === "presente"} disabled={busy}
+              aria-label={part[campoChamada] === "presente" ? `${nome} chegou. Tocar para desfazer.` : `Marcar que ${nome} chegou`} onClick={() => marcarChegada(part)}>
+              <Icon name="check" size={14} strokeWidth={2.5} />{part[campoChamada] === "presente" ? "Chegou" : "Chegou?"}
             </button>
           ) : pres && <span className="aef-ops__tag" data-tone={pres[2]}>{pres[1]}</span>}
           {organizador && !fazChamada && (podeMexer ? (
@@ -199,12 +222,21 @@ export function AcaoEquipe({ acao, parts, setParts, equipe, editable, chamada = 
   return (
     <div className="aef-eq">
       {erro && <p className="aef-ops__error" role="alert">{erro}</p>}
+      {podeMexer && parts.length > 0 && (
+        <div className="aef-eq__modo" role="group" aria-label="Chamada">
+          <span>Chamada:</span>
+          <button type="button" aria-pressed={modoChamada === "capacitacao"} onClick={() => setModoChamada(m => (m === "capacitacao" ? (chamada ? "dia" : null) : "capacitacao"))}>Capacitação</button>
+          {chamada && <button type="button" aria-pressed={modoChamada === "dia"} onClick={() => setModoChamada("dia")}>Dia da ação</button>}
+        </div>
+      )}
       {fazChamada && (
         <section className="aef-ops__panel aef-eq__chamada" aria-live="polite">
           <div className="aef-eq__chamada-num"><strong>{chegaram}</strong><span>de {parts.length}</span></div>
           <div>
-            <strong>Chamada de hoje</strong>
-            <p>Toque em <b>Chegou?</b> quando a pessoa chegar. Ao finalizar a ação, isso já vem marcado: só falta dizer quem faltou ou justificou.</p>
+            <strong>{modoChamada === "capacitacao" ? "Chamada da capacitação" : "Chamada de hoje"}</strong>
+            <p>{modoChamada === "capacitacao"
+              ? <>Toque em <b>Chegou?</b> em quem veio à capacitação. Quem não for marcado aparece com <b>Faltou na capacitação</b>. Toque em Capacitação de novo para sair.</>
+              : <>Toque em <b>Chegou?</b> quando a pessoa chegar. Ao finalizar a ação, isso já vem marcado: só falta dizer quem faltou ou justificou.</>}</p>
           </div>
         </section>
       )}
@@ -633,6 +665,10 @@ export function AcaoRelatorio({ acao, parts, equipe, user }) {
         <li className="aef-ops__figure"><span className="aef-ops__figure-label">Organizadores</span><span className="aef-ops__figure-value">{parts.filter(p => p.papel === "organizador").length}</span></li>
         <li className="aef-ops__figure" data-tone={parts.some(p => p.presenca === "falta") ? "red" : undefined}><span className="aef-ops__figure-label">Faltas</span><span className="aef-ops__figure-value">{parts.filter(p => p.presenca === "falta").length}</span></li>
       </ul>
+
+      {parts.some(p => p.presencaCapacitacao === "presente") && (
+        <p className="aef-ops__hint" style={{ marginTop: 0 }}><strong>Capacitação:</strong> {vols.filter(p => p.presencaCapacitacao === "presente").length} de {vols.length} voluntários foram.</p>
+      )}
 
       {rel.resumo && <section><h3 className="aef-ops__h3">Como foi</h3><p className="aef-ops__prose">{rel.resumo}</p></section>}
 

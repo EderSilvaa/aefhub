@@ -1019,3 +1019,8 @@ button.aef-insc__drop { font-size: var(--text-sm); font-weight: 600; color: var(
 .aef-ops__draw-body .aef-ops__person { align-items: flex-start; }
 .aef-ops__draw-body .aef-ops__num { padding-top: 2px; }
 .aef-ops__draw-body .aef-zap { min-height: 30px; padding: 0 11px; gap: 4px; }
+
+/* team: which roll call (training or the day) */
+.aef-eq__modo { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; font-size: var(--text-sm); color: var(--color-text-muted); }
+.aef-eq__modo button { min-height: 34px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--color-border); background: var(--color-surface); color: var(--color-text); font: inherit; font-weight: 600; cursor: pointer; }
+.aef-eq__modo button[aria-pressed="true"] { background: #e6f6ec; border-color: #16a34a; color: #146c38; }

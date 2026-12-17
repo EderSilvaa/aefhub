@@ -203,6 +203,7 @@ const partFromRow = p => ({
   papel: p.papel,
   coordena: !!p.coordena,
   presenca: p.presenca || null,
+  presencaCapacitacao: p.presenca_capacitacao || null,
   observacao: p.observacao || "",
   voluntarioId: p.voluntario_id || null,
   membroId: p.membro_id || null,
@@ -239,6 +240,18 @@ export async function setPresenca(id, presenca) {
     return partFromRow(row);
   }
   const { data, error } = await supabase.from("participacoes").update({ presenca }).eq("id", id).select().single();
+  if (error) throw error;
+  return partFromRow(data);
+}
+
+// roll call at the training (capacitação), kept apart from the day's attendance
+export async function setPresencaCapacitacao(id, presenca) {
+  if (demo) {
+    const row = demo.participacoes.find(p => p.id === id);
+    row.presenca_capacitacao = presenca;
+    return partFromRow(row);
+  }
+  const { data, error } = await supabase.from("participacoes").update({ presenca_capacitacao: presenca }).eq("id", id).select().single();
   if (error) throw error;
   return partFromRow(data);
 }

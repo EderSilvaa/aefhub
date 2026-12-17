@@ -4,15 +4,16 @@ import { mesmaTag, normalizarTag, TAGS_SUGERIDAS, tagsAutomaticas } from "@/lib/
 import { useSalvarTags, useVoluntarios } from "@/data/VoluntariosContext";
 
 // Chips only (list rows): automatic first, then manual ones.
-export function TagChips({ person, max = 3 }) {
-  const auto = tagsAutomaticas(person);
-  const todas = [...auto, ...(person.tags || []).map(t => ({ id: t, label: t, tone: "neutral" }))];
+// extras: chips that come from the screen (like "1ª vez"), shown first
+export function TagChips({ person, max = 3, extras = [] }) {
+  const auto = person ? tagsAutomaticas(person) : [];
+  const todas = [...extras, ...auto, ...(person?.tags || []).map(t => ({ id: t, label: t, tone: "neutral" }))];
   if (!todas.length) return null;
-  const extras = todas.length - max;
+  const sobra = todas.length - max;
   return (
     <span className="aef-tags">
       {todas.slice(0, max).map(t => <span key={t.id} className="aef-tag" data-tone={t.tone} title={t.motivo}>{t.label}</span>)}
-      {extras > 0 && <span className="aef-tag aef-tag--mais">+{extras}</span>}
+      {sobra > 0 && <span className="aef-tag aef-tag--mais">+{sobra}</span>}
     </span>
   );
 }
