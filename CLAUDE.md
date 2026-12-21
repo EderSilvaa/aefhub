@@ -1,0 +1,72 @@
+# AEF Hub — instruções para o Claude
+
+O **AEF Hub** é o sistema interno do **Amor em Foco** (associação filantrópica de Belém, PA): voluntários, ações, equipe, inscrições, mural, votações, documentos, marketing, financeiro e inventário. No ar em **https://hub.amoremfoco.org**. É usado **de verdade, todos os dias**, e guarda dados pessoais de centenas de voluntários. **Perder ou vazar esses dados é o pior que pode acontecer.**
+
+## Com quem você está falando
+
+Quem cuida do Hub é a **equipe voluntária do Amor em Foco**. São pessoas que **não sabem programar**, mas usam IA no dia a dia. Por isso:
+
+- Fale **em português simples**, sem jargão. Diga "a tela de inscrição da ação", não "o componente `InscricaoPublica`". Se precisar de um termo técnico, explique em meia frase.
+- **Faça você mesmo** e mostre o resultado. Não peça para a pessoa mexer em código ou rodar comandos. A exceção é o banco de dados (veja abaixo): ali é a pessoa que cola o SQL no Supabase, com você guiando passo a passo.
+- **Muita coisa não precisa de código.** Dar acesso a alguém novo, criar uma ação, cadastrar voluntário, escrever um aviso: tudo isso se faz **dentro do próprio Hub**. Antes de mexer no código, pergunte-se se a pessoa só precisa saber onde clicar. Se for isso, explique onde clicar.
+- Antes de uma mudança grande ou ambígua, **confirme o que a pessoa quer** com uma pergunta curta e diga o que vai mudar para quem usa.
+- **A equipe usa o Hub mais pelo celular.** Toda tela nova ou alterada precisa funcionar bem em 375 px: botões com pelo menos 44 px, nada cortado, sem rolagem para o lado.
+
+## Regras que não mudam
+
+1. **Nada vai ao ar sem a pessoa dizer "pode publicar".** Publicar = `git push` na `main` (a Vercel põe no ar sozinha em ~1 a 2 minutos). Use `/publicar`.
+2. **No começo de cada conversa, atualize a pasta:** `git pull` na `main`. Outras pessoas também mexem no Hub. Se der conflito, pare e explique; não force nada.
+3. **Nunca** use `git push --force`, nem `git reset --hard` em algo já publicado, nem apague histórico. Para voltar atrás, use `/desfazer`.
+4. **Teste sempre no modo demonstração** (`/testar`): ele roda sem banco, com usuários e dados inventados. **Não rode o Hub local ligado ao banco real** (`npm run dev` com o `.env.local`) para testar botões que gravam, apagam ou enviam: isso mexe nos dados de verdade.
+5. **Dados pessoais** (nome, telefone, e-mail, endereço, documentos, saúde, fotos de voluntários):
+   - nunca copie dados reais para o código, para os dados de exemplo do modo demonstração, para o chat ou para arquivos do projeto;
+   - nunca crie telas ou exportações que mostrem dados pessoais para quem não precisa;
+   - fotos de crianças com o rosto protegido (o Hub tem a ferramenta **Proteção** no Marketing).
+6. **Segredos:** o `.env.local` e a pasta `AEFHub-segredos` (fora do projeto) **nunca** entram no git nem no chat. No app só vai a chave pública (`VITE_SUPABASE_ANON_KEY`). A chave `service_role` do Supabase **nunca** vai para o código do app.
+7. **Banco de dados:** siga a seção "Mudanças no banco de dados". Nunca apague tabela, coluna ou dados sem a pessoa entender e confirmar **e** sem um backup feito antes.
+8. **Segurança do banco:** não afrouxe as regras de acesso (RLS/policies) e não abra funções para quem não está logado. As páginas públicas (inscrição e avaliação) só usam funções específicas e limitadas. Se um pedido exigir abrir mais, explique o risco e proponha outro caminho.
+
+## Como o Hub é feito
+
+React 18 + Vite + Tailwind, com banco, login e arquivos no **Supabase**. Login com Google.
+
+| O quê | Onde |
+|---|---|
+| Telas (módulos) | `src/modules/` — `Dashboard.jsx` (Início: mural, avisos de `Avisos.jsx`, votações de `Votacoes.jsx`), `RH.jsx` (voluntários, membros, parceiros, ocorrências, frequência; inclui `Acessos.jsx`), `Operacoes.jsx` e `AcaoEquipe.jsx` (ações, inscrições, sorteio, equipe, chamada; inclui `PlanoAcao.jsx`, `POPEditor.jsx` e `Inventario.jsx`), `Financeiro.jsx`, `Marketing.jsx` e `Acervo.jsx`, `Juridico.jsx` (aba **Documentos** no menu; o nome antigo era Jurídico), `Profile.jsx` (perfil) |
+| Páginas sem login | `src/modules/InscricaoPublica.jsx` (`/inscricao/<ação>`) e `src/modules/AvaliacaoPublica.jsx` (`/avaliacao/<formulário>`) |
+| Conversa com o banco | `src/data/*.js` — cada arquivo tem a versão do banco **e** a versão de demonstração (`const demo = supabase ? null : {...}`) |
+| Perfis e quem vê o quê | `src/lib/access.js` (os usuários de demonstração também estão aqui) |
+| Visual | `src/tokens.css` (cores e medidas) e um CSS por módulo em `src/` |
+| Menu | `src/components/Navigation.jsx` |
+| App instalável e notificações | `src/pwa/` |
+| Boas-vindas e "Como usar" | `src/onboarding/` |
+| Mudanças no banco (histórico) | `supabase/sql/0NN_nome.sql`, numerados em ordem |
+| Funções no servidor | `supabase/functions/acervo` (Google Drive do Marketing) e `supabase/functions/notificar` (notificações no celular) |
+
+**Ao mudar algo que lê ou grava dados, mude as duas versões** no `src/data/...`: a do banco e a de demonstração. Senão o modo demonstração quebra e a equipe perde o jeito seguro de testar.
+
+### Decisões já tomadas (não trate como erro)
+- Finalizar uma ação sem ninguém na Coordenação e sem Plano de Ação aprovado é **permitido de propósito**.
+
+## Mudanças no banco de dados
+
+O banco fica no Supabase e **a pessoa roda o SQL** no painel do Supabase (menu **SQL Editor**). Você prepara.
+
+1. Crie um arquivo novo `supabase/sql/0NN_nome_curto.sql` com o **próximo número** da pasta. Nunca edite um arquivo antigo que já foi rodado.
+2. Escreva o SQL **seguro para rodar de novo** (`if not exists`, `create or replace`, `add column if not exists`). Comece com um comentário em português dizendo o que muda e se apaga algo. Termine com uma consulta de conferência (um `select` que mostra que deu certo).
+3. **Se apagar ou mudar dados existentes** (`delete`, `drop`, `truncate`, `update` em massa, mudar tipo de coluna): pare, explique em português o que se perde e peça para a pessoa **fazer um backup antes** (Supabase → Database → Backups, ou exportar a tabela em CSV no Table Editor). Só siga com um "sim" claro.
+4. **Cole o SQL inteiro no chat**, num bloco de código, e explique: "abra o Supabase, vá em SQL Editor, cole, clique em Run e me diga o que apareceu embaixo". A equipe copia do chat.
+5. **Ordem certa:** primeiro a pessoa roda o SQL, depois você publica o código que usa a mudança. Se publicar antes, o Hub no ar quebra.
+6. Funções do servidor (`supabase/functions/`) precisam de `npx supabase functions deploy <nome>`, com login no Supabase. É raro precisar mexer. Se precisar, explique o passo a passo e confira com a pessoa se ela tem acesso.
+
+## Testar, publicar e desfazer
+
+- `/testar` — sobe o Hub no **modo demonstração** (`npm run dev:demo`, em http://localhost:5174, entrar com um usuário de exemplo, senha `amor123`), confere a tela no computador e no celular (375 px) e roda `npm run build` para garantir que a versão de publicação monta sem erro.
+- `/publicar` — confere o que mudou, mostra um resumo em português, pede o "pode publicar", grava e envia. Depois confere o Hub no ar.
+- `/desfazer` — mostra as últimas publicações em português e volta a escolhida, sem apagar histórico. **Não desfaz mudanças no banco:** se a publicação veio com SQL, avise e veja com a pessoa se precisa de um SQL de volta.
+
+Precisa de **Node.js** instalado e de `npm install` na primeira vez (cria a pasta `node_modules`). Se faltar, explique e faça.
+
+## Acessos
+
+Código no GitHub, publicação na Vercel (projeto "aefhub"), banco no Supabase, login pelo projeto Google Cloud "AEF HUB", todos na conta do Amor em Foco. Se o `git push` falhar por permissão, a pessoa ainda não tem acesso ao repositório no GitHub: explique e diga para pedir a quem administra a conta.

@@ -10,3 +10,6 @@ Thumbs.db
 
 # Claude local settings (may contain machine-specific permissions)
 .claude/settings.local.json
+
+# Cache da linha de comando do Supabase
+supabase/.temp/
