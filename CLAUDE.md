@@ -33,7 +33,7 @@ React 18 + Vite + Tailwind, com banco, login e arquivos no **Supabase**. Login c
 | O quê | Onde |
 |---|---|
 | Telas (módulos) | `src/modules/` — `Dashboard.jsx` (Início: mural, avisos de `Avisos.jsx`, votações de `Votacoes.jsx`), `RH.jsx` (voluntários, membros, parceiros, ocorrências, frequência; inclui `Acessos.jsx`), `Operacoes.jsx` e `AcaoEquipe.jsx` (ações, inscrições, sorteio, equipe, chamada; inclui `PlanoAcao.jsx`, `POPEditor.jsx` e `Inventario.jsx`), `Financeiro.jsx`, `Marketing.jsx` e `Acervo.jsx`, `Juridico.jsx` (aba **Documentos** no menu; o nome antigo era Jurídico), `Profile.jsx` (perfil) |
-| Páginas sem login | `src/modules/InscricaoPublica.jsx` (`/inscricao/<ação>`) e `src/modules/AvaliacaoPublica.jsx` (`/avaliacao/<formulário>`) |
+| Páginas sem login | `src/modules/InscricaoPublica.jsx` (`/inscricao/<ação>`) e `src/modules/AvaliacaoPublica.jsx` (`/avaliacao/<formulário>`). Também `src/modules/AutorizarClaude.jsx` (`/oauth/consent`), a tela onde o membro entra e permite o conector do Claude |
 | Conversa com o banco | `src/data/*.js` — cada arquivo tem a versão do banco **e** a versão de demonstração (`const demo = supabase ? null : {...}`) |
 | Perfis e quem vê o quê | `src/lib/access.js` (os usuários de demonstração também estão aqui) |
 | Visual | `src/tokens.css` (cores e medidas) e um CSS por módulo em `src/` |
@@ -41,7 +41,7 @@ React 18 + Vite + Tailwind, com banco, login e arquivos no **Supabase**. Login c
 | App instalável e notificações | `src/pwa/` |
 | Boas-vindas e "Como usar" | `src/onboarding/` |
 | Mudanças no banco (histórico) | `supabase/sql/0NN_nome.sql`, numerados em ordem |
-| Funções no servidor | `supabase/functions/acervo` (Google Drive do Marketing) e `supabase/functions/notificar` (notificações no celular) |
+| Funções no servidor | `supabase/functions/acervo` (Google Drive do Marketing), `supabase/functions/notificar` (notificações no celular) e `supabase/functions/mcp` (o conector do Claude, veja abaixo) |
 
 **Ao mudar algo que lê ou grava dados, mude as duas versões** no `src/data/...`: a do banco e a de demonstração. Senão o modo demonstração quebra e a equipe perde o jeito seguro de testar.
 
@@ -59,6 +59,14 @@ O banco fica no Supabase e **a pessoa roda o SQL** no painel do Supabase (menu *
 5. **Ordem certa:** primeiro a pessoa roda o SQL, depois você publica o código que usa a mudança. Se publicar antes, o Hub no ar quebra.
 6. Funções do servidor (`supabase/functions/`) precisam de `npx supabase functions deploy <nome>`, com login no Supabase. É raro precisar mexer. Se precisar, explique o passo a passo e confira com a pessoa se ela tem acesso.
 
+## Conector do Claude (função `mcp`)
+
+Cada membro pode ligar o Hub no próprio Claude (Configurações → Conectores) e perguntar coisas como "quantos inscritos tem a ação de sábado?". Endereço do conector: `https://dddvylnxgqicfylxndpz.supabase.co/functions/v1/mcp`.
+
+- **Só consulta.** Nenhuma ferramenta grava, muda ou apaga nada. Para criar uma ferramenta que grava, converse antes com a pessoa: é uma decisão da equipe, não um ajuste.
+- **Cada um entra com o próprio login** (servidor OAuth do Supabase + tela `/oauth/consent` do Hub). As consultas rodam com o login da pessoa, então valem as regras de acesso do banco. **Nunca** use a chave `service_role` nessa função.
+- **Sem dados pessoais de voluntários:** só números e resumos. Nomes que aparecem são da equipe, como no Hub.
+- Para mudar, edite `supabase/functions/mcp/index.ts` (a lista `FERRAMENTAS` e o `executar`) e publique com `npx supabase functions deploy mcp --no-verify-jwt`. O "Verify JWT" fica desligado de propósito: o login é conferido dentro da função.
 ## Testar, publicar e desfazer
 
 - `/testar` — sobe o Hub no **modo demonstração** (`npm run dev:demo`, em http://localhost:5174, entrar com um usuário de exemplo, senha `amor123`), confere a tela no computador e no celular (375 px) e roda `npm run build` para garantir que a versão de publicação monta sem erro.

@@ -1,0 +1,29 @@
+/* /oauth/consent: the screen where a member lets Claude read the Hub. Builds on login.css. */
+.aef-oauth__lista {
+  padding: var(--space-md);
+  background: var(--color-paper-2);
+  border: var(--rule-hair) solid var(--color-rule);
+  border-radius: var(--radius-card);
+  font-size: var(--text-sm);
+  color: var(--color-ink-2);
+}
+.aef-oauth__lista ul { margin: var(--space-2xs) 0 var(--space-sm); padding-left: 1.2em; }
+.aef-oauth__lista li { margin: 2px 0; }
+.aef-oauth__rotulo { margin: 0; font-weight: 600; color: var(--color-ink); }
+.aef-oauth__nota { margin: 0; color: var(--color-muted); }
+
+.aef-oauth__botoes { display: flex; flex-direction: column; gap: var(--space-xs); }
+.aef-oauth__recusar {
+  height: 48px;
+  background: transparent;
+  color: var(--color-ink-2);
+  border: var(--rule-hair) solid var(--color-rule-strong);
+  border-radius: var(--radius-control);
+  font: inherit;
+  font-size: var(--text-md);
+  font-weight: 600;
+  cursor: pointer;
+}
+.aef-oauth__recusar:hover { background: var(--color-paper-2); }
+.aef-oauth__recusar:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 3px; }
+.aef-oauth__recusar:disabled { opacity: 0.6; cursor: not-allowed; }
