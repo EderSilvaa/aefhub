@@ -105,13 +105,15 @@ Dá para ligar o Hub no seu Claude e perguntar direto, sem abrir o app: "quais a
 
 1. No Claude, abra **Configurações → Conectores → Adicionar conector personalizado**.
 2. Nome: **AEF Hub**. Endereço: `https://dddvylnxgqicfylxndpz.supabase.co/functions/v1/mcp`
-3. Clique em **Conectar**. Abre a tela do Hub: entre com o seu Google e toque em **Permitir**.
-4. Pronto. Numa conversa, pergunte algo sobre o Hub.
+3. Abra as **configurações avançadas** e, em **OAuth Client ID**, cole `477a2a39-8218-478b-b71b-efb86d0b7974`. Não é senha: só diz ao Hub que quem está pedindo é o Claude. O campo de *secret* fica vazio.
+4. Clique em **Conectar**. Abre a tela do Hub: entre com o seu Google e toque em **Permitir**.
+5. Pronto. Numa conversa, pergunte algo sobre o Hub.
 
 **O que ele faz e o que não faz:**
 - Só **consulta**. Não cria, não muda e não apaga nada.
 - Cada um vê **só o que já vê no Hub**, porque usa o próprio login.
 - Não mostra telefone, documento ou saúde de voluntários. Para isso, use o próprio Hub.
+- **Só toque em Permitir se foi você quem começou a conexão.** A autorização usa o seu acesso ao Hub. Se a tela aparecer do nada, recuse e avise a equipe.
 - Para desligar: Configurações → Conectores → AEF Hub → Desconectar.
 
 ---

@@ -121,19 +121,19 @@ export function AutorizarClaude() {
                 </p>
               </header>
               <div className="aef-oauth__lista">
-                <p className="aef-oauth__rotulo">Vai poder ver</p>
+                <p className="aef-oauth__rotulo">O conector mostra</p>
                 <ul>
                   <li>ações, inscrições e equipe (em números)</li>
                   <li>votações e avisos do mural</li>
                   <li>frequência e resumo do ano</li>
                 </ul>
-                <p className="aef-oauth__rotulo">Não vai poder</p>
+                <p className="aef-oauth__rotulo">O conector não faz</p>
                 <ul>
                   <li>gravar, mudar ou apagar nada</li>
-                  <li>ver telefone, documentos ou saúde de voluntários</li>
-                  <li>ver mais do que você já vê no Hub</li>
+                  <li>mostrar telefone, documentos ou saúde de voluntários</li>
+                  <li>mostrar mais do que você já vê no Hub</li>
                 </ul>
-                <p className="aef-oauth__nota">Dá para desconectar quando quiser, nas configurações do Claude.</p>
+                <p className="aef-oauth__nota">A autorização usa o seu próprio acesso ao Hub. <strong>Só permita se foi você quem começou a conexão no Claude.</strong> Dá para desconectar quando quiser, nas configurações do Claude.</p>
               </div>
               <div className="aef-oauth__botoes">
                 <button type="button" className="aef-login__submit" disabled={estado === "enviando"} aria-busy={estado === "enviando"} onClick={() => decidir(true)}>

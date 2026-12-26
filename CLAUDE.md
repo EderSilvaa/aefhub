@@ -65,8 +65,11 @@ Cada membro pode ligar o Hub no próprio Claude (Configurações → Conectores)
 
 - **Só consulta.** Nenhuma ferramenta grava, muda ou apaga nada. Para criar uma ferramenta que grava, converse antes com a pessoa: é uma decisão da equipe, não um ajuste.
 - **Cada um entra com o próprio login** (servidor OAuth do Supabase + tela `/oauth/consent` do Hub). As consultas rodam com o login da pessoa, então valem as regras de acesso do banco. **Nunca** use a chave `service_role` nessa função.
+- **Só o Claude está cadastrado** no Supabase (Authentication → OAuth Apps, cliente público, Client ID `477a2a39-8218-478b-b71b-efb86d0b7974`, retorno só para `https://claude.ai/api/mcp/auth_callback`). Quem conecta cola esse código nas configurações avançadas do conector.
+- **Não ligue o "Allow Dynamic OAuth Apps"** no Supabase. Ele deixa qualquer um cadastrar um aplicativo que pede login em nome do Hub, e a autorização vale como o login da pessoa no banco, inclusive para gravar. O limite de "só consulta" é da função `mcp`, não do login.
 - **Sem dados pessoais de voluntários:** só números e resumos. Nomes que aparecem são da equipe, como no Hub.
 - Para mudar, edite `supabase/functions/mcp/index.ts` (a lista `FERRAMENTAS` e o `executar`) e publique com `npx supabase functions deploy mcp --no-verify-jwt`. O "Verify JWT" fica desligado de propósito: o login é conferido dentro da função.
+
 ## Testar, publicar e desfazer
 
 - `/testar` — sobe o Hub no **modo demonstração** (`npm run dev:demo`, em http://localhost:5174, entrar com um usuário de exemplo, senha `amor123`), confere a tela no computador e no celular (375 px) e roda `npm run build` para garantir que a versão de publicação monta sem erro.
