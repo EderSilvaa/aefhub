@@ -1,8 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "@/components/Icon";
-import { EXPERIENCIA_OPCOES, GENERO_OPCOES, getAcaoPublica, inscrever, inscricaoErrorMessage, quandoFecha } from "@/data/inscricoes";
+import { conferirInscricaoRapida, EXPERIENCIA_OPCOES, GENERO_OPCOES, getAcaoPublica, inscrever, inscreverRapido, inscricaoErrorMessage, quandoFecha } from "@/data/inscricoes";
 import "../operacoes.css";
 
+const NAO_ACHOU = {
+  nao_achei: "Não encontramos uma ficha com esses dados. Confira o número e a data, ou preencha o formulário completo.",
+  espere: "Foram muitas tentativas com esse número. Tente de novo mais tarde ou preencha o formulário completo.",
+};
 const vazia = v => v == null || v === "" || (Array.isArray(v) && v.length === 0);
 
 // The message shown right under the field that needs fixing.
@@ -99,6 +103,9 @@ export function InscricaoPublica({ acaoId }) {
   const [jaNoAparelho, setJaNoAparelho] = useState(() => { try { return localStorage.getItem(chaveAparelho) || ""; } catch { return ""; } });
   const [outraPessoa, setOutraPessoa] = useState(false);
   const formRef = useRef(null);
+  // "completo": every field · "rapida": WhatsApp + birth date · "achada": the record was found, only the action's questions
+  const [modo, setModo] = useState("completo");
+  const trocarModo = m => { setModo(m); setErro(""); setCampoErro(null); };
 
   useEffect(() => {
     let alive = true;
@@ -127,18 +134,37 @@ export function InscricaoPublica({ acaoId }) {
     alvo.querySelector("input, select, textarea, button")?.focus({ preventScroll: true });
   }, [campoErro]);
 
+  const conferir = async () => {
+    const problema =
+      form.telefone.replace(/\D/g, "").length < 10 ? ["telefone", "Digite um WhatsApp válido, com DDD."]
+      : !form.nascimento ? ["nascimento", "Informe sua data de nascimento."]
+      : null;
+    if (problema) { setCampoErro({ campo: problema[0], msg: problema[1] }); return; }
+    setCampoErro(null);
+    setEnviando(true);
+    try {
+      const r = await conferirInscricaoRapida(acaoId, form);
+      if (NAO_ACHOU[r]) setErro(NAO_ACHOU[r]); else setModo("achada");
+    } catch (error) {
+      setErro(inscricaoErrorMessage(error));
+    }
+    setEnviando(false);
+  };
+
   const submeter = async event => {
     event.preventDefault();
     setErro("");
+    if (modo === "rapida") { conferir(); return; }
+    const completo = modo === "completo";
     const faltando = acao.perguntas.find(q => q.obrigatoria && vazia(respostas[q.id]));
     const problema =
-      form.nome.trim().length < 3 ? ["nome", "Digite seu nome completo."]
+      completo && form.nome.trim().length < 3 ? ["nome", "Digite seu nome completo."]
       : form.telefone.replace(/\D/g, "").length < 10 ? ["telefone", "Digite um WhatsApp válido, com DDD."]
       : !form.nascimento ? ["nascimento", "Informe sua data de nascimento."]
-      : !form.genero ? ["genero", "Escolha uma opção de gênero."]
+      : completo && !form.genero ? ["genero", "Escolha uma opção de gênero."]
       : !form.experiencia ? ["experiencia", "Conta pra gente se você já participou de alguma ação."]
-      : form.emergNome.trim().length < 2 ? ["emergNome", "Diga o nome de quem a gente avisa."]
-      : form.emergTel.replace(/\D/g, "").length < 10 ? ["emergTel", "Digite o telefone com DDD."]
+      : completo && form.emergNome.trim().length < 2 ? ["emergNome", "Diga o nome de quem a gente avisa."]
+      : completo && form.emergTel.replace(/\D/g, "").length < 10 ? ["emergTel", "Digite o telefone com DDD."]
       : faltando ? [`q-${faltando.id}`, "Responda esta pergunta."]
       : !form.termo ? ["termo", "É necessário concordar com o termo de compromisso."]
       : null;
@@ -148,9 +174,13 @@ export function InscricaoPublica({ acaoId }) {
     try {
       const limpas = Object.fromEntries(Object.entries(respostas).filter(([, v]) => !vazia(v)));
       const { emergNome, emergTel, ...resto } = form;
-      const r = await inscrever(acaoId, { ...resto, emergencia: `${emergNome.trim()} · ${emergTel.trim()}`, respostas: limpas });
-      try { localStorage.setItem(chaveAparelho, form.nome.trim()); } catch { /* private mode */ }
-      setJaNoAparelho(form.nome.trim());
+      const r = completo
+        ? await inscrever(acaoId, { ...resto, emergencia: `${emergNome.trim()} · ${emergTel.trim()}`, respostas: limpas })
+        : await inscreverRapido(acaoId, { ...resto, respostas: limpas });
+      if (NAO_ACHOU[r]) { setModo("rapida"); setErro(NAO_ACHOU[r]); setEnviando(false); return; }
+      const quem = completo ? form.nome.trim() : "Você";
+      try { localStorage.setItem(chaveAparelho, quem); } catch { /* private mode */ }
+      setJaNoAparelho(quem);
       setResultado(r);
     } catch (error) {
       setErro(inscricaoErrorMessage(error));
@@ -222,31 +252,47 @@ export function InscricaoPublica({ acaoId }) {
                   {acao.fechaEm && <p className="aef-pub__prazo"><Icon name="alert" size={14} />Inscrições até <strong>{quandoFecha(acao.fechaEm)}</strong></p>}
                   {acao.descricao && <div className="aef-ops__public-desc">{acao.descricao}</div>}
                   <form ref={formRef} className="aef-ops__form" onSubmit={submeter} noValidate>
-                    <div className="aef-ops__field" data-campo="nome">
+                    {modo === "completo" && (
+                      <button type="button" className="aef-pub__rapida" onClick={() => trocarModo("rapida")}>
+                        <span><strong>Já me inscrevi antes</strong><small>Só WhatsApp e data de nascimento</small></span>
+                        <span aria-hidden="true">›</span>
+                      </button>
+                    )}
+                    {modo === "rapida" && (
+                      <div>
+                        <h2 className="aef-ops__h3">Já me inscrevi antes</h2>
+                        <p className="aef-ops__hint">Use o mesmo WhatsApp da outra inscrição.</p>
+                      </div>
+                    )}
+                    {modo === "achada" && (
+                      <p className="aef-pub__achada" role="status"><Icon name="check" size={16} strokeWidth={2.5} /><span><strong>Achamos sua ficha!</strong> Falta só isto:</span></p>
+                    )}
+                    {modo === "completo" && <div className="aef-ops__field" data-campo="nome">
                       <label className="aef-ops__label" htmlFor="pub-nome">Nome completo *</label>
                       <input id="pub-nome" className="aef-ops__input" type="text" autoComplete="name" value={form.nome} onChange={set("nome")} placeholder="Seu nome" {...invalido("nome")} />
                       <ErroCampo id="pub-erro-nome" msg={erroDe("nome")} />
-                    </div>
-                    <div className="aef-ops__field" data-campo="telefone">
+                    </div>}
+                    {modo !== "achada" && <div className="aef-ops__field" data-campo="telefone">
                       <label className="aef-ops__label" htmlFor="pub-tel">Seu WhatsApp *</label>
                       <input id="pub-tel" className="aef-ops__input" type="tel" autoComplete="tel" value={form.telefone} onChange={set("telefone")} placeholder="(91) 9XXXX-XXXX" {...invalido("telefone")} />
                       <ErroCampo id="pub-erro-telefone" msg={erroDe("telefone")} />
-                    </div>
-                    <div className="aef-ops__row2">
+                    </div>}
+                    {modo !== "achada" && <div className={modo === "completo" ? "aef-ops__row2" : undefined}>
                       <div className="aef-ops__field" data-campo="nascimento">
                         <label className="aef-ops__label" htmlFor="pub-nasc">Data de nascimento *</label>
                         <input id="pub-nasc" className="aef-ops__input" type="date" autoComplete="bday" min="1920-01-01" max={hojeISO} value={form.nascimento} onChange={set("nascimento")} {...invalido("nascimento")} />
                         <ErroCampo id="pub-erro-nascimento" msg={erroDe("nascimento")} />
                       </div>
-                      <div className="aef-ops__field" data-campo="genero">
+                      {modo === "completo" && <div className="aef-ops__field" data-campo="genero">
                         <label className="aef-ops__label" htmlFor="pub-genero">Gênero *</label>
                         <select id="pub-genero" className="aef-ops__input" value={form.genero} onChange={set("genero")} {...invalido("genero")}>
                           <option value="">Escolha</option>
                           {GENERO_OPCOES.map(([id, texto]) => <option key={id} value={id}>{texto}</option>)}
                         </select>
                         <ErroCampo id="pub-erro-genero" msg={erroDe("genero")} />
-                      </div>
-                    </div>
+                      </div>}
+                    </div>}
+                    {modo !== "rapida" && <>
                     <div className="aef-ops__field" data-campo="experiencia">
                       <span className="aef-ops__label" id="pub-exp">Você já participou de alguma ação do Amor em Foco? *</span>
                       <div className="aef-ops__choices" role="radiogroup" aria-labelledby="pub-exp">
@@ -259,7 +305,7 @@ export function InscricaoPublica({ acaoId }) {
                       </div>
                       <ErroCampo id="pub-erro-experiencia" msg={erroDe("experiencia")} />
                     </div>
-                    <fieldset className="aef-pub__grupo">
+                    {modo === "completo" && <fieldset className="aef-pub__grupo">
                       <legend className="aef-ops__label">Contato de emergência *</legend>
                       <span className="aef-ops__hint" style={{ marginTop: 0 }}>Um familiar ou pessoa próxima, caso aconteça algo na ação.</span>
                       <div className="aef-ops__row2">
@@ -274,7 +320,7 @@ export function InscricaoPublica({ acaoId }) {
                           <ErroCampo id="pub-erro-emergTel" msg={erroDe("emergTel")} />
                         </div>
                       </div>
-                    </fieldset>
+                    </fieldset>}
 
                     {acao.perguntas.map(q => (
                       <Pergunta key={q.id} q={q} value={respostas[q.id]} erro={erroDe(`q-${q.id}`)} onChange={v => { limparErro(`q-${q.id}`); setRespostas(r => ({ ...r, [q.id]: v })); }} />
@@ -295,10 +341,16 @@ export function InscricaoPublica({ acaoId }) {
                         <span>Autorizo o uso da minha imagem (fotos e vídeos da ação) nas redes do Amor em Foco. <small>Opcional</small></span>
                       </label>
                     </div>
+                    </>}
                     {erro && <p className="aef-ops__error" role="alert">{erro}</p>}
                     <button type="submit" className="aef-ops__btn aef-ops__btn--primary aef-ops__btn--block" disabled={enviando}>
-                      {enviando ? "Enviando…" : "Quero participar"}
+                      {modo === "rapida" ? (enviando ? "Conferindo…" : "Continuar") : enviando ? "Enviando…" : "Quero participar"}
                     </button>
+                    {modo !== "completo" && (
+                      <button type="button" className="aef-ops__link-btn aef-pub__voltar" disabled={enviando} onClick={() => trocarModo("completo")}>
+                        {modo === "achada" ? "Mudou algum dado seu? Preencha o formulário completo" : "Preencher o formulário completo"}
+                      </button>
+                    )}
                   </form>
                 </>
               )}

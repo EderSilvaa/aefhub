@@ -286,6 +286,33 @@ export async function inscrever(acaoId, form) {
   return data;
 }
 
+// ─── Quick sign-up ("Já me inscrevi antes") ──────────────────────────────────
+// WhatsApp + birth date find the record. The database answers only "achei", "nao_achei" or "espere"
+// (too many wrong tries): no personal data ever comes back to this page.
+const telDemo = t => { const d = soDigitos(t).replace(/^55(?=\d{10,11}$)/, ""); return d.length === 10 && "6789".includes(d[2]) ? `${d.slice(0, 2)}9${d.slice(2)}` : d; };
+const fichaDemo = (telefone, nascimento) => readLS(DEMO_LIST, []).map(i => i.voluntarios).find(v => v?.whatsapp === telDemo(telefone) && v.nascimento === nascimento);
+
+export async function conferirInscricaoRapida(acaoId, { telefone, nascimento }) {
+  if (demo) return fichaDemo(telefone, nascimento) ? "achei" : "nao_achei";
+  const { data, error } = await supabase.rpc("conferir_inscricao_rapida", { p_acao: acaoId, p_whatsapp: telefone, p_nascimento: nascimento });
+  if (error) throw error;
+  return data;
+}
+
+// Resolves "ok", "ja_inscrito", "nao_achei" or "espere".
+export async function inscreverRapido(acaoId, form) {
+  if (demo) {
+    const v = fichaDemo(form.telefone, form.nascimento);
+    return v ? inscrever(acaoId, { ...form, nome: v.nome, genero: v.genero, emergencia: v.contato_emergencia }) : "nao_achei";
+  }
+  const { data, error } = await supabase.rpc("inscrever_rapido", {
+    p_acao: acaoId, p_whatsapp: form.telefone, p_nascimento: form.nascimento, p_experiencia: form.experiencia,
+    p_autoriza_imagem: !!form.autorizaImagem, p_respostas: form.respostas || {},
+  });
+  if (error) throw error;
+  return data;
+}
+
 export function inscricaoErrorMessage(error) {
   if (error?.code === "P0001") return error.message;
   if (["PGRST202", "42883"].includes(error?.code)) return "As inscrições ainda não estão disponíveis. Tente de novo mais tarde.";
