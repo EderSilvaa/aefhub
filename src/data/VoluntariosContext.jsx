@@ -22,7 +22,7 @@ function demoInscritos() {
     if (!i?.voluntario_id || vistos.has(i.voluntario_id)) continue;
     vistos.add(i.voluntario_id);
     const v = i.voluntarios || {};
-    extras.push({ id: i.voluntario_id, name: v.nome || "Inscrito", area: "Sem área", actions: 0, initials: (v.nome || "?").split(/\s+/).map(x => x[0]).slice(0, 2).join("").toUpperCase(), verified: false, novato: true, penalizado: false, telefone: v.contato_emergencia || "", whatsapp: v.whatsapp || "" });
+    extras.push({ id: i.voluntario_id, name: v.nome || "Inscrito", area: "Sem área", actions: 0, initials: (v.nome || "?").split(/\s+/).map(x => x[0]).slice(0, 2).join("").toUpperCase(), verified: false, novato: true, penalizado: false, telefone: v.contato_emergencia || "", whatsapp: v.whatsapp || "", origem: "inscricao", cadastradoEm: i.inscrito_em || "" });
   }
   return extras;
 }

@@ -482,7 +482,12 @@ export function RHOverview({ attendance, acoes = [], equipe = [], feedbackPendin
   const active = volunteers.filter(person => person.actions > 0).length;
   const inactive = volunteers.length - active;
   const mesAtual = new Date().toLocaleDateString("sv-SE").slice(0, 7);
-  const newVolunteers = volunteers.filter(person => person.cadastradoEm && new Date(person.cadastradoEm).toLocaleDateString("sv-SE").slice(0, 7) === mesAtual).length;
+  // records created this month, not people who joined: someone who already helped before the Hub also counts
+  const fichasNovas = volunteers.filter(person => person.cadastradoEm && new Date(person.cadastradoEm).toLocaleDateString("sv-SE").slice(0, 7) === mesAtual);
+  const porInscricao = fichasNovas.filter(person => person.origem === "inscricao").length;
+  const peloSite = fichasNovas.filter(person => person.origem === "site").length;
+  const peloRH = fichasNovas.length - porInscricao - peloSite;
+  const origemDasFichas = [porInscricao && `${porInscricao} por inscrição em ação`, peloSite && `${peloSite} pelo site`, peloRH && `${peloRH} pelo RH`].filter(Boolean).join(" · ");
   const present = attendance.reduce((sum, item) => sum + item.present, 0);
   const confirmed = attendance.reduce((sum, item) => sum + item.confirmed, 0);
   const absences = attendance.reduce((sum, item) => sum + item.absent, 0);
@@ -536,7 +541,7 @@ export function RHOverview({ attendance, acoes = [], equipe = [], feedbackPendin
 
       <RHFigures items={[
         { label: "Voluntários", value: volunteers.length, detail: `${active} já participaram · ${inactive} ainda não` },
-        { label: "Novos no mês", value: newVolunteers, detail: "Cadastros feitos neste mês" },
+        { label: "Fichas novas no mês", value: fichasNovas.length, detail: origemDasFichas || "Nenhum cadastro neste mês" },
         { label: "Frequência dos voluntários", value: confirmed ? `${attendanceRate}%` : "—", detail: confirmed ? `${absences} ${absences === 1 ? "falta" : "faltas"} nas ações finalizadas` : "Nenhuma ação finalizada ainda" },
         { label: "Presença da equipe", value: equipeMarcadas ? `${Math.round((equipePresentes / equipeMarcadas) * 100)}%` : "—", detail: equipeMarcadas ? "Organizadores escalados que foram" : "Nenhuma presença da equipe marcada ainda" },
       ]} />
