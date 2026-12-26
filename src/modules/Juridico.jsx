@@ -5,7 +5,9 @@ import {
   atualizarDocumento, definirUsuarioDemo, ehDoPlano, enviarDocumento, JURIDICO_CATEGORIAS, juridicoErrorMessage, linkDocumento,
   fixarDocumento, listDocumentos, listLeituras, MAX_BYTES, novaVersao, ordemDosDocumentos, podeApagar, podeEditar, podeFixar, registrarLeitura, removerDocumento, veRestritos,
 } from "@/data/juridico";
+import { ehPublicavel, listPublicacoes, podePublicarNoSite } from "@/data/transparencia";
 import { getInitials } from "@/lib/access";
+import { PublicarNoSite } from "@/modules/PublicarNoSite";
 import { RelatorioAnual } from "@/modules/RelatorioAnual";
 import "../juridico.css";
 
@@ -61,6 +63,8 @@ function Juridico({ mobile, user }) {
   const [filtrosAbertos, setFiltrosAbertos] = useState(false);
   const [soRelatorios, setSoRelatorios] = useState(false); // only the Relatórios Finais
   const [anual, setAnual] = useState(false);
+  const [noSite, setNoSite] = useState(null); // reports on the public site, by action; null = not available
+  const [publicar, setPublicar] = useState(null);
   const [maisDe, setMaisDe] = useState(null); // phone: the document whose extra actions are open
   const versaoInput = useRef(null);
   const [versaoDe, setVersaoDe] = useState(null);
@@ -74,6 +78,7 @@ function Juridico({ mobile, user }) {
       .then(([rows, lidas, membros]) => { if (alive) { setDocs(rows); setLeituras(lidas); setEquipe(membros); } })
       .catch(error => { if (alive) setErro(juridicoErrorMessage(error)); })
       .finally(() => { if (alive) setCarregando(false); });
+    listPublicacoes().then(p => { if (alive) setNoSite(p); }).catch(e => console.error("[transparencia]", e));
     return () => { alive = false; };
   }, []);
 
@@ -98,6 +103,8 @@ function Juridico({ mobile, user }) {
     Object.values(porDoc).forEach(lista => lista.sort((a, b) => a.lidoEm.localeCompare(b.lidoEm)));
     return id => porDoc[id] || [];
   }, [leituras]);
+  const publicavel = d => !!noSite && podePublicarNoSite(user) && ehPublicavel(d);
+  const estaNoSite = d => ehPublicavel(d) && !!noSite?.[d.acaoId];
   const minhaLeitura = id => leituras.find(l => l.documentoId === id && l.membroId === user?.id);
   const guardarLeitura = l => setLeituras(prev => [...prev.filter(x => !(x.documentoId === l.documentoId && x.membroId === l.membroId)), l]);
 
@@ -348,6 +355,9 @@ function Juridico({ mobile, user }) {
         <RelatorioAnual docs={docs} onClose={() => setAnual(false)}
           onVerRelatorios={() => { limparFiltros(); setBusca(""); setSoRelatorios(true); setAnual(false); }} />
       )}
+      {publicar && (
+        <PublicarNoSite key={publicar.id} doc={publicar} publicado={noSite?.[publicar.acaoId]} onMudou={setNoSite} onClose={() => setPublicar(null)} />
+      )}
       {filtrosAbertos && (
         <div className="aef-jur__sheet-scrim" onClick={() => setFiltrosAbertos(false)}>
           <div className="aef-jur__sheet" role="dialog" aria-modal="true" aria-labelledby="jur-filtros-t" onClick={e => e.stopPropagation()}>
@@ -387,6 +397,9 @@ function Juridico({ mobile, user }) {
               <button type="button" className="aef-jur__btn aef-jur__btn--ghost" onClick={() => setMaisDe(null)}>Fechar</button>
             </div>
             <div className="aef-jur__sheet-body aef-jur__mais-lista">
+              {publicavel(maisDe) && (
+                <button type="button" className="aef-jur__mais-item" onClick={() => { const d = maisDe; setMaisDe(null); setPublicar(d); }}><Icon name="link" size={17} /> {estaNoSite(maisDe) ? "Relatório no site" : "Publicar na Transparência do site"}</button>
+              )}
               {podeFixar(user) && maisDe.vigente && (
                 <button type="button" className="aef-jur__mais-item" onClick={() => { const d = maisDe; setMaisDe(null); alternarFixado(d); }}><Icon name="pin" size={17} /> {maisDe.fixadoEm ? "Desafixar do topo" : "Fixar no topo"}</button>
               )}
@@ -436,6 +449,7 @@ function Juridico({ mobile, user }) {
                       <div className="aef-jur__doc-name">
                         <button type="button" className="aef-jur__doc-open" onClick={() => visualizar(doc)}>{doc.nome}</button>
                         {doc.fixadoEm && !historico && <span className="aef-jur__tag aef-jur__tag--fixado" data-tone="red"><Icon name="pin" size={11} /> Fixado</span>}
+                        {estaNoSite(doc) && <span className="aef-jur__tag" data-tone="green">No site</span>}
                         {historico && <span className="aef-jur__tag">Versão antiga</span>}
                         {doc.restrito && <span className="aef-jur__tag" data-tone="red">Restrito</span>}
                         {doc.obrigatorio && !historico && <span className="aef-jur__tag" data-tone="amber">Leitura obrigatória</span>}
@@ -465,11 +479,16 @@ function Juridico({ mobile, user }) {
                     <div className="aef-jur__acoes-cel">
                       <button type="button" className="aef-jur__btn aef-jur__btn--outline" onClick={() => visualizar(doc)}><Icon name="eye" size={15} /> Ver</button>
                       <button type="button" className="aef-jur__btn aef-jur__btn--outline" onClick={() => baixarDoc(doc)}><Icon name="download" size={15} /> Baixar</button>
-                      {(editavel || podeApagar(user) || (podeFixar(user) && !historico)) && (
+                      {(editavel || publicavel(doc) || podeApagar(user) || (podeFixar(user) && !historico)) && (
                         <button type="button" className="aef-jur__btn aef-jur__btn--outline aef-jur__mais" aria-label={"Mais opções de " + doc.nome} onClick={() => setMaisDe(doc)}><span aria-hidden="true">•••</span></button>
                       )}
                     </div>
                     <div className="aef-jur__actions">
+                      {publicavel(doc) && (
+                        <button type="button" className="aef-jur__icon-btn" data-ativo={estaNoSite(doc) ? "true" : undefined} title={estaNoSite(doc) ? "Relatório no site" : "Publicar na Transparência do site"} aria-label={(estaNoSite(doc) ? "Ver no site: " : "Publicar no site: ") + doc.nome} onClick={() => setPublicar(doc)}>
+                          <Icon name="link" size={15} />
+                        </button>
+                      )}
                       {editavel && (
                         <button type="button" className="aef-jur__icon-btn" title="Editar" aria-label={"Editar " + doc.nome} onClick={() => { setEditErro(""); setEditing(doc); }}>
                           <Icon name="settings" size={15} />
@@ -618,6 +637,12 @@ function Juridico({ mobile, user }) {
                 <button type="button" title="Abrir o arquivo enviado por quem organizou" className="aef-jur__btn aef-jur__btn--outline" onClick={() => abrirPlanoEnviado(viewing)}>
                   <span aria-hidden="true"><Icon name="file" size={14} strokeWidth={2} /></span>
                   Plano enviado
+                </button>
+              )}
+              {publicavel(viewing) && (
+                <button type="button" className="aef-jur__btn aef-jur__btn--outline" onClick={() => { const d = viewing; setViewing(null); setPublicar(d); }}>
+                  <span aria-hidden="true"><Icon name="link" size={14} strokeWidth={2} /></span>
+                  {estaNoSite(viewing) ? "No site" : "Publicar no site"}
                 </button>
               )}
               <button type="button" title="Baixar" className="aef-jur__btn aef-jur__btn--outline" onClick={() => baixarDoc(viewing)}>

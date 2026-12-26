@@ -406,3 +406,13 @@
 .aef-jur__anual-ver textarea { height: auto; padding: var(--space-sm); line-height: 1.5; resize: vertical; }
 .aef-jur__anual-ok { font-size: var(--text-sm); font-weight: 600; color: var(--color-tone-green); }
 @media (max-width: 40rem) { .aef-jur__head-btns { flex-direction: column-reverse; } .aef-jur__head-btns .aef-jur__btn { width: 100%; min-height: 48px; } }
+
+/* Publicar no site */
+.aef-jur__site-ficha { display: grid; gap: var(--space-2xs); padding: var(--space-md); border-radius: var(--radius-control); background: var(--color-paper-2); }
+.aef-jur__site-ficha > span { font-size: var(--text-sm); color: var(--color-ink-2); }
+.aef-jur__site-ficha dl { margin: var(--space-xs) 0 0; display: grid; gap: var(--space-2xs); font-size: var(--text-sm); }
+.aef-jur__site-ficha dl div { display: flex; justify-content: space-between; gap: var(--space-md); }
+.aef-jur__site-ficha dt { color: var(--color-ink-2); }
+.aef-jur__site-ficha dd { margin: 0; font-weight: 600; text-align: right; overflow-wrap: anywhere; }
+.aef-jur__site-lugar { height: 44px; }
+.aef-jur__site-texto { height: auto; padding: var(--space-sm); line-height: 1.5; resize: vertical; }

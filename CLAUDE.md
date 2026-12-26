@@ -24,7 +24,7 @@ Quem cuida do Hub é a **equipe voluntária do Amor em Foco**. São pessoas que 
    - fotos de crianças com o rosto protegido (o Hub tem a ferramenta **Proteção** no Marketing).
 6. **Segredos:** o `.env.local` e a pasta `AEFHub-segredos` (fora do projeto) **nunca** entram no git nem no chat. No app só vai a chave pública (`VITE_SUPABASE_ANON_KEY`). A chave `service_role` do Supabase **nunca** vai para o código do app.
 7. **Banco de dados:** siga a seção "Mudanças no banco de dados". Nunca apague tabela, coluna ou dados sem a pessoa entender e confirmar **e** sem um backup feito antes.
-8. **Segurança do banco:** não afrouxe as regras de acesso (RLS/policies) e não abra funções para quem não está logado. As páginas públicas (inscrição e avaliação) só usam funções específicas e limitadas. Se um pedido exigir abrir mais, explique o risco e proponha outro caminho.
+8. **Segurança do banco:** não afrouxe as regras de acesso (RLS/policies) e não abra funções para quem não está logado. As páginas públicas (inscrição e avaliação) e o site só usam funções específicas e limitadas. Se um pedido exigir abrir mais, explique o risco e proponha outro caminho.
 
 ## Como o Hub é feito
 
@@ -47,6 +47,7 @@ React 18 + Vite + Tailwind, com banco, login e arquivos no **Supabase**. Login c
 
 ### Decisões já tomadas (não trate como erro)
 - Finalizar uma ação sem ninguém na Coordenação e sem Plano de Ação aprovado é **permitido de propósito**.
+- **Relatório Final no site:** a Diretoria, o Jurídico e o Super Admin publicam em Documentos, e ele aparece em amoremfoco.org/transparencia. Vai só uma versão pública, montada campo a campo no banco (SQL 044, `src/data/transparencia.js`): **nunca** inclua nomes da equipe, faltas, comprovantes ou ocorrências.
 - **Parecer do Plano de Ação:** ninguém dá parecer no plano de uma ação pela qual é responsável. Se alguém do Financeiro (ou marcado como "Aprova o orçamento") é responsável, o parecer é do **presidente ou do vice**. O Hub reconhece os dois pelo **cargo** em RH > Acessos: quando a diretoria mudar, é preciso atualizar o cargo lá. A regra vale no banco (SQL 043).
 
 ## Mudanças no banco de dados

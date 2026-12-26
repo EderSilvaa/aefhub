@@ -17,6 +17,7 @@ Muita coisa se faz **dentro do próprio Hub**, sem o Claude:
 | Cadastrar ou editar voluntário, ver frequência | **RH** |
 | Escrever um aviso no mural, abrir uma votação | **Início** |
 | Guardar documentos | **Documentos** |
+| Publicar um Relatório Final na Transparência do site (ou tirar de lá) | **Documentos**, abra o relatório e toque em **Publicar no site** (Diretoria, Jurídico e Super Admin) |
 | Fazer o Relatório Anual (o "anuário") e a versão para empresas | **Documentos → Relatório Anual → Copiar pedido**, e colar numa conversa nova do Claude. Ele devolve um arquivo: abra no Chrome do computador, clique nos quadros rosa para pôr as fotos e toque em **Salvar em PDF** na mesma hora |
 
 Use o Claude quando quiser **mudar como o Hub funciona**: um campo novo na inscrição, uma tela nova, um botão que falta, um texto errado, algo que quebrou.
