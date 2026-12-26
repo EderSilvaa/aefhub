@@ -2,6 +2,7 @@ import { supabase } from "@/lib/supabase";
 import { restoreUserDirectory } from "@/lib/access";
 import { enviarDocumento } from "@/data/juridico";
 import { criarPdf } from "@/lib/pdf";
+import { criarRelatorioPdf } from "@/lib/relatorioPdf";
 
 // Plano de Ação (Regimento Interno, arts. 57 to 60) and Relatório Final:
 // the organizer answers a few questions and the app writes the document, in the AEF letterhead,
@@ -186,7 +187,41 @@ export async function gerarRelatorioFinal(acao, { presentes, ausentes, respostas
   }
   const respostas = { ...comArquivos, gastos: gastos.map(({ arquivo, ...g }) => g) };
   const orcado = acao.plano?.orcamento;
-  const pdf = await gerarDocumentoPdf({
+  const rodape = `Entregue por ${user?.name || "—"} em ${hoje()} · AEF Hub`;
+  const atendidas = vazia(rel.publico) || !Number.isFinite(Number(rel.publico)) ? null : Number(rel.publico);
+  const pdfNovo = () => criarRelatorioPdf({
+    nome: acao.nome,
+    linhaDeApoio: [acao.data, acao.local, acao.responsavel && `Responsável: ${acao.responsavel}`].filter(Boolean).join("  ·  "),
+    numeros: [
+      ...(atendidas === null ? [] : [[atendidas, atendidas === 1 ? "pessoa atendida" : "pessoas atendidas"]]),
+      ...(presentes.length ? [[presentes.length, presentes.length === 1 ? "pessoa na equipe" : "pessoas na equipe"]] : []),
+    ],
+    secoes: [
+      ...(atendidas === null ? [{ titulo: "Pessoas atendidas", texto: "Não informado" }] : []),
+      ...(rel.resumo ? [{ titulo: "Como foi", texto: rel.resumo }] : []),
+      ...((rel.servido || []).length ? [{ titulo: "O que foi servido ou entregue", itens: rel.servido.map(s => [s.item, s.qtd]) }] : []),
+      { titulo: "Equipe presente", texto: presentes.join(", ") || "—" },
+      ...(ausentes.length ? [{ titulo: "Não foram", texto: ausentes.join(", ") }] : []),
+      { titulo: "Prestação de contas", barras: [
+        ...(orcado ? [["Orçamento previsto no plano", orcado, "claro"]] : []),
+        ...(vazia(respostas.receitas) ? [] : [["Quanto entrou", respostas.receitas]]),
+        ...(vazia(respostas.despesas) ? [] : [["Quanto foi gasto", respostas.despesas, "vermelho"]]),
+      ] },
+      ...(respostas.gastos.length ? [{ titulo: "Gastos e comprovantes", itens: respostas.gastos.map(g => [
+        g.descricao || g.loja || "Gasto", brl(g.valor),
+        [g.data ? g.data.split("-").reverse().join("/") : "", g.descricao ? g.loja : "", g.arquivoNome ? "comprovante anexo" : "sem comprovante"].filter(Boolean).join(" · "),
+      ]) }] : []),
+      ...PERGUNTAS_RELATORIO.filter(q => ["materiais", "licoes", "fotos"].includes(q.id) && (q.obrigatoria || !vazia(respostas[q.id]))).map(q => ({
+        titulo: { materiais: "Materiais e sobras", licoes: "Lições para a próxima", fotos: "Fotos e registros" }[q.id], texto: respostaTexto(q, respostas[q.id]),
+      })),
+      // the report goes to Documentos, which every member reads: occurrences stay in RH's confidential panel
+      { titulo: "Ocorrências", texto: "Registradas no painel de Ocorrências do RH (confidencial)." },
+    ],
+    rodape,
+    anexos,
+  });
+  // the plain version: only if the new look fails to load, so finishing the action never stops
+  const pdfSimples = () => gerarDocumentoPdf({
     titulo: "Relatório Final",
     subtitulo: `${acao.nome} · ${acao.data}${acao.local ? ` · ${acao.local}` : ""}`,
     secoes: [
@@ -209,9 +244,10 @@ export async function gerarRelatorioFinal(acao, { presentes, ausentes, respostas
         ...PERGUNTAS_RELATORIO.filter(q => ["fotos", "licoes"].includes(q.id)).map(q => [q.texto, respostaTexto(q, respostas[q.id])]),
       ] },
     ],
-    rodape: `Entregue por ${user?.name || "—"} em ${hoje()} · AEF Hub`,
+    rodape,
     anexos,
   });
+  const pdf = await pdfNovo().catch(e => { console.warn("Relatório Final no modelo simples:", e); return pdfSimples(); });
   const doc = await enviarDocumento(arquivo(pdf, `Relatório Final — ${acao.nome} (${acao.data}).pdf`), {
     categoria: "acoes", origem: "relatorio_final", acaoId: acao.id, responsavel: user?.name || "", dados: { relatorio: respostas },
   });
