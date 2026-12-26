@@ -32,7 +32,7 @@ export function RelatorioAnual({ docs, onVerRelatorios, onClose }) {
           <button type="button" className="aef-jur__btn aef-jur__btn--ghost" onClick={onClose}>Fechar</button>
         </div>
         <div className="aef-jur__sheet-body">
-          <p className="aef-jur__desc">O anuário da AEF (Regimento, art. 71). O Hub junta as ações e os Relatórios Finais do ano num pedido pronto: é só colar no Claude, e ele monta o documento.</p>
+          <p className="aef-jur__desc">O anuário da AEF (Regimento, art. 71). O Hub junta as ações e os Relatórios Finais do ano num pedido pronto, já com o modelo do documento. É só colar no Claude: ele escreve os textos e devolve o arquivo para baixar.</p>
           {erro && <p className="aef-jur__error" role="alert">{erro}</p>}
           {!dados && !erro && <p className="aef-jur__desc" role="status">Juntando os dados…</p>}
           {dados && (
@@ -58,7 +58,7 @@ export function RelatorioAnual({ docs, onVerRelatorios, onClose }) {
                 <summary>Ver o pedido antes de copiar</summary>
                 <textarea className="aef-jur__input" readOnly rows={12} value={pedido} aria-label="Pedido para o Claude" onFocus={e => e.target.select()} />
               </details>
-              <p className="aef-jur__desc">Não vão nomes da equipe nem de voluntários, comprovantes ou ocorrências. Os textos dos relatórios vão como foram escritos: dê uma olhada antes. O Tesoureiro completa o balanço.</p>
+              <p className="aef-jur__desc">Não vão nomes da equipe nem de voluntários, comprovantes ou ocorrências. Os textos dos relatórios vão como foram escritos: dê uma olhada antes. O Financeiro completa a prestação de contas.</p>
               {copiado === "ok" && <p className="aef-jur__anual-ok" role="status">Copiado! Abra uma conversa nova no Claude e cole.</p>}
               {copiado === "falhou" && <p className="aef-jur__error" role="alert">O navegador não deixou copiar. Abra "Ver o pedido antes de copiar", selecione tudo e copie.</p>}
             </>
