@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "@/components/Icon";
 import { listEquipe } from "@/data/acoes";
 import {
-  atualizarDocumento, definirUsuarioDemo, enviarDocumento, JURIDICO_CATEGORIAS, juridicoErrorMessage, linkDocumento,
+  atualizarDocumento, definirUsuarioDemo, ehDoPlano, enviarDocumento, JURIDICO_CATEGORIAS, juridicoErrorMessage, linkDocumento,
   fixarDocumento, listDocumentos, listLeituras, MAX_BYTES, novaVersao, ordemDosDocumentos, podeApagar, podeEditar, podeFixar, registrarLeitura, removerDocumento, veRestritos,
 } from "@/data/juridico";
 import { getInitials } from "@/lib/access";
@@ -225,6 +225,19 @@ function Juridico({ mobile, user }) {
     }
   };
 
+  // the file the organizer sent, from the plan document with the review
+  const abrirPlanoEnviado = async (doc) => {
+    try {
+      const arq = doc.dados.plano.arquivo;
+      const url = await linkDocumento(arq);
+      if (!url) throw new Error("O arquivo do plano não foi encontrado.");
+      abrirLink(url, arq.nome);
+    } catch (e) {
+      setViewing(null);
+      setErro(juridicoErrorMessage(e));
+    }
+  };
+
   const alternarFixado = async (doc) => {
     setErro("");
     try {
@@ -241,6 +254,7 @@ function Juridico({ mobile, user }) {
     try {
       await removerDocumento(doc);
       setDocs(prev => prev.filter(d => d.id !== doc.id));
+      if (ehDoPlano(doc)) setDocs(await listDocumentos()); // the earlier version of the plan is current again
     } catch (e) {
       setErro(juridicoErrorMessage(e));
     }
@@ -584,6 +598,12 @@ function Juridico({ mobile, user }) {
                 minhaLeitura(viewing.id)?.confirmadoEm
                   ? <span className="aef-jur__tag" data-tone="green">Você confirmou a leitura</span>
                   : <button type="button" className="aef-jur__btn aef-jur__btn--primary" onClick={() => marcarLido(viewing, true)}>Li e estou ciente</button>
+              )}
+              {viewing.origem === "plano_acao" && viewing.dados?.plano?.arquivo && (
+                <button type="button" title="Abrir o arquivo enviado por quem organizou" className="aef-jur__btn aef-jur__btn--outline" onClick={() => abrirPlanoEnviado(viewing)}>
+                  <span aria-hidden="true"><Icon name="file" size={14} strokeWidth={2} /></span>
+                  Plano enviado
+                </button>
               )}
               <button type="button" title="Baixar" className="aef-jur__btn aef-jur__btn--outline" onClick={() => baixarDoc(viewing)}>
                 <span aria-hidden="true"><Icon name="download" size={14} strokeWidth={2} /></span>

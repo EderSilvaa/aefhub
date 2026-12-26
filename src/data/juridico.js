@@ -87,14 +87,27 @@ const fromRow = row => ({
   conteudo: row.conteudo || null, // demo only
 });
 
+// An action's plan is one document: the file sent to the Financeiro, then the PDF with the review.
+// Only the newest one counts as current; the earlier ones show as old versions (nothing is deleted).
+const DO_PLANO = ["plano_arquivo", "plano_acao"];
+export const ehDoPlano = doc => DO_PLANO.includes(doc.origem) && !!doc.acaoId;
+function umPorPlano(docs) {
+  const atual = {};
+  for (const d of docs) {
+    if (!d.vigente || !ehDoPlano(d)) continue;
+    if (!atual[d.acaoId] || new Date(d.enviadoEm) > new Date(atual[d.acaoId].enviadoEm)) atual[d.acaoId] = d;
+  }
+  return docs.map(d => (d.vigente && ehDoPlano(d) && atual[d.acaoId] !== d ? { ...d, vigente: false } : d));
+}
+
 export async function listDocumentos() {
   if (demo) {
-    return readLS(DEMO_KEY, DEMO_SEED).filter(r => !r.restrito || veRestritos(demoUser)).map(fromRow)
+    return umPorPlano(readLS(DEMO_KEY, DEMO_SEED).filter(r => !r.restrito || veRestritos(demoUser)).map(fromRow))
       .sort(ordemDosDocumentos);
   }
   const { data, error } = await supabase.from("documentos").select("*").order("enviado_em", { ascending: false });
   if (error) throw error;
-  return data.map(fromRow).sort(ordemDosDocumentos);
+  return umPorPlano(data.map(fromRow)).sort(ordemDosDocumentos);
 }
 
 // Pin or unpin for everyone (Super Admin, Diretoria, Jurídico). Returns the pin time or null.

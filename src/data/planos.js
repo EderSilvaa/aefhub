@@ -137,7 +137,7 @@ export async function arquivarPlano(acao, user) {
     secoes: [
       { titulo: "Identificação", linhas: [["Ação", acao.nome], ["Data", acao.data], ["Local", acao.local || "—"], ["Responsável", acao.responsavel || "—"]] },
       { titulo: "Plano", linhas: [
-        ...(respostas.arquivo ? [["Plano em arquivo", `${respostas.arquivo.nome} (em Documentos > Ações)`]] : []),
+        ...(respostas.arquivo ? [["Plano em arquivo", `${respostas.arquivo.nome} (no Hub, abra este documento e toque em "Plano enviado")`]] : []),
         ...PERGUNTAS_PLANO.filter(q => !respostas.arquivo || !vazia(respostas[q.id])).map(q => [q.texto, respostaTexto(q, respostas[q.id])]),
       ] },
       {
