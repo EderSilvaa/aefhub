@@ -56,7 +56,7 @@ export const DEMO_USERS = [
   { id: 4, name: "Flavia Moraes", email: "flavia.operacoes@amoremfoco.org", password: "amor123", profileId: "operacoes", position: "Coordenadora de Operacoes", city: "Belem, PA", phone: "(91) 9 8833-4455" },
   { id: 5, name: "Duda Martins", email: "duda.marketing@amoremfoco.org", password: "amor123", profileId: "marketing", position: "Coordenadora de Marketing", city: "Belem, PA", phone: "(91) 9 8844-5566" },
   { id: 6, name: "Alan Carvalho", email: "alan.juridico@amoremfoco.org", password: "amor123", profileId: "juridico", position: "Consultor Juridico", city: "Belem, PA", phone: "(91) 9 8855-6677" },
-  { id: 7, name: "Rebeca Souza", email: "rebeca.diretoria@amoremfoco.org", password: "amor123", profileId: "diretoria", position: "Diretora Executiva", city: "Belem, PA", phone: "(91) 9 8866-7788" },
+  { id: 7, name: "Rebeca Souza", email: "rebeca.diretoria@amoremfoco.org", password: "amor123", profileId: "diretoria", position: "Presidente", city: "Belem, PA", phone: "(91) 9 8866-7788" },
 ];
 
 export function getInitials(name = "") {

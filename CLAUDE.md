@@ -47,6 +47,7 @@ React 18 + Vite + Tailwind, com banco, login e arquivos no **Supabase**. Login c
 
 ### Decisões já tomadas (não trate como erro)
 - Finalizar uma ação sem ninguém na Coordenação e sem Plano de Ação aprovado é **permitido de propósito**.
+- **Parecer do Plano de Ação:** ninguém dá parecer no plano de uma ação pela qual é responsável. Se alguém do Financeiro (ou marcado como "Aprova o orçamento") é responsável, o parecer é do **presidente ou do vice**. O Hub reconhece os dois pelo **cargo** em RH > Acessos: quando a diretoria mudar, é preciso atualizar o cargo lá. A regra vale no banco (SQL 043).
 
 ## Mudanças no banco de dados
 

@@ -854,6 +854,7 @@ button.aef-insc__drop { font-size: var(--text-sm); font-weight: 600; color: var(
 .aef-pub__achada { display: flex; align-items: center; gap: 8px; margin: 0; }
 .aef-pub__achada svg { flex: none; color: var(--color-accent); }
 .aef-pub__voltar, .aef-pub .aef-ops__btn--block { min-height: 44px; }
+.aef-ops__dialog-foot .aef-ops__btn { min-height: 44px; }
 .aef-pub__imagem small { color: var(--color-muted); }
 .aef-insc__hora { display: flex; align-items: center; gap: var(--space-sm); flex-wrap: wrap; }
 .aef-insc__hora .aef-ops__input { width: 130px; }

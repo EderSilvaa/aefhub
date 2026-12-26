@@ -9,7 +9,7 @@ import { listAcoes, listEquipe } from "@/data/acoes";
 import { contarInscritos, fechamentoDe } from "@/data/inscricoes";
 import { useVoluntarios } from "@/data/VoluntariosContext";
 import { canAccessModule, getInitials } from "@/lib/access";
-import { podeAvaliarPlano } from "@/data/planos";
+import { ehPresidencia, listPareceres, podeAvaliarPlano } from "@/data/planos";
 import { ParecerPlano } from "@/modules/PlanoAcao";
 import { apurar, listVotacoes, meuVoto, possoVotar } from "@/data/votacoes";
 import { ModalVotacao, NovaVotacao, prazoVotacao } from "@/modules/Votacoes";
@@ -444,17 +444,20 @@ function PedidoMarketing({ user, onClose, onEnviado }) {
 }
 
 // Notificações: o que espera uma resposta de quem está logado (hoje, os Planos de Ação
-// aguardando parecer do Financeiro; Regimento, art. 59: até 5 dias). Fica num sino no topo
+// aguardando o parecer dela, do Financeiro ou da Presidência; Regimento, art. 59: até 5 dias). Fica num sino no topo
 // do painel e abre num modal, para o painel não encher de avisos.
 function usePendencias(user) {
   const [planos, setPlanos] = useState([]);
-  const avalia = podeAvaliarPlano(user);
+  const avalia = podeAvaliarPlano(user) || ehPresidencia(user);
   useEffect(() => {
     if (!avalia) return undefined;
     let alive = true;
-    listAcoes().then(lista => { if (alive) setPlanos(lista.filter(a => a.planoStatus === "enviado" && a.status !== "cancelada")); }).catch(() => {});
+    listAcoes().then(async lista => {
+      const quem = await listPareceres(lista, user);
+      if (alive) setPlanos(lista.filter(a => a.planoStatus === "enviado" && a.status !== "cancelada" && quem[a.id]?.posso).map(a => ({ ...a, daPresidencia: quem[a.id].daPresidencia })));
+    }).catch(() => {});
     return () => { alive = false; };
-  }, [avalia]);
+  }, [avalia, user]);
   return [planos, setPlanos];
 }
 
@@ -599,7 +602,7 @@ function Notificacoes({ user, planos, setPlanos, documentos = [], votacoes = [],
       </div>
       {avaliando && (
         <div onClick={e => e.stopPropagation()}>
-          <ParecerPlano acao={avaliando} user={user} onClose={() => setAvaliando(null)}
+          <ParecerPlano acao={avaliando} user={user} daPresidencia={avaliando.daPresidencia} onClose={() => setAvaliando(null)}
             onDone={(atualizada, problema) => {
               setAvaliando(null);
               setPlanos(prev => prev.filter(a => a.id !== atualizada.id));

@@ -1,4 +1,5 @@
 import { supabase } from "@/lib/supabase";
+import { restoreUserDirectory } from "@/lib/access";
 import { enviarDocumento } from "@/data/juridico";
 import { criarPdf } from "@/lib/pdf";
 
@@ -31,7 +32,7 @@ export const PERGUNTAS_RELATORIO = [
 
 export const PLANO_STATUS = {
   rascunho: { label: "Rascunho", tone: "neutral" },
-  enviado: { label: "Aguardando o Financeiro", tone: "amber" },
+  enviado: { label: "Aguardando parecer", tone: "amber" },
   aprovado: { label: "Aprovado", tone: "green" },
   aprovado_ajustes: { label: "Aprovado com ajustes", tone: "green" },
   nao_recomendado: { label: "Não recomendado", tone: "red" },
@@ -48,6 +49,25 @@ export const RELATORIO_FINAL_DESDE = "2026-11-28";
 
 // Financeiro, Super Admin and anyone RH marked as "aprova o orçamento" (e.g. the treasurer)
 export const podeAvaliarPlano = user => ["super_admin", "financeiro"].includes(user?.profileId) || !!user?.aprovaOrcamento;
+// President and vice, by the position RH writes in Acessos (same rule as eh_presidencia, SQL 043)
+export const ehPresidencia = user => /(^|[^\p{L}])president[ea](?!\p{L})/iu.test(user?.position || "") && !/(^|[^\p{L}])ex(?!\p{L})/iu.test(user?.position || "");
+
+// Nobody reviews the plan of an action they lead, and when someone from Financeiro leads it
+// the review goes to the president or the vice. The database decides (SQL 043); demo repeats the rule.
+// Returns { [acaoId]: { daPresidencia, posso } } for the open actions.
+export async function listPareceres(acoes, user) {
+  if (supabase) {
+    const { data, error } = await supabase.rpc("pareceres_dos_planos");
+    if (error) throw error;
+    return Object.fromEntries(data.map(r => [r.acao_id, { daPresidencia: r.da_presidencia, posso: r.posso }]));
+  }
+  const membros = restoreUserDirectory();
+  return Object.fromEntries(acoes.map(a => {
+    const ids = a.coordenacao.length ? a.coordenacao : [a.responsavelId].filter(Boolean);
+    const daPresidencia = membros.some(m => ids.includes(m.id) && (m.profileId === "financeiro" || m.aprovaOrcamento) && !ehPresidencia(m));
+    return [a.id, { daPresidencia, posso: !ids.includes(user?.id) && (daPresidencia ? ehPresidencia(user) : podeAvaliarPlano(user)) }];
+  }));
+}
 
 const vazia = v => v == null || v === "" || (Array.isArray(v) && v.length === 0);
 export const faltando = (perguntas, respostas) => perguntas.filter(q => q.obrigatoria && vazia(respostas?.[q.id]));
@@ -86,9 +106,10 @@ export async function enviarPlano(acao, respostas, updateAcao) {
   return updateAcao(acao.id, { plano: respostas, plano_status: "enviado", plano_enviado_em: new Date().toISOString() });
 }
 
-// Financeiro's review. Online through the database function, so nobody else can approve.
+// The review (Financeiro or Presidência). Online through the database function, so nobody else can approve.
 export async function avaliarPlano(acao, status, parecer, user, updateAcao, getAcao) {
   if (!supabase) {
+    if (!(await listPareceres([await getAcao(acao.id)], user))[acao.id].posso) throw Object.assign(new Error("Outra pessoa dá o parecer deste plano."), { code: "P0001" });
     if (status !== "aprovado" && (parecer || "").trim().length < 5) throw Object.assign(new Error("Escreva os ajustes ou o motivo."), { code: "P0001" });
     return updateAcao(acao.id, { plano_status: status, plano_parecer: parecer?.trim() || null, plano_avaliado_por: user?.id ?? null, plano_avaliado_em: new Date().toISOString() });
   }
@@ -127,8 +148,8 @@ export async function gerarDocumentoPdf({ titulo, subtitulo, secoes, rodape, ane
 const arquivo = (pdf, nome) => new File([pdf], nome, { type: "application/pdf" });
 const hoje = () => new Date().toLocaleDateString("pt-BR");
 
-// Archived when the Financeiro gives the review, so the plan and the review stay together.
-export async function arquivarPlano(acao, user) {
+// Archived when the review is given, so the plan and the review stay together.
+export async function arquivarPlano(acao, user, daPresidencia = false) {
   const respostas = acao.plano || {};
   const status = PLANO_STATUS[acao.planoStatus]?.label || acao.planoStatus;
   const pdf = await gerarDocumentoPdf({
@@ -141,7 +162,7 @@ export async function arquivarPlano(acao, user) {
         ...PERGUNTAS_PLANO.filter(q => !respostas.arquivo || !vazia(respostas[q.id])).map(q => [q.texto, respostaTexto(q, respostas[q.id])]),
       ] },
       {
-        titulo: "Parecer do Setor Financeiro",
+        titulo: daPresidencia ? "Parecer da Presidência" : "Parecer do Setor Financeiro",
         linhas: [["Parecer", status], ...(acao.planoParecer ? [["Ajustes / motivo", acao.planoParecer]] : []), ["Por", user?.name || acao.planoAvaliadoPor || "—"], ["Em", hoje()]],
       },
     ],
@@ -219,7 +240,7 @@ export async function gerarTermoCancelamento(acao, { motivo, gastos, equipe, use
       { titulo: "Plano de Ação", linhas: [
         ["Situação do plano", plano.label],
         ...(orcado ? [["Orçamento previsto", brl(orcado)]] : []),
-        ...(acao.planoParecer ? [["Parecer do Financeiro", acao.planoParecer]] : []),
+        ...(acao.planoParecer ? [["Parecer do plano", acao.planoParecer]] : []),
       ] },
       { titulo: "O que houve", linhas: [
         ["Motivo", motivo.trim()],

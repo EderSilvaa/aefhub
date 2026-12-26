@@ -4,7 +4,7 @@ import { acaoErrorMessage, getAcao, updateAcao } from "@/data/acoes";
 import { juridicoErrorMessage, linkDocumento, listDocumentos } from "@/data/juridico";
 import {
   arquivarPlano, avaliarPlano, enviarArquivoPlano, enviarPlano, faltando, faltandoNoPlano, PLANO_COM_ARQUIVO, gerarRelatorioFinal, PARECERES, PERGUNTAS_PLANO, PERGUNTAS_RELATORIO,
-  PLANO_STATUS, podeAvaliarPlano, respostaTexto, salvarPlano,
+  listPareceres, PLANO_STATUS, respostaTexto, salvarPlano,
 } from "@/data/planos";
 import { GastosEditor, somaGastos } from "@/components/GastosEditor";
 import "../operacoes.css";
@@ -74,7 +74,7 @@ export function FormularioPerguntas({ perguntas, respostas, onChange, disabled, 
 }
 
 // Financeiro's review: approve, approve with changes, or recommend not doing it (art. 59).
-export function ParecerPlano({ acao, user, onClose, onDone }) {
+export function ParecerPlano({ acao, user, daPresidencia, onClose, onDone }) {
   const [status, setStatus] = useState("aprovado");
   const [parecer, setParecer] = useState("");
   const [busy, setBusy] = useState(false);
@@ -90,7 +90,7 @@ export function ParecerPlano({ acao, user, onClose, onDone }) {
       return;
     }
     let aviso = "";
-    try { await arquivarPlano(atualizada, user); } catch (e) { aviso = `Parecer salvo, mas o documento não foi para Documentos: ${juridicoErrorMessage(e)}`; }
+    try { await arquivarPlano(atualizada, user, daPresidencia); } catch (e) { aviso = `Parecer salvo, mas o documento não foi para Documentos: ${juridicoErrorMessage(e)}`; }
     setBusy(false);
     onDone(atualizada, aviso);
   };
@@ -109,7 +109,7 @@ export function ParecerPlano({ acao, user, onClose, onDone }) {
         <div className="aef-ops__dialog-body aef-ops__stack">
           <FormularioPerguntas perguntas={PERGUNTAS_PLANO} respostas={acao.plano || {}} disabled />
           <fieldset className="aef-ops__field aef-plano__fieldset">
-            <legend className="aef-ops__label">Parecer do Financeiro</legend>
+            <legend className="aef-ops__label">{daPresidencia ? "Parecer da Presidência" : "Parecer do Financeiro"}</legend>
             <div className="aef-ops__choices" role="radiogroup">
               {PARECERES.map(([id, texto]) => (
                 <button key={id} type="button" role="radio" aria-checked={status === id} className="aef-ops__choice" onClick={() => setStatus(id)}>
@@ -142,6 +142,14 @@ export function AcaoPlano({ acao, onChange, user, editable, relatoriosPendentes 
   const [aviso, setAviso] = useState("");
   const [avaliando, setAvaliando] = useState(false);
   const [enviandoArq, setEnviandoArq] = useState(false);
+  const [quemAvalia, setQuemAvalia] = useState(null); // { daPresidencia, posso }
+  useEffect(() => {
+    let alive = true;
+    listPareceres([acao], user).then(r => { if (alive) setQuemAvalia(r[acao.id] || null); }).catch(() => {});
+    return () => { alive = false; };
+  }, [acao, user]);
+  const daPresidencia = !!quemAvalia?.daPresidencia;
+  const paraQuem = daPresidencia ? "à Presidência" : "ao Financeiro";
   const status = acao.planoStatus || "rascunho";
   const info = PLANO_STATUS[status] || PLANO_STATUS.rascunho;
   const concluida = acao.status === "concluída" || acao.status === "cancelada";
@@ -163,7 +171,7 @@ export function AcaoPlano({ acao, onChange, user, editable, relatoriosPendentes 
       const novas = { ...respostas, arquivo };
       setRespostas(novas);
       onChange(await salvarPlano(acao, novas, updateAcao));
-      setAviso("Arquivo do plano anexado. Agora preencha o orçamento e de onde vem o recurso, e envie ao Financeiro.");
+      setAviso(`Arquivo do plano anexado. Agora preencha o orçamento e de onde vem o recurso, e envie ${paraQuem}.`);
     } catch (e) { setErro(juridicoErrorMessage(e)); }
     setEnviandoArq(false);
   };
@@ -184,7 +192,7 @@ export function AcaoPlano({ acao, onChange, user, editable, relatoriosPendentes 
   const enviar = () => {
     const falta = faltandoNoPlano(respostas);
     if (falta.length) { setErro(`Responda: ${falta[0].texto}`); return; }
-    rodar(() => enviarPlano(acao, respostas, updateAcao), "Plano enviado ao Financeiro.");
+    rodar(() => enviarPlano(acao, respostas, updateAcao), `Plano enviado ${paraQuem}.`);
   };
 
   return (
@@ -193,13 +201,14 @@ export function AcaoPlano({ acao, onChange, user, editable, relatoriosPendentes 
         <div>
           <h2 className="aef-ops__h2">Plano de Ação <span className="aef-ops__tag" data-tone={info.tone}>{info.label}</span></h2>
           <p className="aef-ops__hint">
-            {status === "rascunho" && "Responda as perguntas e envie ao Financeiro, que tem até 5 dias para dar o parecer."}
+            {status === "rascunho" && `Responda as perguntas e envie ${paraQuem}, que tem até 5 dias para dar o parecer.`}
             {status === "enviado" && `Enviado em ${quando(acao.planoEnviadoEm)}. Sem resposta em 5 dias, vai direto para a Coordenação Geral.`}
-            {["aprovado", "aprovado_ajustes", "nao_recomendado"].includes(status) && `Parecer de ${acao.planoAvaliadoPor || "Financeiro"} em ${quando(acao.planoAvaliadoEm)}. O documento está em Documentos > Planos & Relatórios de ação.`}
+            {daPresidencia && ["rascunho", "enviado"].includes(status) && " Como alguém do Financeiro é responsável por esta ação, quem dá o parecer é o presidente ou o vice."}
+            {["aprovado", "aprovado_ajustes", "nao_recomendado"].includes(status) && `Parecer ${acao.planoAvaliadoPor ? `de ${acao.planoAvaliadoPor} ` : ""}em ${quando(acao.planoAvaliadoEm)}. O documento está em Documentos > Planos & Relatórios de ação.`}
           </p>
         </div>
         <div className="aef-ops__row-btns">
-          {status === "enviado" && acao.status !== "cancelada" && podeAvaliarPlano(user) && (
+          {status === "enviado" && acao.status !== "cancelada" && quemAvalia?.posso && (
             <button type="button" className="aef-ops__btn aef-ops__btn--primary" onClick={() => setAvaliando(true)}>Dar parecer</button>
           )}
           {editable && !concluida && ["enviado", "aprovado_ajustes", "nao_recomendado"].includes(status) && (
@@ -257,12 +266,12 @@ export function AcaoPlano({ acao, onChange, user, editable, relatoriosPendentes 
       {podeEditar && (
         <div className="aef-ops__row-btns">
           <button type="button" className="aef-ops__btn aef-ops__btn--outline" disabled={busy || !mudou} onClick={() => rodar(() => salvarPlano(acao, respostas, updateAcao), "Rascunho salvo.")}>Salvar rascunho</button>
-          <button type="button" className="aef-ops__btn aef-ops__btn--primary" disabled={busy} onClick={enviar}>{busy ? "Enviando…" : "Enviar ao Financeiro"}</button>
+          <button type="button" className="aef-ops__btn aef-ops__btn--primary" disabled={busy} onClick={enviar}>{busy ? "Enviando…" : `Enviar ${paraQuem}`}</button>
         </div>
       )}
 
       {avaliando && (
-        <ParecerPlano acao={acao} user={user} onClose={() => setAvaliando(false)}
+        <ParecerPlano acao={acao} user={user} daPresidencia={daPresidencia} onClose={() => setAvaliando(false)}
           onDone={(atualizada, problema) => { setAvaliando(false); onChange(atualizada); setAviso(problema || "Parecer registrado e plano arquivado em Documentos."); }} />
       )}
     </div>
