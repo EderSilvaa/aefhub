@@ -6,6 +6,7 @@ import {
   fixarDocumento, listDocumentos, listLeituras, MAX_BYTES, novaVersao, ordemDosDocumentos, podeApagar, podeEditar, podeFixar, registrarLeitura, removerDocumento, veRestritos,
 } from "@/data/juridico";
 import { getInitials } from "@/lib/access";
+import { RelatorioAnual } from "@/modules/RelatorioAnual";
 import "../juridico.css";
 
 function statusValidade(iso) {
@@ -58,6 +59,8 @@ function Juridico({ mobile, user }) {
   const [mostrarHistorico, setMostrarHistorico] = useState(false);
   const [situacao, setSituacao] = useState("todas"); // todas | vencidos | vencendo | ler
   const [filtrosAbertos, setFiltrosAbertos] = useState(false);
+  const [soRelatorios, setSoRelatorios] = useState(false); // only the Relatórios Finais
+  const [anual, setAnual] = useState(false);
   const [maisDe, setMaisDe] = useState(null); // phone: the document whose extra actions are open
   const versaoInput = useRef(null);
   const [versaoDe, setVersaoDe] = useState(null);
@@ -105,6 +108,7 @@ function Juridico({ mobile, user }) {
   const filtrados = docs.filter(d => {
     if (!mostrarHistorico && !d.vigente) return false;
     if (filtro !== "todos" && d.categoria !== filtro) return false;
+    if (soRelatorios && d.origem !== "relatorio_final") return false;
     if (situacao === "vencidos" && situacaoDe(d) !== "vencido") return false;
     if (situacao === "vencendo" && situacaoDe(d) !== "vencendo") return false;
     if (situacao === "ler" && !pendentesParaMim.includes(d)) return false;
@@ -125,14 +129,16 @@ function Juridico({ mobile, user }) {
   const gruposFiltro = [
     { titulo: "Situação", opcoes: SITUACOES, ativo: v => situacao === v, escolher: v => setSituacao(prev => (prev === v ? "todas" : v)) },
     { titulo: "Categoria", opcoes: JURIDICO_CATEGORIAS.map(c => [c.id, c.label]), ativo: v => filtro === v, escolher: v => setFiltro(prev => (prev === v ? "todos" : v)) },
+    { titulo: "Tipo", opcoes: [["relatorios", "Relatórios Finais"]], ativo: () => soRelatorios, escolher: () => setSoRelatorios(v => !v) },
     antigas > 0 && { titulo: "Versões", opcoes: [["antigas", `Incluir versões antigas (${antigas})`]], ativo: () => mostrarHistorico, escolher: () => setMostrarHistorico(v => !v) },
   ].filter(Boolean);
   const ativos = [
     situacao !== "todas" && { key: "s", label: SITUACOES.find(([v]) => v === situacao)?.[1], tirar: () => setSituacao("todas") },
     filtro !== "todos" && { key: "c", label: catLabel(filtro), tirar: () => setFiltro("todos") },
+    soRelatorios && { key: "r", label: "Relatórios Finais", tirar: () => setSoRelatorios(false) },
     mostrarHistorico && { key: "h", label: "Com versões antigas", tirar: () => setMostrarHistorico(false) },
   ].filter(Boolean);
-  const limparFiltros = () => { setSituacao("todas"); setFiltro("todos"); setMostrarHistorico(false); };
+  const limparFiltros = () => { setSituacao("todas"); setFiltro("todos"); setSoRelatorios(false); setMostrarHistorico(false); };
   const filtrando = ativos.length > 0 || busca.trim();
   const verSituacao = v => { setSituacao(prev => (prev === v ? "todas" : v)); setMostrarHistorico(false); };
   useEffect(() => {
@@ -283,10 +289,15 @@ function Juridico({ mobile, user }) {
           <h1 className="aef-jur__title">Documentos</h1>
           <p className="aef-jur__desc">Documentos oficiais da AEF. Todos os membros leem; quem enviou e o Jurídico editam.</p>
         </div>
-        <button type="button" onClick={() => { setUploadError(""); setUpload({ categoria: "outros", restrito: false, obrigatorio: false }); }} className="aef-jur__btn aef-jur__btn--primary">
-          <span aria-hidden="true"><Icon name="upload" size={16} strokeWidth={2} /></span>
-          Novo documento
-        </button>
+        <div className="aef-jur__head-btns">
+          <button type="button" onClick={() => setAnual(true)} className="aef-jur__btn aef-jur__btn--outline">
+            <Icon name="file" size={16} /> Relatório Anual
+          </button>
+          <button type="button" onClick={() => { setUploadError(""); setUpload({ categoria: "outros", restrito: false, obrigatorio: false }); }} className="aef-jur__btn aef-jur__btn--primary">
+            <span aria-hidden="true"><Icon name="upload" size={16} strokeWidth={2} /></span>
+            Novo documento
+          </button>
+        </div>
       </div>
 
       {pendentesParaMim.length > 0 && (
@@ -332,6 +343,10 @@ function Juridico({ mobile, user }) {
             <button key={a.key} type="button" className="aef-jur__ativo" aria-label={`Tirar filtro ${a.label}`} onClick={a.tirar}>{a.label} <span aria-hidden="true">×</span></button>
           ))}
         </div>
+      )}
+      {anual && (
+        <RelatorioAnual docs={docs} onClose={() => setAnual(false)}
+          onVerRelatorios={() => { limparFiltros(); setBusca(""); setSoRelatorios(true); setAnual(false); }} />
       )}
       {filtrosAbertos && (
         <div className="aef-jur__sheet-scrim" onClick={() => setFiltrosAbertos(false)}>

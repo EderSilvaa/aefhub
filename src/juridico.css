@@ -392,3 +392,17 @@
 .aef-jur__doc[data-fixado="true"] { box-shadow: inset 3px 0 0 var(--color-accent); background: color-mix(in oklab, var(--color-accent) 4%, var(--color-surface)); }
 .aef-jur__tag--fixado { display: inline-flex; align-items: center; gap: 3px; }
 .aef-jur__icon-btn[data-ativo="true"] { color: var(--color-accent-strong); background: var(--color-accent-wash); }
+
+/* Relatório Anual */
+.aef-jur__head-btns { display: flex; flex-wrap: wrap; gap: var(--space-xs); flex-shrink: 0; }
+.aef-jur__anual-ano { height: 44px; margin-top: var(--space-2xs); }
+.aef-jur__anual-nums { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-sm); margin: 0; }
+.aef-jur__anual-nums div { display: flex; flex-direction: column; justify-content: space-between; min-width: 0; }
+.aef-jur__anual-nums dt { font-size: var(--text-sm); color: var(--color-ink-2); }
+.aef-jur__anual-nums dd { margin: 0; font-size: var(--text-xl); font-weight: 700; font-variant-numeric: tabular-nums; }
+.aef-jur__anual-falta { padding: var(--space-sm) var(--space-md); border-radius: var(--radius-control); background: var(--color-paper-2); font-size: var(--text-sm); }
+.aef-jur__anual-ver summary { min-height: 44px; display: flex; align-items: center; font-size: var(--text-sm); font-weight: 600; color: var(--color-accent-strong); cursor: pointer; }
+.aef-jur__anual-ver summary:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+.aef-jur__anual-ver textarea { height: auto; padding: var(--space-sm); line-height: 1.5; resize: vertical; }
+.aef-jur__anual-ok { font-size: var(--text-sm); font-weight: 600; color: var(--color-tone-green); }
+@media (max-width: 40rem) { .aef-jur__head-btns { flex-direction: column-reverse; } .aef-jur__head-btns .aef-jur__btn { width: 100%; min-height: 48px; } }

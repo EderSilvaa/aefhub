@@ -48,6 +48,8 @@ const DEMO_SEED = [
   { id: 5, nome: "Certidão Regularidade FGTS.pdf", categoria: "certidoes", tamanho: 65536, enviado_em: "2025-02-01T12:00:00Z", responsavel: "Financeiro", vigente: true, validade: isoEmDias(-12), enviado_por: 2 },
   { id: 6, nome: "Contrato de parceria (minuta).pdf", categoria: "contratos", tamanho: 120000, enviado_em: "2026-10-02T12:00:00Z", responsavel: "Jurídico", vigente: true, restrito: true, enviado_por: 6 },
   { id: 7, nome: "Estatuto Social AEF — versão 2019.pdf", categoria: "estatuto", tamanho: 397312, enviado_em: "2019-05-08T12:00:00Z", responsavel: "Diretoria", vigente: false, enviado_por: 1 },
+  { id: 8, nome: "Relatório Final — Ação de Saúde — Guamá (19/04/2025).pdf", categoria: "acoes", tamanho: 61440, enviado_em: "2025-04-28T12:00:00Z", responsavel: "Flavia Moraes", vigente: true, enviado_por: 4,
+    origem: "relatorio_final", acao_id: "demo-2", dados: { relatorio: { receitas: 1200, despesas: 1080.5, materiais: "Sobraram 2 caixas de luvas, devolvidas ao estoque.", licoes: "Chegar uma hora antes para montar as mesas." } } },
 ];
 const DEMO_LEITURAS_SEED = [
   { documento_id: 3, membro_id: 2, lido_em: "2026-11-21T12:00:00Z", confirmado_em: "2026-11-21T12:00:00Z" },
