@@ -255,9 +255,6 @@ export function RHFormularios({ acoes, equipe }) {
     } catch { setAviso("Não foi possível apagar agora. Tente de novo."); }
   };
 
-  const formAberto = forms?.find(f => f.id === aberto);
-  if (formAberto) return <Resultados form={formAberto} respostas={respostas.filter(r => r.formId === formAberto.id)} onVoltar={() => setAberto(null)} />;
-
   const [menu, setMenu] = useState(null); // form id with the "more" menu open
   useEffect(() => {
     if (menu === null) return undefined;
@@ -265,6 +262,11 @@ export function RHFormularios({ acoes, equipe }) {
     document.addEventListener("pointerdown", fechar);
     return () => document.removeEventListener("pointerdown", fechar);
   }, [menu]);
+
+  // só depois de todos os hooks: sair antes deles deixa a tela em branco
+  const formAberto = forms?.find(f => f.id === aberto);
+  if (formAberto) return <Resultados form={formAberto} respostas={respostas.filter(r => r.formId === formAberto.id)} onVoltar={() => setAberto(null)} />;
+
   const recebendo = (forms || []).filter(f => f.aberta);
   const encerradas = (forms || []).filter(f => !f.aberta);
 
