@@ -1,12 +1,13 @@
 import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { loadMember } from "@/lib/googleAuth";
+import { lerPermissaoClaude, salvarPermissaoClaude } from "@/data/claude";
 import { GoogleMark } from "@/modules/Login";
 import "../login.css";
 import "../autorizar.css";
 
 // /oauth/consent: when someone connects the Hub to Claude (the "mcp" function), Supabase sends them here
-// to say yes or no. The connection only reads, and uses this person's own login and permissions.
+// to say yes or no, and whether Claude may also create things for them (SQL 045). It uses this person's own login and permissions.
 const GUARDA = "aef_oauth_authorization_id";
 
 export function AutorizarClaude() {
@@ -39,7 +40,12 @@ export function AutorizarClaude() {
         const { data, error } = await supabase.auth.oauth.getAuthorizationDetails(authorizationId);
         if (!ativo) return;
         if (error) throw error;
-        if (!("authorization_id" in data) && data.redirect_url) { window.location.replace(data.redirect_url); return; }
+        if (!("authorization_id" in data) && data.redirect_url) {
+          // already connected before: only stop here if this person never said whether Claude may create
+          const jaRespondeu = await lerPermissaoClaude().then(v => v !== null, () => true);
+          if (!ativo) return;
+          if (jaRespondeu) { window.location.replace(data.redirect_url); return; }
+        }
         setPedido(data);
         setEstado("pedido");
       } catch (e) {
@@ -60,9 +66,21 @@ export function AutorizarClaude() {
     });
   };
 
-  const decidir = async aprovar => {
-    if (!supabase) { setEstado("feito"); setMensagem(aprovar ? "Modo demonstração: aqui o Claude ficaria conectado." : "Modo demonstração: pedido recusado."); return; }
+  const decidir = async (aprovar, podeCriar = false) => {
+    if (!supabase) { setEstado("feito"); setMensagem(aprovar ? `Modo demonstração: aqui o Claude ficaria conectado, ${podeCriar ? "podendo consultar e criar" : "só consultando"}.` : "Modo demonstração: pedido recusado."); return; }
     setEstado("enviando");
+    if (aprovar) {
+      try { await salvarPermissaoClaude(podeCriar, membro.id); } catch (e) {
+        console.error(e);
+        if (podeCriar) { setEstado("erro"); setMensagem("Não foi possível guardar a sua permissão para criar. Volte ao Claude e tente conectar de novo."); return; }
+      }
+    }
+    if (!pedido.authorization_id && pedido.redirect_url) { // was already connected: nothing left to approve
+      sessionStorage.removeItem(GUARDA);
+      if (aprovar) window.location.assign(pedido.redirect_url);
+      else { setEstado("feito"); setMensagem("Nada mudou. Para desligar a conexão, use as configurações do Claude."); }
+      return;
+    }
     const fn = aprovar ? supabase.auth.oauth.approveAuthorization : supabase.auth.oauth.denyAuthorization;
     const { data, error } = await fn.call(supabase.auth.oauth, authorizationId, { skipBrowserRedirect: true });
     if (error || !data?.redirect_url) {
@@ -117,27 +135,37 @@ export function AutorizarClaude() {
               <header>
                 <h1 className="aef-login__title">Conectar o Claude ao Hub?</h1>
                 <p className="aef-login__sub">
-                  <strong>{pedido.client?.name || "O Claude"}</strong> quer consultar o AEF Hub em nome de <strong>{membro?.name}</strong>.
+                  <strong>{pedido.client?.name || "O Claude"}</strong> quer usar o AEF Hub em nome de <strong>{membro?.name}</strong>.
                 </p>
               </header>
               <div className="aef-oauth__lista">
-                <p className="aef-oauth__rotulo">O conector mostra</p>
+                <p className="aef-oauth__rotulo">Ele pode consultar</p>
                 <ul>
                   <li>ações, inscrições e equipe (em números)</li>
                   <li>votações e avisos do mural</li>
-                  <li>frequência e resumo do ano</li>
+                  <li>frequência, resumo do ano e suas pendências</li>
+                  <li>inventário, pedidos ao Marketing e títulos de documentos</li>
                 </ul>
-                <p className="aef-oauth__rotulo">O conector não faz</p>
+                <p className="aef-oauth__rotulo">Se você deixar, também pode criar</p>
                 <ul>
-                  <li>gravar, mudar ou apagar nada</li>
+                  <li>pedidos ao Marketing e avisos no mural</li>
+                  <li>ações novas e rascunhos do Plano de Ação</li>
+                </ul>
+                <p className="aef-oauth__nota">Ele mostra como vai ficar e só cria depois que você confirmar. Tudo sai em seu nome. Avisos e ações novas notificam a equipe.</p>
+                <p className="aef-oauth__rotulo">Ele nunca faz</p>
+                <ul>
+                  <li>mudar ou apagar o que já existe, votar ou dar parecer</li>
                   <li>mostrar telefone, documentos ou saúde de voluntários</li>
                   <li>mostrar mais do que você já vê no Hub</li>
                 </ul>
-                <p className="aef-oauth__nota">A autorização usa o seu próprio acesso ao Hub. <strong>Só permita se foi você quem começou a conexão no Claude.</strong> Dá para desconectar quando quiser, nas configurações do Claude.</p>
+                <p className="aef-oauth__nota">A autorização usa o seu próprio acesso ao Hub. <strong>Só permita se foi você quem começou a conexão no Claude.</strong> Dá para desconectar quando quiser, nas configurações do Claude, e mudar a permissão de criar no seu perfil do Hub.</p>
               </div>
               <div className="aef-oauth__botoes">
-                <button type="button" className="aef-login__submit" disabled={estado === "enviando"} aria-busy={estado === "enviando"} onClick={() => decidir(true)}>
-                  {estado === "enviando" ? "Conectando…" : "Permitir"}
+                <button type="button" className="aef-login__submit" disabled={estado === "enviando"} aria-busy={estado === "enviando"} onClick={() => decidir(true, true)}>
+                  {estado === "enviando" ? "Conectando…" : "Permitir consultar e criar"}
+                </button>
+                <button type="button" className="aef-oauth__recusar" disabled={estado === "enviando"} onClick={() => decidir(true, false)}>
+                  Permitir só consultar
                 </button>
                 <button type="button" className="aef-oauth__recusar" disabled={estado === "enviando"} onClick={() => decidir(false)}>
                   Recusar

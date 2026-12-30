@@ -7,10 +7,10 @@
   font-size: var(--text-sm);
   color: var(--color-ink-2);
 }
-.aef-oauth__lista ul { margin: var(--space-2xs) 0 var(--space-sm); padding-left: 1.2em; }
+.aef-oauth__lista ul { list-style: disc; margin: var(--space-2xs) 0 var(--space-sm); padding-left: 1.2em; }
 .aef-oauth__lista li { margin: 2px 0; }
 .aef-oauth__rotulo { margin: 0; font-weight: 600; color: var(--color-ink); }
-.aef-oauth__nota { margin: 0; color: var(--color-muted); }
+.aef-oauth__nota { margin: 0 0 var(--space-sm); color: var(--color-muted); }
 
 .aef-oauth__botoes { display: flex; flex-direction: column; gap: var(--space-xs); }
 .aef-oauth__recusar {

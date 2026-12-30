@@ -8,6 +8,7 @@ import { BotaoInstalar, ControleNotificacoes } from "@/pwa/AppInstalavel";
 import "../profile.css";
 import { ChapeuAniversario } from "@/components/ChapeuAniversario";
 import { AjustarFoto } from "@/components/AjustarFoto";
+import { ControleClaude } from "@/components/ControleClaude";
 import { MESES, aniversarioLabel, ehAniversario } from "@/lib/aniversario";
 import { definirAniversario } from "@/data/membros";
 
@@ -323,6 +324,7 @@ export function Profile({ user, onClose, onLogout, onUpdateUser, onVerTour }) {
 
           {/* ── Contato */}
           <ControleNotificacoes />
+          <ControleClaude user={user} />
 
           <section className="aef-prof__card" aria-labelledby="prof-contato">
             <div className="aef-prof__card-head">

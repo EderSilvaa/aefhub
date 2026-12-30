@@ -65,10 +65,11 @@ O banco fica no Supabase e **a pessoa roda o SQL** no painel do Supabase (menu *
 
 Cada membro pode ligar o Hub no próprio Claude (Configurações → Conectores) e perguntar coisas como "quantos inscritos tem a ação de sábado?". Endereço do conector: `https://dddvylnxgqicfylxndpz.supabase.co/functions/v1/mcp`.
 
-- **Só consulta.** Nenhuma ferramenta grava, muda ou apaga nada. Para criar uma ferramenta que grava, converse antes com a pessoa: é uma decisão da equipe, não um ajuste.
+- **Consulta e cria, mas não muda nem apaga.** Cria só quatro coisas: pedido ao Marketing, aviso, ação e rascunho do Plano de Ação. Para acrescentar outra, converse antes com a pessoa: é uma decisão da equipe, não um ajuste.
+- **Quem cria é a função `criar_pelo_claude` do banco (SQL 045)**, com o login da pessoa. Ela exige a permissão que a pessoa dá no Hub (tela `/oauth/consent` ou perfil → Claude), confere, devolve um código, só grava com esse código, limita por dia e registra em `claude_criacoes`. Não grave por outro caminho no `index.ts`.
 - **Cada um entra com o próprio login** (servidor OAuth do Supabase + tela `/oauth/consent` do Hub). As consultas rodam com o login da pessoa, então valem as regras de acesso do banco. **Nunca** use a chave `service_role` nessa função.
 - **Só o Claude está cadastrado** no Supabase (Authentication → OAuth Apps, cliente público, Client ID `477a2a39-8218-478b-b71b-efb86d0b7974`, retorno só para `https://claude.ai/api/mcp/auth_callback`). Quem conecta cola esse código nas configurações avançadas do conector.
-- **Não ligue o "Allow Dynamic OAuth Apps"** no Supabase. Ele deixa qualquer um cadastrar um aplicativo que pede login em nome do Hub, e a autorização vale como o login da pessoa no banco, inclusive para gravar. O limite de "só consulta" é da função `mcp`, não do login.
+- **Não ligue o "Allow Dynamic OAuth Apps"** no Supabase. Ele deixa qualquer um cadastrar um aplicativo que pede login em nome do Hub, e a autorização vale como o login da pessoa no banco, inclusive para gravar. Os limites do conector são da função `mcp` e do SQL 045, não do login.
 - **Sem dados pessoais de voluntários:** só números e resumos. Nomes que aparecem são da equipe, como no Hub. Documentos só com título e datas (os restritos nunca saem), Inventário sem o doador e pedidos ao Marketing sem a descrição.
 - **Ferramenta nova muda a política de privacidade** (amoremfoco.org/privacidade, no projeto do site): se o Claude passar a ler outro tipo de informação, atualize o texto antes ou junto.
 - Para mudar, edite `supabase/functions/mcp/index.ts` (a lista `FERRAMENTAS` e o `executar`) e publique com `npx supabase functions deploy mcp --no-verify-jwt`. O "Verify JWT" fica desligado de propósito: o login é conferido dentro da função.

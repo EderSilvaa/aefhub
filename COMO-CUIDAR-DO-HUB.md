@@ -103,16 +103,22 @@ Algumas mudanças precisam de um ajuste no banco, por exemplo um campo novo para
 
 Dá para ligar o Hub no seu Claude e perguntar direto, sem abrir o app: "quais as próximas ações?", "quantos inscritos tem o Natal Solidário?", "tem votação aberta?", "como foi a frequência este mês?", "o que está esperando por mim?", "o que temos no estoque?", "como está a arte que eu pedi?", "qual certidão está vencida?".
 
+Dá também para pedir que ele crie: "pede uma arte da Ceia pro dia 10", "escreve um aviso da reunião de sábado", "me ajuda a montar o plano dessa ação".
+
 **Como ligar (uma vez, cada pessoa no próprio Claude):**
 
 1. No Claude, abra **Configurações → Conectores → Adicionar conector personalizado**.
 2. Nome: **AEF Hub**. Endereço: `https://dddvylnxgqicfylxndpz.supabase.co/functions/v1/mcp`
 3. Abra as **configurações avançadas** e, em **OAuth Client ID**, cole `477a2a39-8218-478b-b71b-efb86d0b7974`. Não é senha: só diz ao Hub que quem está pedindo é o Claude. O campo de *secret* fica vazio.
-4. Clique em **Conectar**. Abre a tela do Hub: entre com o seu Google e toque em **Permitir**.
+4. Clique em **Conectar**. Abre a tela do Hub: entre com o seu Google e escolha **Permitir consultar e criar** ou **Permitir só consultar**.
 5. Pronto. Numa conversa, pergunte algo sobre o Hub.
 
 **O que ele faz e o que não faz:**
-- Só **consulta**. Não cria, não muda e não apaga nada.
+- **Consulta** e, se você deixar, **cria** quatro coisas: pedido ao Marketing, aviso no mural, ação nova e rascunho do Plano de Ação.
+- **Antes de criar, ele mostra como vai ficar e espera você confirmar.** Leia com calma: avisos e ações novas mandam notificação para o celular da equipe.
+- **Não muda e não apaga nada** que já existe, não vota, não dá parecer e não finaliza ação. O plano fica em rascunho: quem envia é você, no Hub.
+- Tem limite por dia: 3 avisos, 3 ações, 10 pedidos e 10 planos por pessoa.
+- **Para deixar ou parar de deixar criar:** no Hub, toque na sua foto e procure **Claude**. Ali também aparece o que ele criou por você.
 - Cada um vê **só o que já vê no Hub**, porque usa o próprio login.
 - Não mostra telefone, documento pessoal ou saúde de voluntários. Para isso, use o próprio Hub.
 - Da aba Documentos, mostra **só o título e as datas**, nunca o conteúdo, e os restritos não aparecem para ninguém.
