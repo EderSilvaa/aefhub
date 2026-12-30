@@ -1,25 +1,11 @@
 import { useEffect, useState } from "react";
-import { Icon } from "@/components/Icon";
-import { buscarNoAcervo, listarAlbuns, listarArquivos, urlDaImagem } from "@/data/acervo";
+import { MiniaturaAcervo } from "@/components/MiniaturaAcervo";
+import { buscarNoAcervo, listarAlbuns, listarArquivos } from "@/data/acervo";
 
 // Pick one photo from Marketing's Acervo (the AEF Google Drive): albums, folders inside, or search.
 // onEscolher receives the file ({ id, nome, mime, demoUrl? }).
 
-function Miniatura({ id, alt }) {
-  const [url, setUrl] = useState("");
-  const [falhou, setFalhou] = useState(false);
-  useEffect(() => {
-    let vivo = true;
-    if (!id) return undefined;
-    urlDaImagem(id, 320).then(u => { if (vivo) setUrl(u); }).catch(() => { if (vivo) setFalhou(true); });
-    return () => { vivo = false; };
-  }, [id]);
-  return (
-    <span className="aef-escacv__img" data-state={url ? "ok" : falhou ? "erro" : "carregando"}>
-      {url ? <img src={url} alt={alt} loading="lazy" /> : <Icon name="camera" size={18} />}
-    </span>
-  );
-}
+const Miniatura = props => <MiniaturaAcervo className="aef-escacv__img" {...props} />;
 
 export function EscolherDoAcervo({ onEscolher, onFechar, busy }) {
   const [albuns, setAlbuns] = useState(null);

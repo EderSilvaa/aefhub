@@ -10,6 +10,7 @@ import { VoluntariosProvider } from "@/data/VoluntariosContext";
 import { OnlineProvider } from "@/lib/online";
 import { googleAuthEnabled, loadMember, NOT_ALLOWED_MESSAGE, signInWithGoogle, signOutGoogle, takeAuthErrorFromUrl } from "@/lib/googleAuth";
 import { supabase } from "@/lib/supabase";
+import { esquecerAcervo } from "@/data/acervo";
 import { C, FONT_DISPLAY } from "@/lib/theme";
 import { Dashboard } from "@/modules/Dashboard";
 import { Financeiro } from "@/modules/Financeiro";
@@ -158,6 +159,7 @@ export default function App() {
     };
     supabase.auth.getSession().then(({ data }) => apply(data.session));
     const { data: listener } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === "SIGNED_OUT") esquecerAcervo(); // no photo of the Acervo stays on the device
       // run outside the auth callback, as Supabase recommends for follow-up queries
       if (event === "SIGNED_IN" || event === "SIGNED_OUT") setTimeout(() => apply(session), 0);
     });
@@ -246,6 +248,7 @@ export default function App() {
 
   const handleLogout = () => {
     if (googleAuthEnabled) signOutGoogle();
+    esquecerAcervo();
     clearUserSession();
     setShowProfile(false);
     setAccessNotice("");

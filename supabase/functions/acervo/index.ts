@@ -27,6 +27,7 @@ const CORS = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
   "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
   "Access-Control-Expose-Headers": "content-disposition",
+  "Access-Control-Max-Age": "86400", // o navegador não repete a pergunta de permissão a cada pedido
 };
 
 class Falha extends Error {
@@ -118,11 +119,15 @@ function idDoLink(link: string): string {
   throw new Falha("Não reconheci esse link. Copie o link da pasta no Drive (Compartilhar > Copiar link).");
 }
 
+let raizCache: { id: string; nome: string; vence: number } | null = null;
+
 async function raiz(): Promise<{ id: string; nome: string }> {
+  if (raizCache && raizCache.vence > Date.now()) return raizCache;
   const conexao = await lerConexao();
   if (!conexao?.refresh_token) throw new Falha("O Drive da AEF ainda não foi conectado.", 409);
   if (!conexao.pasta_raiz_id) throw new Falha("Falta escolher a pasta principal do acervo.", 409);
-  return { id: conexao.pasta_raiz_id, nome: conexao.pasta_raiz_nome || "Acervo" };
+  raizCache = { id: conexao.pasta_raiz_id, nome: conexao.pasta_raiz_nome || "Acervo", vence: Date.now() + 30_000 };
+  return raizCache;
 }
 
 // Árvore de pastas do acervo: a pasta principal e todas as subpastas dela, em qualquer nível.
@@ -133,6 +138,15 @@ let arvoreCache: { raizId: string; pastas: Map<string, Pasta>; vence: number } |
 async function arvore(forcar = false): Promise<Map<string, Pasta>> {
   const r = await raiz();
   if (!forcar && arvoreCache && arvoreCache.raizId === r.id && arvoreCache.vence > Date.now()) return arvoreCache.pastas;
+  if (!forcar) {
+    // o índice guardado no banco já tem a árvore: evita reler o Drive inteiro
+    const guardado = await lerIndice(r.id);
+    if (guardado && Date.now() - guardado.em < 3600_000) {
+      const doIndice = new Map(guardado.pastas.map(p => [p.id, { id: p.id, nome: p.nome, paiId: p.paiId, criadoEm: p.criadoEm }]));
+      arvoreCache = { raizId: r.id, pastas: doIndice, vence: Date.now() + 120_000 };
+      return doIndice;
+    }
+  }
   const pastas = new Map<string, Pasta>();
   pastas.set(r.id, { id: r.id, nome: r.nome, paiId: null, criadoEm: "" });
   let nivel = [r.id];
@@ -158,6 +172,243 @@ async function arvore(forcar = false): Promise<Map<string, Pasta>> {
   }
   arvoreCache = { raizId: r.id, pastas, vence: Date.now() + 120_000 };
   return pastas;
+}
+
+// ── Índice do acervo ─────────────────────────────────────────────────────────
+// Por pasta: quantas fotos e vídeos, de que dia são e qual a capa. Fica no banco (SQL 046) para a lista
+// abrir na hora; o Hub pede para atualizar por trás quando está velho.
+type PastaIndice = Pasta & { fotos: number; videos: number; data: string | null; capaId: string | null };
+type Indice = { raizId: string; em: number; pastas: PastaIndice[] };
+const INDICE_VELHO = 10 * 60_000;
+
+async function lerIndice(raizId: string): Promise<Indice | null> {
+  const { data } = await db.from("acervo_cache").select("dados").eq("chave", "indice").maybeSingle();
+  const indice = data?.dados as Indice | undefined;
+  return indice?.raizId === raizId ? indice : null;
+}
+
+const MESES = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
+const semAcento = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+
+// Um dia de verdade, entre 2014 e amanhã (câmera com relógio errado não conta).
+function diaValido(ano: number, mes: number, dia: number): string | null {
+  const d = new Date(Date.UTC(ano, mes - 1, dia));
+  if (d.getUTCFullYear() !== ano || d.getUTCMonth() !== mes - 1 || d.getUTCDate() !== dia) return null;
+  if (ano < 2014 || d.getTime() > Date.now() + 86400_000) return null;
+  return d.toISOString().slice(0, 10);
+}
+
+// "Ceia 20.12.2025", "2025-12-20", "IMG-20251220-WA0001", "WhatsApp Image 2025-12-20 at…"
+function diaNoTexto(texto: string): string | null {
+  let m = texto.match(/(?<!\d)(20\d{2})[-_. ]?(0[1-9]|1[0-2])[-_. ]?(0[1-9]|[12]\d|3[01])(?!\d)/);
+  if (m) { const dia = diaValido(+m[1], +m[2], +m[3]); if (dia) return dia; }
+  m = texto.match(/(?<!\d)(\d{1,2})[-_./ ](\d{1,2})[-_./ ](20\d{2}|\d{2})(?!\d)/);
+  return m ? diaValido(+m[3] < 100 ? 2000 + +m[3] : +m[3], +m[2], +m[1]) : null;
+}
+
+// "Ceia dezembro 2025" ou só "Ceia 2025" (o ano precisa estar inteiro).
+function mesOuAnoNoTexto(texto: string): { ano: number; mes: number | null } | null {
+  const limpo = semAcento(texto);
+  const ano = Number(limpo.match(/(?<!\d)(20[12]\d)(?!\d)/)?.[1]);
+  if (!ano || ano < 2014 || ano > new Date().getUTCFullYear() + 1) return null;
+  const mes = MESES.findIndex(m => new RegExp(`(?<![a-z])${m}(?![a-z])`).test(limpo.replace(/(janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro)/g, x => x.slice(0, 3))));
+  return { ano, mes: mes >= 0 ? mes + 1 : null };
+}
+
+// O dia em que a foto foi tirada: o da câmera ou o do nome do arquivo. Null quando não dá para saber.
+function diaDoArquivo(f: Record<string, any>): string | null {
+  const m = String(f.imageMediaMetadata?.time || "").match(/^(\d{4})[:-](\d{2})[:-](\d{2})/);
+  return (m && diaValido(+m[1], +m[2], +m[3])) || diaNoTexto(String(f.name || ""));
+}
+
+async function montarIndice(): Promise<Indice> {
+  const pastas = await arvore(true);
+  const r = await raiz();
+  const conta = new Map([...pastas.keys()].map(id => [id, { fotos: 0, videos: 0, dias: [] as string[], capaId: null as string | null, nota: "" }]));
+  const ids = [...pastas.keys()];
+  const grupos: string[][] = [];
+  for (let i = 0; i < ids.length; i += 40) grupos.push(ids.slice(i, i + 40));
+  const lerGrupo = async (grupo: string[]) => {
+    const filtro = grupo.map(id => `'${id}' in parents`).join(" or ");
+    let pageToken = "";
+    do {
+      const dados = await driveJson(`/files?q=${q(`(${filtro}) and ${MEDIA_QUERY} and trashed=false`)}&fields=nextPageToken,files(id,name,mimeType,createdTime,parents,imageMediaMetadata(width,height,rotation,time))&pageSize=1000${pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : ""}`);
+      for (const f of dados.files || []) {
+        const c = conta.get((f.parents || []).find((p: string) => conta.has(p)) || "");
+        if (!c) continue;
+        const foto = String(f.mimeType).startsWith("image/");
+        if (foto) c.fotos += 1; else c.videos += 1;
+        const dia = diaDoArquivo(f);
+        if (dia) c.dias.push(dia);
+        // capa: foto antes de vídeo, deitada antes de em pé, e a mais recente
+        const info = f.imageMediaMetadata || {};
+        const deitada = (info.width > info.height) !== ((info.rotation || 0) % 2 === 1);
+        const nota = `${foto ? 1 : 0}${foto && deitada ? 1 : 0}${dia || "0000-00-00"}${f.createdTime}`;
+        if (nota > c.nota) { c.nota = nota; c.capaId = f.id; }
+      }
+      pageToken = dados.nextPageToken || "";
+    } while (pageToken);
+  };
+  for (let i = 0; i < grupos.length; i += 8) await Promise.all(grupos.slice(i, i + 8).map(lerGrupo));
+  const indice: Indice = {
+    raizId: r.id,
+    em: Date.now(),
+    pastas: [...pastas.values()].map(p => {
+      const c = conta.get(p.id)!;
+      const dias = c.dias.sort(); // o dia do meio: uma ou outra foto com data errada não atrapalha
+      return { ...p, fotos: c.fotos, videos: c.videos, data: dias[Math.floor(dias.length / 2)] || null, capaId: c.capaId };
+    }),
+  };
+  const { error } = await db.from("acervo_cache").upsert({ chave: "indice", dados: indice, atualizado_em: new Date().toISOString() });
+  if (error) console.error("Índice não guardado (rode o 046_acervo_rapido.sql):", error.message);
+  return indice;
+}
+
+type Arrumacao = { pasta_id: string; nome: string | null; capa_id: string | null; data: string | null; tipo: string | null; oculta: boolean };
+
+async function lerArrumacao(): Promise<Map<string, Arrumacao>> {
+  const { data } = await db.from("acervo_pastas").select("pasta_id, nome, capa_id, data, tipo, oculta");
+  return new Map(((data || []) as Arrumacao[]).map(a => [a.pasta_id, a]));
+}
+
+// A pasta está escondida, ou está dentro de uma escondida?
+function escondida(pastas: Map<string, Pasta>, arrumacao: Map<string, Arrumacao>, id: string) {
+  for (let atual = pastas.get(id); atual; atual = atual.paiId ? pastas.get(atual.paiId) : undefined) if (arrumacao.get(atual.id)?.oculta) return true;
+  return false;
+}
+
+// Todas as pastas de uma vez, com a arrumação do Hub por cima. A tela monta álbuns, anos e caminhos a partir daqui.
+async function pastasDoAcervo(membro: Membro, atualizar: boolean) {
+  const r = await raiz();
+  const [guardado, arrumacao] = await Promise.all([lerIndice(r.id), lerArrumacao()]);
+  const recente = guardado && Date.now() - guardado.em < 5_000;
+  const indice = !guardado || (atualizar && !recente) ? await montarIndice() : guardado;
+  const mapa = new Map(indice.pastas.map(p => [p.id, p as Pasta]));
+  const cuida = cuidaDoAcervo(membro);
+  return {
+    raizId: r.id,
+    velho: Date.now() - indice.em > INDICE_VELHO,
+    podeArrumar: cuida,
+    pastas: indice.pastas.filter(p => cuida || !escondida(mapa, arrumacao, p.id)).map(p => {
+      const a = arrumacao.get(p.id);
+      const noNome = diaNoTexto(p.nome);
+      const mesAno = mesOuAnoNoTexto(p.nome);
+      // o nome da pasta manda; as fotos completam o dia quando concordam com o nome
+      const concorda = !mesAno || (p.data?.startsWith(String(mesAno.ano)) && (!mesAno.mes || Number(p.data.slice(5, 7)) === mesAno.mes));
+      const dataAuto = noNome || (concorda ? p.data : mesAno?.mes ? `${mesAno.ano}-${String(mesAno.mes).padStart(2, "0")}` : null);
+      return {
+        id: p.id, paiId: p.paiId, criadoEm: p.criadoEm, fotos: p.fotos, videos: p.videos,
+        nomeDrive: p.nome, nome: a?.nome || p.nome,
+        dataAuto, data: a?.data || dataAuto, ano: a?.data ? null : mesAno?.ano || null,
+        capaAuto: p.capaId, capaId: a?.capa_id || p.capaId,
+        tipo: a?.tipo || null, oculta: !!a?.oculta,
+      };
+    }),
+  };
+}
+
+const TIPOS = ["Ceia de Natal", "Café de Rua", "Sopão da Noite", "Saúde", "Jurídico", "Orfanato", "Lar de Idosos", "Autismo", "Arrecadação", "Educacional", "Outro"];
+
+// Arruma uma pasta só no Hub. Campo vazio volta a ser o do Drive.
+async function editarPasta(membro: Membro, id: string, mudancas: Record<string, unknown>) {
+  if (!cuidaDoAcervo(membro)) throw new Falha("Só o Marketing arruma o acervo.", 403);
+  const { pasta } = await conferirPasta(String(id || ""));
+  if (!pasta.paiId) throw new Falha("A pasta principal não muda por aqui.");
+  const novo: Record<string, unknown> = {};
+  if ("nome" in mudancas) {
+    const nome = String(mudancas.nome || "").trim();
+    if (nome && (nome.length < 2 || nome.length > 120)) throw new Falha("O nome precisa ter de 2 a 120 letras.");
+    novo.nome = nome && nome !== pasta.nome ? nome : null;
+  }
+  if ("data" in mudancas) {
+    const texto = String(mudancas.data || "");
+    const m = texto.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    const dia = m && diaValido(+m[1], +m[2], +m[3]);
+    if (texto && !dia) throw new Falha("Confira a data: ela não pode ser antes de 2014 nem no futuro.");
+    novo.data = dia || null;
+  }
+  if ("tipo" in mudancas) {
+    if (mudancas.tipo && !TIPOS.includes(String(mudancas.tipo))) throw new Falha("Tipo de ação desconhecido.");
+    novo.tipo = mudancas.tipo || null;
+  }
+  if ("oculta" in mudancas) novo.oculta = mudancas.oculta === true;
+  if ("capaId" in mudancas) {
+    if (mudancas.capaId) await conferirArquivo(String(mudancas.capaId));
+    novo.capa_id = mudancas.capaId || null;
+  }
+  if (!Object.keys(novo).length) throw new Falha("Nada para mudar.");
+  const { error } = await db.from("acervo_pastas").upsert({ pasta_id: pasta.id, ...novo, mudou_em: new Date().toISOString(), mudou_por: membro.email });
+  if (error) { console.error(error); throw new Falha("Não foi possível salvar. O banco pode estar desatualizado: rode o 046_acervo_rapido.sql.", 500); }
+  return { ok: true };
+}
+
+// ── Miniaturas em lote ───────────────────────────────────────────────────────
+// O endereço da miniatura no Google vai para a tela cifrado, junto com a lista já conferida. Na volta, a função
+// não precisa perguntar de novo ao Drive de quem é a foto. Vale duas horas; depois disso, confere tudo outra vez.
+let chaveMini: Promise<CryptoKey> | null = null;
+const lerChave = () => (chaveMini ||= crypto.subtle.digest("SHA-256", new TextEncoder().encode(`acervo-miniatura:${SERVICE_KEY}`))
+  .then(k => crypto.subtle.importKey("raw", k, "AES-GCM", false, ["encrypt", "decrypt"])));
+
+async function selar(id: string, link: string | undefined): Promise<string | null> {
+  if (!link) return null;
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const cifra = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, await lerChave(), new TextEncoder().encode(JSON.stringify([id, link, Date.now() + 7200_000]))));
+  return btoa(String.fromCharCode(...iv, ...cifra));
+}
+
+async function abrirSelo(id: string, selo: unknown): Promise<string | null> {
+  if (typeof selo !== "string" || !selo) return null;
+  try {
+    const bytes = Uint8Array.from(atob(selo), c => c.charCodeAt(0));
+    const claro = await crypto.subtle.decrypt({ name: "AES-GCM", iv: bytes.slice(0, 12) }, await lerChave(), bytes.slice(12));
+    const [dono, link, vence] = JSON.parse(new TextDecoder().decode(claro));
+    return dono === id && vence > Date.now() ? link : null;
+  } catch { return null; }
+}
+
+const noTamanho = (link: string, lado: number) => link.replace(/=s\d+(-[a-z]+)?$/, `=s${lado}`);
+
+async function bytesDaMiniatura(id: string, selo: unknown, lado: number): Promise<Uint8Array> {
+  const buscarEm = async (link: string) => {
+    const resposta = await drive(noTamanho(link, lado));
+    if (resposta.ok) return new Uint8Array(await resposta.arrayBuffer());
+    await resposta.body?.cancel();
+    return null;
+  };
+  const direto = await abrirSelo(id, selo);
+  if (direto) { const bytes = await buscarEm(direto); if (bytes) return bytes; }
+  const arquivo = await conferirArquivo(id);
+  if (arquivo.thumbnailLink) { const bytes = await buscarEm(String(arquivo.thumbnailLink)); if (bytes) return bytes; }
+  // sem miniatura no Google (foto recém-enviada): manda o arquivo, se for leve
+  if (String(arquivo.mimeType).startsWith("image/") && Number(arquivo.size) < 3_000_000) {
+    const resposta = await drive(`/files/${arquivo.id}?alt=media`);
+    if (resposta.ok) return new Uint8Array(await resposta.arrayBuffer());
+    await resposta.body?.cancel();
+  }
+  return new Uint8Array();
+}
+
+// Várias miniaturas numa resposta só, na ordem em que ficam prontas.
+// Cada uma: posição no pedido (4 bytes), tamanho (4 bytes) e a imagem. Tamanho zero = sem prévia.
+function miniaturas(itens: unknown, tamanho: number) {
+  if (!Array.isArray(itens) || !itens.length || itens.length > 24) throw new Falha("Pedido de miniaturas inválido.");
+  const lado = Math.min(2000, Math.max(120, Number(tamanho) || 400));
+  const corpo = new ReadableStream<Uint8Array>({
+    async start(saida) {
+      await Promise.all(itens.map(async (item, i) => {
+        const bytes = await bytesDaMiniatura(String(item?.id || ""), item?.m, lado).catch(() => new Uint8Array());
+        const cabeca = new Uint8Array(8);
+        new DataView(cabeca.buffer).setUint32(0, i);
+        new DataView(cabeca.buffer).setUint32(4, bytes.length);
+        const quadro = new Uint8Array(8 + bytes.length);
+        quadro.set(cabeca);
+        quadro.set(bytes, 8);
+        try { saida.enqueue(quadro); } catch { /* a tela fechou */ }
+      }));
+      try { saida.close(); } catch { /* a tela fechou */ }
+    },
+  });
+  return new Response(corpo, { headers: { ...CORS, "Content-Type": "application/octet-stream", "Cache-Control": "no-store" } });
 }
 
 const raizDe = (pastas: Map<string, Pasta>) => [...pastas.values()].find(p => !p.paiId)!.id;
@@ -242,12 +493,16 @@ function formatarArquivo(f: Record<string, any>) {
     mime: f.mimeType,
     tamanho: f.size ? Number(f.size) : null,
     criadoEm: f.imageMediaMetadata?.time || f.createdTime,
+    dia: diaDoArquivo(f),
     largura: f.imageMediaMetadata?.width || null,
     altura: f.imageMediaMetadata?.height || null,
     link: f.webViewLink,
     temMiniatura: !!f.thumbnailLink,
   };
 }
+
+const comSelo = (lista: Record<string, any>[]) =>
+  Promise.all(lista.map(async f => ({ ...formatarArquivo(f), m: await selar(f.id, f.thumbnailLink) })));
 
 const CAMPOS_ARQUIVO = "id,name,mimeType,size,createdTime,imageMediaMetadata(width,height,time),thumbnailLink,webViewLink";
 
@@ -293,6 +548,7 @@ async function desconectar(membro: Membro) {
   await db.from("acervo_drive").update({ refresh_token: null, conta_email: null, conectado_em: null, conectado_por: null }).eq("id", 1);
   tokenCache = null;
   arvoreCache = null;
+  raizCache = null;
   return { ok: true };
 }
 
@@ -308,6 +564,7 @@ async function definirRaiz(membro: Membro, link: string) {
   if (pasta.mimeType !== FOLDER || pasta.trashed) throw new Falha("Esse link não é de uma pasta.");
   await db.from("acervo_drive").update({ pasta_raiz_id: pasta.id, pasta_raiz_nome: pasta.name }).eq("id", 1);
   arvoreCache = null;
+  raizCache = null;
   return { raiz: { id: pasta.id, nome: pasta.name } };
 }
 
@@ -317,11 +574,11 @@ async function albuns() {
 }
 
 // Conteúdo de uma pasta: fotos e vídeos (em páginas) e, na primeira página, as subpastas com foto e o caminho.
-async function arquivos(albumId: string, pageToken?: string) {
+async function arquivos(albumId: string, pageToken?: string, soArquivos = false) {
   const { pasta, pastas } = await conferirPasta(albumId);
-  const dados = await driveJson(`/files?q=${q(`'${pasta.id}' in parents and ${MEDIA_QUERY} and trashed=false`)}&fields=nextPageToken,files(${CAMPOS_ARQUIVO})&orderBy=createdTime desc&pageSize=120${pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : ""}`);
-  const resposta: Record<string, unknown> = { arquivos: (dados.files || []).map(formatarArquivo), proxima: dados.nextPageToken || null };
-  if (!pageToken) {
+  const dados = await driveJson(`/files?q=${q(`'${pasta.id}' in parents and ${MEDIA_QUERY} and trashed=false`)}&fields=nextPageToken,files(${CAMPOS_ARQUIVO})&orderBy=createdTime desc&pageSize=${soArquivos ? 300 : 120}${pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : ""}`);
+  const resposta: Record<string, unknown> = { arquivos: await comSelo(dados.files || []), proxima: dados.nextPageToken || null };
+  if (!pageToken && !soArquivos) { // versões antigas do Hub ainda abertas em algum celular
     resposta.subpastas = await comResumo(pastas, filhas(pastas, pasta.id));
     resposta.caminho = caminhoAte(pastas, pasta.id);
   }
@@ -331,8 +588,8 @@ async function arquivos(albumId: string, pageToken?: string) {
 async function buscar(termo: string) {
   const texto = (termo || "").trim();
   if (texto.length < 2) return { arquivos: [] };
-  const pastas = await arvore();
-  const ids = [...pastas.keys()];
+  const [pastas, arrumacao] = await Promise.all([arvore(), lerArrumacao()]);
+  const ids = [...pastas.keys()].filter(id => !escondida(pastas, arrumacao, id));
   const resultados: Record<string, any>[] = [];
   // o Drive aceita consultas de tamanho limitado: busca em grupos de 40 pastas, 8 grupos por vez
   for (let i = 0; i < ids.length && resultados.length < 100; i += 320) {
@@ -347,9 +604,9 @@ async function buscar(termo: string) {
   }
   const pastaDe = (pais: string[] = []) => pastas.get(pais.find(p => pastas.has(p)) || "") || null;
   return {
-    arquivos: resultados.slice(0, 100).map(f => {
-      const pasta = pastaDe(f.parents);
-      return { ...formatarArquivo(f), album: pasta?.paiId ? pasta.nome : null, albumId: pasta?.id || raizDe(pastas) };
+    arquivos: (await comSelo(resultados.slice(0, 100))).map((arquivo, i) => {
+      const pasta = pastaDe(resultados[i].parents);
+      return { ...arquivo, album: pasta?.paiId ? arrumacao.get(pasta.id)?.nome || pasta.nome : null, albumId: pasta?.id || raizDe(pastas) };
     }),
   };
 }
@@ -523,6 +780,7 @@ async function callback(url: URL) {
   if (error) return voltar("erro");
   tokenCache = { token: dados.access_token, vence: Date.now() + (dados.expires_in || 3600) * 1000 };
   arvoreCache = null;
+  raizCache = null;
   return voltar("conectado");
 }
 
@@ -552,7 +810,10 @@ Deno.serve(async (req) => {
       case "desconectar": return json(await desconectar(membro));
       case "definir_raiz": return json(await definirRaiz(membro, corpo.link));
       case "albuns": return json(await albuns());
-      case "arquivos": return json(await arquivos(corpo.albumId, corpo.proxima));
+      case "arquivos": return json(await arquivos(corpo.albumId, corpo.proxima, corpo.soArquivos === true));
+      case "pastas": return json(await pastasDoAcervo(membro, corpo.atualizar === true));
+      case "editar_pasta": return json(await editarPasta(membro, corpo.pastaId, corpo.mudancas || {}));
+      case "miniaturas": return miniaturas(corpo.itens, corpo.s);
       case "buscar": return json(await buscar(corpo.termo));
       case "importar": return json(await importar(membro, corpo.link, corpo.nomeAlbum, corpo.albumId));
       case "salvar_protegida": return json(await salvarProtegida(membro, corpo.albumId, corpo.nome, corpo.imagem));

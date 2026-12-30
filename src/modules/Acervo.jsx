@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Icon } from "@/components/Icon";
+import { MiniaturaAcervo } from "@/components/MiniaturaAcervo";
 import {
-  MENSAGEM_RETORNO, acervoDemo, baixarOriginal, buscarNoAcervo, conectarDrive, definirPastaPrincipal,
-  desconectarDrive, importarPasta, listarAlbuns, listarArquivos, retornoDoGoogle, statusAcervo, urlDaImagem,
+  MENSAGEM_RETORNO, abrirAcervo, acervoDemo, arrumarPasta, atualizarAcervo, baixarOriginal, buscarNoAcervo, conectarDrive,
+  definirPastaPrincipal, desconectarDrive, esquecerAcervo, importarPasta, listarArquivos, retornoDoGoogle, statusAcervo, urlDaImagem,
 } from "@/data/acervo";
+import { TIPOS_ACERVO, porDia, semAcento } from "@/lib/acervoPastas";
 
 const dataCurta = valor => {
   if (!valor) return "";
@@ -11,57 +13,100 @@ const dataCurta = valor => {
   return Number.isNaN(data.getTime()) ? "" : data.toLocaleDateString("pt-BR", { day: "2-digit", month: "short", year: "numeric" });
 };
 
-// Miniatura que só baixa quando aparece na tela.
-function Miniatura({ id, tamanho = 480, alt = "", className }) {
-  const ref = useRef(null);
-  const [url, setUrl] = useState("");
-  const [falhou, setFalhou] = useState(false);
-  useEffect(() => {
-    if (!id) return undefined;
-    let vivo = true;
-    const carregar = () => urlDaImagem(id, tamanho).then(u => { if (vivo) setUrl(u); }).catch(() => { if (vivo) setFalhou(true); });
-    const alvo = ref.current;
-    if (!alvo || typeof IntersectionObserver === "undefined") { carregar(); return () => { vivo = false; }; }
-    const observador = new IntersectionObserver(entradas => {
-      if (entradas.some(e => e.isIntersecting)) { observador.disconnect(); carregar(); }
-    }, { rootMargin: "300px" });
-    observador.observe(alvo);
-    return () => { vivo = false; observador.disconnect(); };
-  }, [id, tamanho]);
-  return (
-    <span ref={ref} className={`aef-acv__img ${className || ""}`} data-state={url ? "ok" : falhou ? "erro" : "carregando"}>
-      {url ? <img src={url} alt={alt} loading="lazy" /> : <span aria-hidden="true"><Icon name={falhou ? "x" : "camera"} size={18} /></span>}
-    </span>
-  );
-}
+// "20 de dez. de 2026", "dez. de 2026" ou só "2026", conforme o que se sabe
+const dataDoAlbum = p => {
+  if (!p.data) return p.ano ? String(p.ano) : "";
+  const [ano, mes, dia] = p.data.split("-").map(Number);
+  return new Date(ano, mes - 1, dia || 1).toLocaleDateString("pt-BR", dia ? { day: "numeric", month: "short", year: "numeric" } : { month: "short", year: "numeric" });
+};
+const tituloDoDia = dia => {
+  if (!dia) return "Sem data na foto";
+  const [ano, mes, d] = dia.split("-").map(Number);
+  const texto = new Date(ano, mes - 1, d || 1).toLocaleDateString("pt-BR", d ? { weekday: "long", day: "numeric", month: "long", year: "numeric" } : { month: "long", year: "numeric" });
+  return texto[0].toUpperCase() + texto.slice(1);
+};
 
+const Miniatura = props => <MiniaturaAcervo {...props} className="aef-acv__img" />;
 const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
+const quantos = p => [p.fotos ? plural(p.fotos, "foto", "fotos") : "", p.videos ? plural(p.videos, "vídeo", "vídeos") : ""].filter(Boolean).join(", ");
 
-// Cartão de um álbum ou subpasta, com a foto mais recente de dentro como capa.
-function CartaoPasta({ pasta, onAbrir }) {
-  const detalhes = [
-    dataCurta(pasta.criadoEm),
-    pasta.subpastas ? plural(pasta.subpastas, "pasta", "pastas") : "",
-  ].filter(Boolean).join(" · ");
+function CartaoPasta({ pasta, onAbrir, comLugar }) {
   return (
-    <button type="button" className="aef-acv__album" onClick={() => onAbrir(pasta)}>
-      {pasta.capaId ? <Miniatura id={pasta.capaId} tamanho={480} alt="" /> : (
-        <span className="aef-acv__img" data-state="vazio"><Icon name="camera" size={18} /></span>
-      )}
+    <button type="button" id={`acv-p-${pasta.id}`} className="aef-acv__album" data-oculta={pasta.oculta || undefined} onClick={() => onAbrir(pasta)}>
+      <Miniatura id={pasta.capaId} alt="" />
       <span className="aef-acv__album-txt">
         <span className="aef-acv__album-titulo">{pasta.nome}</span>
-        {detalhes && <span className="aef-acv__album-data">{detalhes}</span>}
+        <span className="aef-acv__album-data">{[dataDoAlbum(pasta), quantos(pasta)].filter(Boolean).join(" · ")}</span>
+        {comLugar && pasta.dentroDe && <span className="aef-acv__album-data">em {pasta.dentroDe}</span>}
+        {pasta.oculta && <span className="aef-acv__album-data">Escondida</span>}
       </span>
     </button>
   );
 }
 
+const GradePastas = ({ lista, onAbrir, comLugar }) => (
+  <ul className="aef-acv__albuns">{lista.map(p => <li key={p.id}><CartaoPasta pasta={p} onAbrir={onAbrir} comLugar={comLugar} /></li>)}</ul>
+);
+
+// Arrumar uma pasta: vale só no Hub, o Drive continua igual.
+function Arrumar({ pasta, onSalvar, onFechar }) {
+  const [nome, setNome] = useState(pasta.nome);
+  const [data, setData] = useState(pasta.data?.length === 10 && pasta.dataCerta ? pasta.data : "");
+  const [tipo, setTipo] = useState(pasta.tipo);
+  const [oculta, setOculta] = useState(pasta.ocultaPropria);
+  const [salvando, setSalvando] = useState(false);
+  const [erro, setErro] = useState("");
+  const dataInicial = useRef(data);
+  const salvar = async e => {
+    e.preventDefault();
+    const mudancas = {};
+    if (nome.trim() !== pasta.nome) mudancas.nome = nome.trim();
+    if (data !== dataInicial.current) mudancas.data = data;
+    if (tipo !== pasta.tipo) mudancas.tipo = tipo;
+    if (oculta !== pasta.ocultaPropria) mudancas.oculta = oculta;
+    if (!Object.keys(mudancas).length) { onFechar(); return; }
+    setSalvando(true); setErro("");
+    try { await onSalvar(mudancas); } catch (e2) { setErro(e2.message); setSalvando(false); }
+  };
+  return (
+    <form className="aef-mkt__panel aef-mkt__panel--pad aef-acv__importar" onSubmit={salvar}>
+      <div>
+        <h3 className="aef-mkt__h3">Arrumar este álbum</h3>
+        <p className="aef-mkt__hint">Muda só aqui no Hub, para todo mundo. No Drive a pasta continua igual. Para trocar a capa, abra uma foto e toque em "Usar como capa".</p>
+      </div>
+      <div className="aef-mkt__field">
+        <label htmlFor="acv-ed-nome" className="aef-mkt__label">Nome</label>
+        <input id="acv-ed-nome" className="aef-mkt__input" value={nome} maxLength={120} onChange={e => setNome(e.target.value)} />
+        {pasta.nomeDrive !== nome.trim() && <p className="aef-mkt__hint">No Drive: {pasta.nomeDrive}. Deixe vazio para voltar a esse nome.</p>}
+      </div>
+      <div className="aef-acv__filtros">
+        <div className="aef-mkt__field">
+          <label htmlFor="acv-ed-data" className="aef-mkt__label">Dia da ação</label>
+          <input id="acv-ed-data" type="date" min="2014-01-01" className="aef-mkt__input" value={data} onChange={e => setData(e.target.value)} />
+        </div>
+        <div className="aef-mkt__field">
+          <label htmlFor="acv-ed-tipo" className="aef-mkt__label">Tipo de ação</label>
+          <select id="acv-ed-tipo" className="aef-mkt__select" value={tipo} onChange={e => setTipo(e.target.value)}>{TIPOS_ACERVO.map(t => <option key={t}>{t}</option>)}</select>
+        </div>
+      </div>
+      <label className="aef-acv__marcar"><input type="checkbox" checked={oculta} onChange={e => setOculta(e.target.checked)} /> <span>Esconder do Acervo<small>Serve para arrumar a lista. Quem cuida do Marketing ainda vê.</small></span></label>
+      {erro && <p className="aef-mkt__error" role="alert">{erro}</p>}
+      <div className="aef-acv__linha">
+        <button type="button" className="aef-mkt__btn aef-mkt__btn--outline" onClick={onFechar} disabled={salvando}>Cancelar</button>
+        <button type="submit" className="aef-mkt__btn aef-mkt__btn--primary" disabled={salvando}>{salvando ? "Salvando…" : "Salvar"}</button>
+      </div>
+    </form>
+  );
+}
+
 // Foto em tela cheia, com anterior/próxima, baixar, abrir no Drive e proteger.
-function Visor({ lista, indice, onIndice, onFechar, onProteger, albumNome }) {
+function Visor({ lista, indice, onIndice, onFechar, onProteger, onCapa, albumNome }) {
   const arquivo = lista[indice];
   const [url, setUrl] = useState("");
   const [baixando, setBaixando] = useState(false);
   const [erro, setErro] = useState("");
+  const [previa, setPrevia] = useState("");
+  const [capa, setCapa] = useState("");
   const toque = useRef(null);
   const fecharRef = useRef(null);
 
@@ -70,6 +115,9 @@ function Visor({ lista, indice, onIndice, onFechar, onProteger, albumNome }) {
     let vivo = true;
     setUrl("");
     setErro("");
+    setCapa("");
+    setPrevia("");
+    urlDaImagem(arquivo.id, 400).then(u => { if (vivo) setPrevia(u); }).catch(() => {}); // já está no aparelho: aparece na hora
     urlDaImagem(arquivo.id, 1600).then(u => { if (vivo) setUrl(u); }).catch(e => { if (vivo) setErro(e.message); });
     // já deixa a próxima pronta
     if (lista[indice + 1]) urlDaImagem(lista[indice + 1].id, 1600).catch(() => {});
@@ -117,14 +165,21 @@ function Visor({ lista, indice, onIndice, onFechar, onProteger, albumNome }) {
 
       <div className="aef-acv__visor-palco">
         {indice > 0 && <button type="button" className="aef-acv__visor-nav" data-lado="esq" onClick={() => onIndice(indice - 1)} aria-label="Foto anterior"><span className="aef-mkt__flip"><Icon name="chevronRight" size={22} /></span></button>}
-        {url ? <img src={url} alt={arquivo.nome} /> : erro ? <p className="aef-acv__visor-erro">{erro}</p> : <span className="aef-mkt__spinner" aria-label="Carregando" />}
+        {url || previa ? <img src={url || previa} alt={arquivo.nome} data-previa={!url || undefined} /> : erro ? <p className="aef-acv__visor-erro">{erro}</p> : <span className="aef-mkt__spinner" aria-label="Carregando" />}
         {indice < lista.length - 1 && <button type="button" className="aef-acv__visor-nav" data-lado="dir" onClick={() => onIndice(indice + 1)} aria-label="Próxima foto"><Icon name="chevronRight" size={22} /></button>}
       </div>
 
+      {erro && (url || previa) && <p className="aef-acv__visor-aviso" role="alert">{erro}</p>}
       {arquivo.tipo === "video" && <p className="aef-acv__visor-aviso">Vídeo: abra no Drive para assistir.</p>}
       <div className="aef-acv__visor-acoes">
         <button type="button" className="aef-acv__visor-acao" onClick={baixar} disabled={baixando}><Icon name="download" size={16} /> {baixando ? "Baixando…" : "Baixar original"}</button>
         {arquivo.link && <a className="aef-acv__visor-acao" href={arquivo.link} target="_blank" rel="noopener noreferrer"><Icon name="link" size={16} /> Abrir no Drive</a>}
+        {arquivo.tipo === "foto" && onCapa && (
+          <button type="button" className="aef-acv__visor-acao" disabled={!!capa} onClick={async () => {
+            setCapa("Salvando…"); setErro("");
+            try { await onCapa(arquivo); setCapa("Capa trocada"); } catch (e) { setCapa(""); setErro(e.message); }
+          }}><Icon name="star" size={16} /> {capa || "Usar como capa"}</button>
+        )}
         {arquivo.tipo === "foto" && onProteger && (
           <button type="button" className="aef-acv__visor-acao" data-destaque="true" disabled={!url} onClick={() => onProteger(arquivo, url)}><Icon name="shield" size={16} /> Proteger</button>
         )}
@@ -217,12 +272,18 @@ export function Acervo({ onProteger }) {
   const [status, setStatus] = useState(null);
   const [erro, setErro] = useState("");
   const [aviso, setAviso] = useState("");
-  const [albuns, setAlbuns] = useState(null);
-  const [album, setAlbum] = useState(null);
+  const [acervo, setAcervo] = useState(null);
+  const [albumId, setAlbumId] = useState(null);
+  const [trilha, setTrilha] = useState([]); // por onde a pessoa veio, para o Voltar
   const [arquivos, setArquivos] = useState([]);
-  const [subpastas, setSubpastas] = useState([]);
-  const [caminho, setCaminho] = useState([]);
   const [proxima, setProxima] = useState(null);
+  const [visao, setVisao] = useState("acoes");
+  const [filtroTipo, setFiltroTipo] = useState("");
+  const [filtroAno, setFiltroAno] = useState("");
+  const [anosAbertos, setAnosAbertos] = useState({});
+  const [verOcultas, setVerOcultas] = useState(false);
+  const [arrumando, setArrumando] = useState(false);
+  const pedido = useRef(0);
   const [carregando, setCarregando] = useState(false);
   const [busca, setBusca] = useState("");
   const [resultados, setResultados] = useState(null);
@@ -246,67 +307,92 @@ export function Acervo({ onProteger }) {
 
   const pronto = status?.conectado && status?.raiz;
 
-  const carregarAlbuns = useCallback(async () => {
-    try { setAlbuns(await listarAlbuns()); } catch (e) { setErro(e.message); setAlbuns([]); }
-  }, []);
+  useEffect(() => {
+    if (!pronto) return undefined;
+    let vivo = true;
+    abrirAcervo(novo => { if (vivo) setAcervo(novo); }).then(a => { if (vivo) setAcervo(a); }).catch(e => { if (vivo) setErro(e.message); });
+    return () => { vivo = false; };
+  }, [pronto, status?.raiz?.id]);
 
-  useEffect(() => { if (pronto) carregarAlbuns(); }, [pronto, status?.raiz?.id, carregarAlbuns]);
+  const album = albumId ? acervo?.pasta(albumId) : null;
+  const caminho = album ? acervo.caminho(albumId) : [];
+  const albuns = (acervo?.albuns || []).filter(a => !a.oculta);
 
-  const abrirAlbum = async alvo => {
-    setAlbum(alvo);
+  const abrirAlbum = async (alvo, voltando = false) => {
+    if (!voltando && albumId) setTrilha(t => [...t, albumId]);
+    setAlbumId(alvo.id);
     setArquivos([]);
-    setSubpastas([]);
-    setCaminho(prev => {
-      const ate = prev.findIndex(p => p.id === alvo.id);
-      return ate >= 0 ? prev.slice(0, ate + 1) : [...prev, { id: alvo.id, nome: alvo.nome }];
-    });
     setProxima(null);
     setResultados(null);
     setBusca("");
     setVisor(null);
+    setArrumando(false);
     setErro("");
     setCarregando(true);
+    pedido.current += 1;
+    const meu = pedido.current;
+    setTimeout(() => topoAlbumRef.current?.scrollIntoView({ block: "start" }), 50);
     try {
       const r = await listarArquivos(alvo.id);
+      if (meu !== pedido.current) return; // a pessoa já abriu outra pasta
       setArquivos(r.arquivos);
       setProxima(r.proxima);
-      setSubpastas(r.subpastas || []);
-      if (r.caminho?.length) setCaminho(r.caminho);
-    } catch (e) { setErro(e.message); }
-    setCarregando(false);
-    setTimeout(() => topoAlbumRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
+    } catch (e) { if (meu === pedido.current) setErro(e.message); }
+    if (meu === pedido.current) setCarregando(false);
   };
 
   const carregarMais = async () => {
     setCarregando(true);
+    const meu = pedido.current;
     try {
-      const r = await listarArquivos(album.id, proxima);
+      const r = await listarArquivos(albumId, proxima);
+      if (meu !== pedido.current) return;
       setArquivos(prev => [...prev, ...r.arquivos]);
       setProxima(r.proxima);
-    } catch (e) { setErro(e.message); }
-    setCarregando(false);
+    } catch (e) { if (meu === pedido.current) setErro(e.message); }
+    if (meu === pedido.current) setCarregando(false);
   };
+
+  const arrumar = async (id, mudancas) => { const novo = await arrumarPasta(id, mudancas); setAcervo(novo); };
 
   // busca: com o álbum aberto filtra as fotos dele; fora dele, procura em todo o acervo
   useEffect(() => {
-    if (album || busca.trim().length < 2) { setResultados(null); return undefined; }
+    if (albumId || busca.trim().length < 2) { setResultados(null); return undefined; }
     let vivo = true;
     const espera = setTimeout(async () => {
       try { const r = await buscarNoAcervo(busca); if (vivo) setResultados(r.arquivos); } catch (e) { if (vivo) setErro(e.message); }
     }, 400);
     return () => { vivo = false; clearTimeout(espera); };
-  }, [busca, album]);
+  }, [busca, albumId]);
 
-  const termo = busca.trim().toLowerCase();
-  const albunsVisiveis = (albuns || []).filter(a => !termo || a.nome.toLowerCase().includes(termo));
-  const filtrar = lista => (album && termo ? lista.filter(f => f.nome.toLowerCase().includes(termo)) : lista);
-  const fotosDoAlbum = filtrar(arquivos);
-  const subpastasVisiveis = filtrar(subpastas);
+  const termo = semAcento(busca.trim());
+  const visiveis = lista => lista.filter(p => (verOcultas || !p.oculta) && (!termo || semAcento(`${p.nome} ${p.nomeDrive} ${p.dentroDe || ""}`).includes(termo)));
+  const filtrados = visiveis(acervo?.albuns || []).filter(a => (!filtroTipo || a.tipo === filtroTipo) && (!filtroAno || String(a.ano) === filtroAno));
+  const filtrando = !!(termo || filtroTipo || filtroAno);
+  const recentes = !filtrando && filtrados.length > 6 ? filtrados.slice(0, 4) : [];
+  const anos = [...filtrados.slice(recentes.length).reduce((m, a) => m.set(a.ano, [...(m.get(a.ano) || []), a]), new Map())];
+  const tiposQueExistem = TIPOS_ACERVO.filter(t => albuns.some(a => a.tipo === t));
+  const anosQueExistem = [...new Set(albuns.map(a => a.ano).filter(Boolean))];
+  const ocultas = (acervo?.albuns || []).filter(a => a.oculta).length;
+
+  const fotosDoAlbum = album && termo ? arquivos.filter(f => semAcento(f.nome).includes(termo)) : arquivos;
+  const dias = porDia(fotosDoAlbum);
+  const emOrdem = dias.flatMap(d => d.itens);
+  const subpastasVisiveis = album ? visiveis(album.subpastas) : [];
   const pastaVazia = !fotosDoAlbum.length && !subpastasVisiveis.length;
-  const voltarAlbuns = () => { setAlbum(null); setCaminho([]); setBusca(""); };
-  const voltar = () => (caminho.length > 1 ? abrirAlbum(caminho[caminho.length - 2]) : voltarAlbuns());
-  const comRotulos = fotosDoAlbum.length > 0 && subpastasVisiveis.length > 0;
-  const listaDoVisor = album ? fotosDoAlbum : resultados || [];
+  const listaDoVisor = album ? emOrdem : resultados || [];
+  const voltarAlbuns = () => {
+    const vindoDe = trilha[0] || albumId;
+    pedido.current += 1;
+    setAlbumId(null); setTrilha([]); setBusca(""); setArrumando(false); setCarregando(false);
+    setTimeout(() => document.getElementById(`acv-p-${vindoDe}`)?.scrollIntoView({ block: "center" }), 50);
+  };
+  const voltar = () => {
+    if (!trilha.length) { voltarAlbuns(); return; }
+    const anterior = trilha[trilha.length - 1];
+    setTrilha(trilha.slice(0, -1));
+    abrirAlbum({ id: anterior }, true);
+  };
 
   const proteger = (arquivo, url) => {
     setVisor(null);
@@ -329,11 +415,11 @@ export function Acervo({ onProteger }) {
     setErro("");
     try {
       const r = await definirPastaPrincipal(linkRaiz);
+      await esquecerAcervo();
       setStatus(prev => ({ ...prev, raiz: r.raiz }));
       setLinkRaiz("");
       setConfigurando(false);
-      setAlbum(null);
-      setCaminho([]);
+      setAlbumId(null); setTrilha([]); setAcervo(null);
       setAviso(`Pasta principal: ${r.raiz.nome}. Cada subpasta dela vira um álbum.`);
     } catch (e2) { setErro(e2.message); }
     setSalvandoRaiz(false);
@@ -346,7 +432,7 @@ export function Acervo({ onProteger }) {
 
   const desconectar = async () => {
     if (!window.confirm("Desconectar o Drive? O acervo some do Hub até alguém conectar de novo. As fotos continuam no Drive.")) return;
-    try { await desconectarDrive(); setConfigurando(false); setAlbum(null); setCaminho([]); setAlbuns(null); await carregarStatus(); } catch (e) { setErro(e.message); }
+    try { await desconectarDrive(); setConfigurando(false); setAlbumId(null); setTrilha([]); setAcervo(null); await esquecerAcervo(); await carregarStatus(); } catch (e) { setErro(e.message); }
   };
 
   const avisoBox = aviso && (
@@ -445,16 +531,15 @@ export function Acervo({ onProteger }) {
 
       {importando && (
         <Importar
-          albuns={albuns || []}
+          albuns={albuns}
           conta={status.conta}
           onCancelar={() => setImportando(false)}
-          onFeito={async albumId => {
+          onFeito={async novoId => {
             setImportando(false);
-            const lista = await listarAlbuns().catch(() => albuns || []);
-            setAlbuns(lista);
-            const alvo = lista.find(a => a.id === albumId);
             setAviso("Importação concluída.");
-            if (alvo) { setCaminho([]); abrirAlbum(alvo); }
+            const novo = await atualizarAcervo().catch(() => null);
+            if (novo) setAcervo(novo);
+            if (novo?.pasta(novoId)) { setTrilha([]); abrirAlbum({ id: novoId }, true); }
           }}
         />
       )}
@@ -462,7 +547,7 @@ export function Acervo({ onProteger }) {
       {album ? (
         <section aria-labelledby="acv-album-titulo" className="aef-acv__pasta">
           <div ref={topoAlbumRef} className="aef-acv__album-topo">
-            <button type="button" className="aef-mkt__btn aef-mkt__btn--outline" onClick={voltar} aria-label={caminho.length > 1 ? `Voltar para ${caminho[caminho.length - 2].nome}` : "Voltar para os álbuns"}><span className="aef-mkt__flip"><Icon name="chevronRight" size={14} /></span> Voltar</button>
+            <button type="button" className="aef-mkt__btn aef-mkt__btn--outline" onClick={voltar}><span className="aef-mkt__flip"><Icon name="chevronRight" size={14} /></span> Voltar</button>
             <div className="aef-acv__album-cab">
               {caminho.length > 1 && (
                 <nav aria-label="Caminho da pasta" className="aef-acv__trilha">
@@ -473,34 +558,36 @@ export function Acervo({ onProteger }) {
                 </nav>
               )}
               <h2 id="acv-album-titulo" className="aef-acv__album-nome">{album.nome}</h2>
+              <p className="aef-acv__album-data">{[dataDoAlbum(album), quantos(album), album.oculta ? "escondida" : ""].filter(Boolean).join(" · ")}</p>
             </div>
+            {acervo.podeArrumar && !arrumando && <button type="button" className="aef-mkt__btn aef-mkt__btn--outline aef-acv__arrumar" onClick={() => setArrumando(true)}><Icon name="settings" size={14} /> Arrumar</button>}
           </div>
+
+          {arrumando && <Arrumar key={album.id} pasta={album} onFechar={() => setArrumando(false)} onSalvar={async m => { await arrumar(album.id, m); setArrumando(false); setAviso("Álbum arrumado."); }} />}
 
           {subpastasVisiveis.length > 0 && (
             <div className="aef-acv__bloco">
-              {comRotulos && <h3 className="aef-acv__bloco-titulo">{plural(subpastasVisiveis.length, "pasta", "pastas")}</h3>}
-              <ul className="aef-acv__albuns">
-                {subpastasVisiveis.map(p => <li key={p.id}><CartaoPasta pasta={p} onAbrir={abrirAlbum} /></li>)}
-              </ul>
+              {fotosDoAlbum.length > 0 && <h3 className="aef-acv__bloco-titulo">{plural(subpastasVisiveis.length, "pasta", "pastas")}</h3>}
+              <GradePastas lista={subpastasVisiveis} onAbrir={p => abrirAlbum(p)} />
             </div>
           )}
 
-          {fotosDoAlbum.length > 0 && (
-            <div className="aef-acv__bloco">
-              {comRotulos && <h3 className="aef-acv__bloco-titulo">{proxima ? "Fotos" : plural(fotosDoAlbum.length, "foto", "fotos")}</h3>}
+          {dias.map(({ dia, itens }) => (
+            <div key={dia || "sem"} className="aef-acv__bloco">
+              {(dias.length > 1 || subpastasVisiveis.length > 0) && <h3 className="aef-acv__dia">{dias.length > 1 ? tituloDoDia(dia) : "Fotos"} <span>{itens.length}</span></h3>}
               <ul className="aef-acv__grade">
-                {fotosDoAlbum.map((f, i) => (
+                {itens.map(f => (
                   <li key={f.id}>
-                    <button type="button" className="aef-acv__foto" onClick={() => setVisor(i)} aria-label={`Abrir ${f.nome}`}>
-                      <Miniatura id={f.id} tamanho={480} alt="" />
+                    <button type="button" className="aef-acv__foto" onClick={() => setVisor(emOrdem.indexOf(f))} aria-label={`Abrir ${f.nome}`}>
+                      <Miniatura id={f.id} alt="" />
                       {f.tipo === "video" && <span className="aef-acv__selo">Vídeo</span>}
                     </button>
                   </li>
                 ))}
               </ul>
-              {proxima && !carregando && <button type="button" className="aef-mkt__btn aef-mkt__btn--outline aef-mkt__btn--block aef-acv__mais" onClick={carregarMais}>Carregar mais fotos</button>}
             </div>
-          )}
+          ))}
+          {proxima && !carregando && <button type="button" className="aef-mkt__btn aef-mkt__btn--outline aef-mkt__btn--block aef-acv__mais" onClick={carregarMais}>Carregar mais fotos</button>}
 
           {pastaVazia && !carregando && (
             <div className="aef-acv__vazio"><p>{termo ? "Nada com esse nome nesta pasta." : "Esta pasta ainda não tem fotos."}</p></div>
@@ -509,6 +596,58 @@ export function Acervo({ onProteger }) {
         </section>
       ) : (
         <>
+          {acervo && (
+            <div className="aef-acv__filtros">
+              <div className="aef-acv__visao" role="group" aria-label="Como ver o acervo">
+                <button type="button" aria-pressed={visao === "acoes"} onClick={() => setVisao("acoes")}>Por ação</button>
+                <button type="button" aria-pressed={visao === "drive"} onClick={() => setVisao("drive")}>Pastas do Drive</button>
+              </div>
+              {visao === "acoes" && (
+                <>
+                  <select className="aef-mkt__select" aria-label="Tipo de ação" value={filtroTipo} onChange={e => setFiltroTipo(e.target.value)}>
+                    <option value="">Todas as ações</option>{tiposQueExistem.map(t => <option key={t}>{t}</option>)}
+                  </select>
+                  <select className="aef-mkt__select" aria-label="Ano" value={filtroAno} onChange={e => setFiltroAno(e.target.value)}>
+                    <option value="">Todos os anos</option>{anosQueExistem.map(a => <option key={a} value={a}>{a}</option>)}
+                  </select>
+                </>
+              )}
+            </div>
+          )}
+
+          {!acervo ? (
+            !erro && <div className="aef-acv__vazio"><span className="aef-mkt__spinner" aria-hidden="true" /><p>Abrindo os álbuns… Na primeira vez pode demorar um pouco.</p></div>
+          ) : visao === "drive" ? (
+            <GradePastas lista={visiveis(acervo.topo)} onAbrir={p => { setTrilha([]); abrirAlbum(p, true); }} />
+          ) : (
+            <>
+              {recentes.length > 0 && (
+                <section className="aef-acv__bloco" aria-labelledby="acv-recentes">
+                  <h2 id="acv-recentes" className="aef-acv__ano-titulo">Últimas ações</h2>
+                  <GradePastas lista={recentes} onAbrir={p => abrirAlbum(p)} comLugar={false} />
+                </section>
+              )}
+              {anos.map(([ano, lista], i) => {
+                const aberto = filtrando || (anosAbertos[ano] ?? i === 0);
+                return (
+                  <section key={ano || "sem"} className="aef-acv__bloco">
+                    <h2 className="aef-acv__ano-titulo">
+                      <button type="button" aria-expanded={aberto} disabled={filtrando} onClick={() => setAnosAbertos(v => ({ ...v, [ano]: !aberto }))}>
+                        <span>{recentes.some(r => r.ano === ano) ? `Mais de ${ano}` : ano || "Sem data"}</span>
+                        <small>{plural(lista.length, "álbum", "álbuns")}</small>
+                        {!filtrando && <span className="aef-acv__seta" data-aberto={aberto}><Icon name="chevronRight" size={16} /></span>}
+                      </button>
+                    </h2>
+                    {aberto && <GradePastas lista={lista} onAbrir={p => abrirAlbum(p)} comLugar />}
+                  </section>
+                );
+              })}
+              {!filtrados.length && !resultados?.length && (
+                <div className="aef-acv__vazio"><p>{filtrando ? "Nenhum álbum encontrado." : `A pasta ${status.raiz.nome} ainda não tem fotos. Crie uma pasta por ação no Drive ou use "Importar pasta".`}</p></div>
+              )}
+            </>
+          )}
+
           {resultados && (
             <section aria-label="Fotos encontradas" className="aef-acv__resultados">
               <h2 className="aef-mkt__h3">Fotos encontradas</h2>
@@ -516,26 +655,15 @@ export function Acervo({ onProteger }) {
                 <ul className="aef-acv__grade">
                   {resultados.map((f, i) => (
                     <li key={f.id}>
-                      <button type="button" className="aef-acv__foto" onClick={() => setVisor(i)} aria-label={`Abrir ${f.nome}`}>
-                        <Miniatura id={f.id} tamanho={480} alt="" />
-                      </button>
+                      <button type="button" className="aef-acv__foto" onClick={() => setVisor(i)} aria-label={`Abrir ${f.nome}`}><Miniatura id={f.id} alt="" /></button>
                     </li>
                   ))}
                 </ul>
               ) : <p className="aef-mkt__hint">Nenhuma foto com esse nome.</p>}
             </section>
           )}
-
-          {albuns === null ? (
-            <div className="aef-acv__vazio"><span className="aef-mkt__spinner" aria-hidden="true" /><p>Carregando álbuns…</p></div>
-          ) : albunsVisiveis.length ? (
-            <ul className="aef-acv__albuns">
-              {albunsVisiveis.map(a => <li key={a.id}><CartaoPasta pasta={a} onAbrir={pasta => { setCaminho([]); abrirAlbum(pasta); }} /></li>)}
-            </ul>
-          ) : termo && resultados?.length ? null : (
-            <div className="aef-acv__vazio">
-              <p>{termo ? "Nenhum álbum com esse nome." : `A pasta ${status.raiz.nome} ainda não tem subpastas. Crie uma pasta por ação no Drive ou use "Importar pasta".`}</p>
-            </div>
+          {acervo?.podeArrumar && ocultas > 0 && (
+            <button type="button" className="aef-mkt__btn aef-mkt__btn--outline aef-acv__mais" onClick={() => setVerOcultas(v => !v)}>{verOcultas ? "Não mostrar as escondidas" : `Mostrar ${plural(ocultas, "álbum escondido", "álbuns escondidos")}`}</button>
           )}
         </>
       )}
@@ -547,6 +675,7 @@ export function Acervo({ onProteger }) {
           onIndice={setVisor}
           onFechar={() => setVisor(null)}
           onProteger={onProteger ? proteger : null}
+          onCapa={album && acervo.podeArrumar ? arquivo => arrumar(album.id, { capaId: arquivo.id }) : null}
           albumNome={album?.nome}
         />
       )}
