@@ -16,7 +16,7 @@ import { copiarTexto } from "@/lib/copiar";
 import { TagChips } from "@/components/TagsVoluntario";
 import { todasAsTags } from "@/lib/tagsVoluntario";
 import { EscolherDoAcervo } from "@/components/EscolherDoAcervo";
-import { acervoDemo, urlDaImagem } from "@/data/acervo";
+import { acervoDemo, listarAlbuns, urlDaImagem } from "@/data/acervo";
 import "../operacoes.css";
 
 const semAcento = t => (t || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
@@ -155,6 +155,10 @@ export function AcaoDetail({ acao, onBack, onChange, onRepetir, equipe, mobile, 
   const [showEditor, setShowEditor] = useState(false);
   const [buscaInsc, setBuscaInsc] = useState("");
   const [showAcervo, setShowAcervo] = useState(false);
+  const [previaCapa, setPreviaCapa] = useState(""); // the chosen photo, shown at once while it is being saved
+  useEffect(() => { setPreviaCapa(""); }, [acao.id]);
+  // the albums start loading with the editor, so the Acervo opens ready
+  useEffect(() => { if (showEditor) listarAlbuns().catch(() => {}); }, [showEditor]);
   const [abertoInsc, setAbertoInsc] = useState(null);
   const volsRede = useVoluntarios();
   const [equipeMsg, setEquipeMsg] = useState("");
@@ -170,10 +174,13 @@ export function AcaoDetail({ acao, onBack, onChange, onRepetir, equipe, mobile, 
       const { config: novo, acao: atualizada } = await salvarConfig(acao, mudancas, updateAcao);
       setConfig(novo);
       if (atualizada !== acao) onChange(atualizada);
+      setInscBusy(false);
+      return true;
     } catch (error) {
       setInscErro(acaoErrorMessage(error));
     }
     setInscBusy(false);
+    return false;
   };
 
   const linkInscricao = linkDeInscricao(acao.id);
@@ -229,32 +236,37 @@ export function AcaoDetail({ acao, onBack, onChange, onRepetir, equipe, mobile, 
     try {
       const capaPath = await enviarCapa(acao.id, file);
       setInscBusy(false);
-      await mudarConfig({ capaPath });
+      return await mudarConfig({ capaPath });
     } catch (error) {
       setInscErro(acaoErrorMessage(error));
       setInscBusy(false);
+      return false;
     }
   };
-  const removerImagem = () => mudarConfig({ capaPath: "" });
+  const removerImagem = () => { setPreviaCapa(""); mudarConfig({ capaPath: "" }); };
   // a photo from Marketing's Acervo: copied into the action's covers, since the Drive is private and the sign-up page is public
+  // The window closes right away: the small photo is already on the device, and the good one is saved behind it.
   const usarDoAcervo = async arquivo => {
     setInscBusy(true); setInscErro("");
+    setShowAcervo(false);
+    urlDaImagem(arquivo.id, 400).then(setPreviaCapa).catch(() => {});
+    let salvou = false;
     try {
       if (acervoDemo) {
         setInscBusy(false);
-        await mudarConfig({ capaPath: arquivo.demoUrl });
+        salvou = await mudarConfig({ capaPath: arquivo.demoUrl });
       } else {
-        const url = await urlDaImagem(arquivo.id, 1600);
+        const url = await urlDaImagem(arquivo.id, 1200); // the size the cover is saved in
         const blob = await (await fetch(url)).blob();
         const file = new File([blob], arquivo.nome || "capa.jpg", { type: blob.type || "image/jpeg" });
         setInscBusy(false);
-        await handleImagemUpload(file);
+        salvou = await handleImagemUpload(file);
       }
-      setShowAcervo(false);
     } catch (error) {
       setInscErro(error?.message || acaoErrorMessage(error));
       setInscBusy(false);
     }
+    if (!salvou) setPreviaCapa(""); // back to the cover that is really saved
   };
   const podeAcervo = true; // the Acervo belongs to everyone in the Hub
   const salvarDescricao = () => mudarConfig({ descricao: descDraft });
@@ -716,13 +728,14 @@ export function AcaoDetail({ acao, onBack, onChange, onRepetir, equipe, mobile, 
                   <div className="aef-ops__dialog-body aef-insc__editor">
                     <section>
                       <h3 className="aef-insc__h3">Foto de capa</h3>
-                      {config.capa ? (
+                      {inscErro && <p className="aef-ops__error" role="alert">{inscErro}</p>}
+                      {config.capa || previaCapa ? (
                         <div className="aef-insc__capa">
-                          <img src={config.capa} alt="Capa" />
+                          <img src={previaCapa || config.capa} alt="Capa" />
                           <div>
                             <label className="aef-ops__btn aef-ops__btn--outline aef-ops__file-label">
-                              {inscBusy ? "Enviando…" : "Trocar"}
-                              <input className="aef-ops__file" type="file" accept="image/*" disabled={inscBusy} onChange={(e) => { handleImagemUpload(e.target.files?.[0]); e.target.value = ""; }} />
+                              {inscBusy ? "Salvando…" : "Trocar"}
+                              <input className="aef-ops__file" type="file" accept="image/*" disabled={inscBusy} onChange={(e) => { setPreviaCapa(""); handleImagemUpload(e.target.files?.[0]); e.target.value = ""; }} />
                             </label>
                             {podeAcervo && <button type="button" className="aef-ops__btn aef-ops__btn--outline" disabled={inscBusy} onClick={() => setShowAcervo(true)}>Do Acervo</button>}
                             <button type="button" className="aef-ops__link-btn" disabled={inscBusy} onClick={removerImagem}>Remover</button>
