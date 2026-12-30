@@ -8,6 +8,8 @@
 //   valem as mesmas regras de acesso do Hub: ela só vê o que já vê no app. Não há chave de administrador aqui.
 // - Não devolve dados pessoais de voluntários (nome, telefone, documento, saúde): só números e resumos.
 //   Nomes que aparecem são da equipe (membros), como no próprio Hub.
+// - Documentos: só o título e as datas, nunca o conteúdo, e os restritos ficam de fora para todo mundo.
+// - Inventário: não mostra quem doou. Marketing: não mostra a descrição do pedido.
 //
 // Publicar com "Verify JWT" desligado (o Claude precisa receber o aviso de "faça login" antes de ter um token):
 //   npx supabase functions deploy mcp --no-verify-jwt
@@ -111,6 +113,53 @@ const FERRAMENTAS = [
       properties: { ano: { type: "integer", minimum: 2015, maximum: 2100, description: "o ano (padrão: o atual)" } },
     },
   },
+  {
+    name: "minhas_pendencias",
+    title: "Minhas pendências",
+    description:
+      "O que está esperando pela pessoa conectada no Hub: documentos de leitura obrigatória, votações em que falta votar, Planos de Ação que esperam o parecer dela, ações dela que já passaram e faltam finalizar, Relatórios Finais e postagens. Use para 'o que eu tenho pra fazer no Hub?'.",
+    inputSchema: { type: "object", properties: {} },
+  },
+  {
+    name: "inventario",
+    title: "Inventário",
+    description:
+      "Itens do inventário e doações guardadas: nome, categoria, quantidade, com quem está, validade e alertas (vencido, danificado, falta triar). Só para quem tem acesso ao Inventário no Hub. Não mostra quem doou.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        busca: { type: "string", description: "nome, código ou categoria do item, ou parte (ex.: 'leite')" },
+        tipo: { type: "string", enum: ["todos", "doacoes", "materiais"], description: "doacoes, materiais da associação ou todos (padrão)" },
+        so_alertas: { type: "boolean", description: "só o que precisa de atenção (padrão: não)" },
+      },
+    },
+  },
+  {
+    name: "pedidos_ao_marketing",
+    title: "Pedidos ao Marketing",
+    description: "Pedidos de arte e conteúdo feitos ao Marketing: título, quem pediu, formato, prazo e em que etapa está.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        so_meus: { type: "boolean", description: "só os pedidos da pessoa conectada (padrão: não)" },
+        incluir_entregues: { type: "boolean", description: "também mostrar os já entregues (padrão: não)" },
+      },
+    },
+  },
+  {
+    name: "documentos",
+    title: "Documentos",
+    description:
+      "Procura na aba Documentos do Hub: título, categoria, data de envio, validade e se a leitura é obrigatória. Não traz o conteúdo do arquivo nem os documentos restritos; para ler, a pessoa abre o Hub.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        busca: { type: "string", description: "palavras do título (ex.: 'estatuto')" },
+        categoria: { type: "string", enum: ["regimentos", "acoes", "certidoes", "estatuto", "cnpj", "contratos", "declaracoes", "parcerias", "outros"], description: "estatuto inclui as atas; acoes são os planos e relatórios" },
+        limite: { type: "integer", minimum: 1, maximum: 50, description: "quantos no máximo (padrão 15)" },
+      },
+    },
+  },
 ];
 
 const INSTRUCOES =
@@ -142,6 +191,49 @@ const contaPresenca = (ps: Part[], campo: "presenca" | "presenca_capacitacao" = 
   justificadas: ps.filter((p) => p[campo] === "justificada").length,
   sem_marcacao: ps.filter((p) => !p[campo]).length,
 });
+
+// Sem acento e em minúsculas, para a busca achar "relatorio" em "Relatório".
+const simples = (t: unknown) => String(t ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+const achou = (busca: unknown, ...textos: unknown[]) => simples(busca).split(/\s+/).filter(Boolean).every((p) => simples(textos.join(" ")).includes(p));
+const diasAte = (iso: string) => Math.round((Date.parse(iso.slice(0, 10)) - Date.parse(hoje())) / 86400000);
+const SEM_MEMBRO = { aviso: "O seu login não é de um membro ativo do Hub. Peça acesso a quem cuida de RH → Acessos." };
+const RELATORIO_FINAL_DESDE = "2026-11-28"; // o mesmo dia de src/data/planos.js
+
+const CATEGORIA_DOC: Record<string, string> = {
+  regimentos: "Regimentos e manuais", acoes: "Planos e relatórios de ação", certidoes: "Certidões obrigatórias", estatuto: "Estatuto e atas",
+  cnpj: "CNPJ e Receita", contratos: "Contratos", declaracoes: "Declarações", parcerias: "Parcerias e convênios", outros: "Outros",
+};
+const ETAPA_PEDIDO: Record<string, string> = { brief_recebido: "recebido, ainda não começou", em_producao: "em produção", em_aprovacao: "em aprovação", entregue: "entregue" };
+
+type Doc = { id: number; nome: string; categoria: string; validade: string | null; obrigatorio: boolean; origem: string; acao_id: string | null; enviado_em: string };
+const DOC_CAMPOS = "id, nome, categoria, validade, obrigatorio, origem, acao_id, enviado_em";
+// Os documentos atuais, do mais novo para o mais antigo. O plano de uma ação conta como um só (o mais novo), como no Hub.
+async function documentosAtuais(db: SupabaseClient): Promise<Doc[]> {
+  const { data, error } = await db.from("documentos").select(DOC_CAMPOS).eq("vigente", true).eq("restrito", false).order("enviado_em", { ascending: false });
+  if (error) throw error;
+  const vistos = new Set<string>();
+  return ((data || []) as Doc[]).filter((d) => {
+    if (!d.acao_id || !["plano_arquivo", "plano_acao"].includes(d.origem)) return true;
+    if (vistos.has(d.acao_id)) return false;
+    vistos.add(d.acao_id);
+    return true;
+  });
+}
+
+type Item = { nome: string; categoria?: string; tipo: string; codigo?: string; qtd?: number; unidade?: string; responsavel?: string; estado?: string; validade?: string; triado?: boolean };
+const ESTADO_ITEM: Record<string, string> = { danificado: "danificado", manutencao: "em manutenção", perdido: "perdido" };
+const acabou = (i: Item) => i.tipo !== "patrimonio" && !(Number(i.qtd) > 0);
+function alertaDoItem(i: Item) {
+  if (acabou(i)) return null;
+  if (i.estado && ESTADO_ITEM[i.estado]) return ESTADO_ITEM[i.estado];
+  if (i.tipo === "doacao" && i.validade) {
+    const d = diasAte(i.validade);
+    if (d < 0) return `venceu em ${br(i.validade)}`;
+    if (d <= 7) return d === 0 ? "vence hoje" : `vence em ${d} ${d === 1 ? "dia" : "dias"}`;
+  }
+  if (i.tipo === "doacao" && i.categoria === "Roupa" && !i.triado) return "falta triar";
+  return null;
+}
 
 const ACAO_CAMPOS = "id, nome, tipo, data, local, status, inscricoes_abertas, publico_atendido, participacoes(papel, presenca, coordena, membro_id)";
 
@@ -318,6 +410,118 @@ async function executar(nome: string, args: Args, { db, email }: Ctx): Promise<u
         observacao: "Os números seguem o que a pessoa conectada pode ver no Hub.",
       };
     }
+
+    case "minhas_pendencias": {
+      const { data: eu, error: semEu } = await db.rpc("membro_atual_id");
+      if (semEu) throw semEu;
+      if (eu == null) return SEM_MEMBRO;
+      const [docs, lidos, vots, votos, acoes, minhas, pareceres, posts] = await Promise.all([
+        documentosAtuais(db),
+        db.from("leituras").select("documento_id").eq("membro_id", eu).not("confirmado_em", "is", null),
+        db.from("votacoes").select("id, titulo, eleitores, encerra_em").is("encerrada_em", null).gt("encerra_em", new Date().toISOString()),
+        db.from("votos").select("votacao_id").eq("membro_id", eu),
+        db.from("acoes").select("id, nome, data, status, inscricoes_abertas, plano_status, finalizada_em, responsavel_id").neq("status", "cancelada").order("data", { ascending: true }),
+        db.from("participacoes").select("acao_id").eq("membro_id", eu).eq("coordena", true),
+        db.rpc("pareceres_dos_planos"),
+        // só o Marketing enxerga postagens; para os outros vem vazio
+        db.from("marketing_posts").select("acao, data_agendada, status").eq("responsavel_id", eu).neq("status", "publicado").not("data_agendada", "is", null).lte("data_agendada", new Date(Date.now() + 21 * 3600 * 1000).toISOString().slice(0, 10)),
+      ]);
+      // sem uma destas respostas a lista sairia incompleta, e "nada pendente" seria mentira
+      for (const r of [lidos, vots, votos, acoes, minhas, pareceres, posts]) if (r.error) throw r.error;
+      const confirmados = new Set((lidos.data || []).map((l) => l.documento_id));
+      const votei = new Set((votos.data || []).map((v) => v.votacao_id));
+      const coordeno = new Set((minhas.data || []).map((p) => p.acao_id));
+      const posso = new Set((pareceres.data || []).filter((p: { posso: boolean }) => p.posso).map((p: { acao_id: string }) => p.acao_id));
+      const comRelatorio = new Set(docs.filter((d) => d.origem === "relatorio_final").map((d) => d.acao_id));
+      const todas = acoes.data || [];
+      const minha = (a: { id: string; responsavel_id: number | null }) => a.responsavel_id === eu || coordeno.has(a.id);
+      const atrasadas = todas.filter((a) => a.status !== "concluída" && a.data < hoje());
+      const linha = (a: { nome: string; data: string; inscricoes_abertas: boolean }) => ({ acao: a.nome, data: br(a.data), inscricoes_ainda_abertas: !!a.inscricoes_abertas });
+      const listas = {
+        documentos_para_ler: docs.filter((d) => d.obrigatorio && !confirmados.has(d.id)).map((d) => d.nome),
+        votacoes_sem_o_seu_voto: (vots.data || []).filter((v) => (v.eleitores || []).map(Number).includes(Number(eu)) && !votei.has(v.id)).map((v) => ({ titulo: v.titulo, prazo: brHora(v.encerra_em) })),
+        planos_esperando_o_seu_parecer: todas.filter((a) => a.plano_status === "enviado" && posso.has(a.id)).map((a) => ({ acao: a.nome, data: br(a.data) })),
+        suas_acoes_para_finalizar: atrasadas.filter(minha).map(linha),
+        relatorios_finais_para_entregar: todas.filter((a) => a.status === "concluída" && minha(a) && (a.finalizada_em || "") >= RELATORIO_FINAL_DESDE && !comRelatorio.has(a.id)).map((a) => ({ acao: a.nome, data: br(a.data) })),
+        suas_postagens_ate_amanha: (posts.data || []).map((p) => ({ postagem: p.acao, data: br(p.data_agendada) })),
+      };
+      const total = Object.values(listas).reduce((n, l) => n + l.length, 0);
+      const outras = atrasadas.filter((a) => !minha(a)).map(linha);
+      return {
+        total,
+        ...(total ? Object.fromEntries(Object.entries(listas).filter(([, l]) => l.length)) : { aviso: "Nada esperando por você no Hub." }),
+        ...(outras.length ? { acoes_de_outras_pessoas_sem_finalizar: outras } : {}),
+      };
+    }
+
+    case "inventario": {
+      const { data, error } = await db.from("inventario_itens").select("dados").order("id");
+      if (error) throw error;
+      if (!data?.length) return { aviso: "Nenhum item para mostrar. O Inventário está vazio ou o seu perfil não tem acesso a ele." };
+      const tipo = (args.tipo as string) || "todos";
+      const itens = data.map((r) => r.dados as Item)
+        .filter((i) => !acabou(i))
+        .filter((i) => tipo === "todos" || (tipo === "doacoes") === (i.tipo === "doacao"))
+        .filter((i) => achou(args.busca, i.nome, i.codigo, i.categoria))
+        .filter((i) => !args.so_alertas || alertaDoItem(i));
+      if (!itens.length) return { aviso: "Nenhum item encontrado com esse filtro." };
+      return {
+        total: itens.length,
+        itens: itens.slice(0, 100).map((i) => ({
+          nome: i.nome,
+          tipo: i.tipo === "doacao" ? "doação" : i.tipo === "patrimonio" ? "patrimônio" : "consumível",
+          categoria: i.categoria || null,
+          ...(i.tipo === "patrimonio" ? { codigo: i.codigo || null } : { quantidade: `${i.qtd} ${i.unidade || "un"}` }),
+          com_quem_esta: i.responsavel || null,
+          ...(i.validade ? { validade: br(i.validade) } : {}),
+          alerta: alertaDoItem(i),
+        })),
+        ...(itens.length > 100 ? { observacao: "Mostrando os 100 primeiros. Use a busca para achar os outros." } : {}),
+      };
+    }
+
+    case "pedidos_ao_marketing": {
+      const { data: eu, error: semEu } = await db.rpc("membro_atual_id");
+      if (semEu) throw semEu;
+      if (eu == null) return SEM_MEMBRO;
+      let q = db.from("marketing_demandas").select("titulo, setor, formato, prioridade, prazo, status, solicitante_id, criado_em").order("criado_em", { ascending: false });
+      if (args.so_meus) q = q.eq("solicitante_id", eu);
+      if (!args.incluir_entregues) q = q.neq("status", "entregue");
+      const { data, error } = await q.limit(50);
+      if (error) throw error;
+      if (!data?.length) return { aviso: "Nenhum pedido ao Marketing com esse filtro." };
+      const nomes = await nomesDaEquipe(db);
+      return {
+        pedidos: data.map((p) => ({
+          titulo: p.titulo,
+          pedido_por: nomes.get(p.solicitante_id) || p.setor || null,
+          formato: p.formato || null,
+          prioridade: p.prioridade === "media" ? "média" : p.prioridade,
+          prazo: br(p.prazo),
+          atrasado: !!p.prazo && p.status !== "entregue" && p.prazo < hoje(),
+          etapa: ETAPA_PEDIDO[p.status] || p.status,
+          pedido_em: brHora(p.criado_em)?.slice(0, 10) ?? null,
+        })),
+      };
+    }
+
+    case "documentos": {
+      const limite = Math.min(Math.max(Number(args.limite) || 15, 1), 50);
+      const lista = (await documentosAtuais(db)).filter((d) => (!args.categoria || d.categoria === args.categoria) && achou(args.busca, d.nome, CATEGORIA_DOC[d.categoria]));
+      if (!lista.length) return { aviso: "Nenhum documento encontrado. Documentos restritos não aparecem aqui; procure na aba Documentos do Hub." };
+      return {
+        total: lista.length,
+        documentos: lista.slice(0, limite).map((d) => ({
+          titulo: d.nome,
+          categoria: CATEGORIA_DOC[d.categoria] || d.categoria,
+          enviado_em: brHora(d.enviado_em)?.slice(0, 10) ?? null,
+          validade: br(d.validade),
+          vencido: !!d.validade && d.validade < hoje(),
+          leitura_obrigatoria: d.obrigatorio,
+        })),
+        observacao: "Para abrir ou baixar, use a aba Documentos do Hub.",
+      };
+    }
   }
   throw new Error(`Ferramenta desconhecida: ${nome}`);
 }
@@ -334,7 +538,7 @@ async function atender(msg: Rpc, ctx: Ctx) {
       return resposta(msg.id, {
         protocolVersion: VERSOES.includes(pedida) ? pedida : VERSOES[1],
         capabilities: { tools: { listChanged: false } },
-        serverInfo: { name: "aef-hub", title: "AEF Hub", version: "1.0.0" },
+        serverInfo: { name: "aef-hub", title: "AEF Hub", version: "1.1.0" },
         instructions: INSTRUCOES,
       });
     }

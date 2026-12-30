@@ -101,7 +101,7 @@ Algumas mudanças precisam de um ajuste no banco, por exemplo um campo novo para
 
 ## 7. Perguntar ao Hub pelo Claude (conector)
 
-Dá para ligar o Hub no seu Claude e perguntar direto, sem abrir o app: "quais as próximas ações?", "quantos inscritos tem o Natal Solidário?", "tem votação aberta?", "como foi a frequência este mês?".
+Dá para ligar o Hub no seu Claude e perguntar direto, sem abrir o app: "quais as próximas ações?", "quantos inscritos tem o Natal Solidário?", "tem votação aberta?", "como foi a frequência este mês?", "o que está esperando por mim?", "o que temos no estoque?", "como está a arte que eu pedi?", "qual certidão está vencida?".
 
 **Como ligar (uma vez, cada pessoa no próprio Claude):**
 
@@ -114,7 +114,10 @@ Dá para ligar o Hub no seu Claude e perguntar direto, sem abrir o app: "quais a
 **O que ele faz e o que não faz:**
 - Só **consulta**. Não cria, não muda e não apaga nada.
 - Cada um vê **só o que já vê no Hub**, porque usa o próprio login.
-- Não mostra telefone, documento ou saúde de voluntários. Para isso, use o próprio Hub.
+- Não mostra telefone, documento pessoal ou saúde de voluntários. Para isso, use o próprio Hub.
+- Da aba Documentos, mostra **só o título e as datas**, nunca o conteúdo, e os restritos não aparecem para ninguém.
+- Do Inventário, não mostra quem doou.
+- **Cuidado com nomes de pessoas** em avisos, resumos e títulos de documentos: o Claude lê esses textos.
 - **Só toque em Permitir se foi você quem começou a conexão.** A autorização usa o seu acesso ao Hub. Se a tela aparecer do nada, recuse e avise a equipe.
 - Para desligar: Configurações → Conectores → AEF Hub → Desconectar.
 
