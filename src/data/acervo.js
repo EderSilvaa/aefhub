@@ -1,7 +1,7 @@
 import { supabase } from "@/lib/supabase";
 import { geracaoAtual, guardarMiniatura, lerMiniatura, limparMiniaturas } from "@/data/acervoMiniaturas";
 import { ACERVO_MOCK } from "@/data/marketing";
-import { montarAcervo } from "@/lib/acervoPastas";
+import { montarAcervo, semAcento, semNumero } from "@/lib/acervoPastas";
 
 // Acervo: as fotos ficam só no Google Drive da AEF. O Hub conversa com ele pela função "acervo" do Supabase.
 // Sem Supabase (modo demonstração) usa as fotos de exemplo.
@@ -77,6 +77,16 @@ const DEMO_PASTAS = (() => {
   nova("arq24", "demo-raiz", "Arquivo 2024", null, 0, 2024);
   nova("autismo24", "arq24", "Dia do Autismo", null, 6);
   nova("sopao24", "arq24", "Sopão da Noite", "2024-05-11", 9);
+  nova("cafe26a", "fotos", "2026", null, 0, 2026);
+  nova("cafe26c", "cafe26a", "Café de rua 30/08", "2024-08-30", 9); // câmera com o ano errado
+  nova("logo", "demo-raiz", "1.LOGO", null, 4);
+  nova("patro", "demo-raiz", "4.PATROCINIO 2025", null, 0, 2025);
+  ["1. PADARIA EXEMPLO", "2. ÓTICA EXEMPLO", "3. GRÁFICA EXEMPLO"].forEach((n, i) => nova(`patro${i}`, "patro", n, null, i + 1));
+  nova("corrida", "demo-raiz", "8. CORRIDA 10 ANOS", null, 0);
+  nova("corrlogos", "corrida", "1. LOGOS", null, 0);
+  ["1. MERCADO EXEMPLO", "2. ACADEMIA EXEMPLO"].forEach((n, i) => nova(`corrl${i}`, "corrlogos", n, null, 1));
+  nova("corrarte", "corrida", "2. MATERIAL GRAFICO", null, 7);
+  nova("cartinha", "corrida", "Cartinha", null, 1);
   nova("docs", "demo-raiz", "Formulários e cronogramas", null, 0);
   pastas.forEach(p => {
     p.fotos ||= 0; p.videos ||= 0; p.dataAuto ||= null; p.capaAuto ||= null; p.ano ||= null;
@@ -133,11 +143,23 @@ export async function abrirAcervo(onNovo) {
 // Os álbuns para escolher numa lista (importar, capa da inscrição)
 export const listarAlbuns = async () => (await abrirAcervo()).albuns.filter(a => !a.oculta);
 
+// As logos ficam uma em cada pasta do Drive: aqui vêm todas juntas, com o nome da pasta em cada uma
+async function listarVarias(ids) {
+  const arquivos = [];
+  if (acervoDemo) ids.forEach(id => { const p = DEMO_PASTAS.find(x => x.id === id); arquivos.push(...(DEMO_FOTOS.get(id) || []).map(a => ({ ...a, album: p.nome, albumId: id }))); });
+  else for (let i = 0; i < ids.length; i += 60) arquivos.push(...(await chamar("arquivos", { albumIds: ids.slice(i, i + 60) })).arquivos);
+  const ordem = a => semAcento(semNumero(a.album));
+  arquivos.sort((a, b) => ids.indexOf(a.albumId) === ids.indexOf(b.albumId) ? a.nome.localeCompare(b.nome) : ordem(a).localeCompare(ordem(b)));
+  return { arquivos, proxima: null };
+}
+
 export async function listarArquivos(albumId, proxima) {
   const acervo = await abrirAcervo();
   let pagina = !proxima && paginas.get(albumId);
   if (!pagina || Date.now() - pagina.em > 300_000) {
-    pagina = acervoDemo ? { arquivos: DEMO_FOTOS.get(albumId) || [], proxima: null } : await chamar("arquivos", { albumId, proxima, soArquivos: true });
+    const junta = acervo.pasta(albumId)?.junta;
+    if (junta) pagina = await listarVarias(junta);
+    else pagina = acervoDemo ? { arquivos: DEMO_FOTOS.get(albumId) || [], proxima: null } : await chamar("arquivos", { albumId, proxima, soArquivos: true });
     pagina.arquivos.forEach(a => { if (a.m) selos.set(a.id, a.m); });
     pagina.em = Date.now();
     if (!proxima) paginas.set(albumId, pagina);
@@ -240,8 +262,8 @@ function andarFila() {
     baixarLote(lote, tamanho).catch(erro => erro).then(erro => {
       lotesAtivos -= 1;
       lote.filter(t => !t.feita).forEach(t => {
-        if (t.tentou || erro?.status) t.reject(erro || new Error("Sem prévia para este arquivo."));
-        else { t.tentou = true; fila.push(t); } // a internet caiu no meio: tenta mais uma vez
+        if (t.vezes >= 2 || (erro?.status && erro.status < 500)) t.reject(erro || new Error("Sem prévia para este arquivo."));
+        else { t.vezes = (t.vezes || 0) + 1; setTimeout(() => { fila.push(t); andarFila(); }, 600 * t.vezes); } // a internet ou o Google falhou: pede de novo
       });
       andarFila();
     });
@@ -280,24 +302,49 @@ export function esquecerAcervo() {
   return limparMiniaturas();
 }
 
-export async function baixarOriginal(arquivo) {
+const LIMITE_BAIXAR = 250 * 1024 * 1024; // acima disso o servidor corta no meio
+const NO_DRIVE = 'Toque em "Abrir no Drive" e baixe por lá.';
+
+async function buscarOriginal(arquivo, onProgresso) {
+  const resposta = await fetch(`${FUNCAO}/original?id=${encodeURIComponent(arquivo.id)}`, { headers: await cabecalhos() });
+  if (!resposta.ok) throw await erroDaResposta(resposta);
+  const leitor = resposta.body.getReader();
+  const partes = [];
+  let recebido = 0;
+  for (;;) {
+    const { done, value } = await leitor.read();
+    if (done) break;
+    partes.push(value);
+    recebido += value.length;
+    if (arquivo.tamanho) onProgresso?.(Math.min(99, Math.floor((recebido / arquivo.tamanho) * 100)));
+  }
+  if (!recebido || (arquivo.tamanho && recebido < arquivo.tamanho)) throw new TypeError("incompleto"); // nunca entregar uma foto cortada
+  return new Blob(partes, { type: arquivo.mime || "application/octet-stream" });
+}
+
+export async function baixarOriginal(arquivo, onProgresso) {
   let url;
   if (acervoDemo) {
     url = arquivo.demoUrl || demoUrlPorId.get(arquivo.id);
   } else {
-    const resposta = await fetch(`${FUNCAO}/original?id=${encodeURIComponent(arquivo.id)}`, { headers: await cabecalhos() });
-    if (!resposta.ok) throw await erroDaResposta(resposta);
-    url = URL.createObjectURL(await resposta.blob());
+    if (arquivo.tamanho > LIMITE_BAIXAR) throw new Error(`Este arquivo é grande demais para baixar pelo Hub. ${NO_DRIVE}`);
+    let blob;
+    for (let vez = 0; !blob; vez += 1) {
+      try { blob = await buscarOriginal(arquivo, onProgresso); } catch (e) {
+        if (e.status && e.status < 500) throw e; // apagado, sem permissão: tentar de novo não muda nada
+        if (vez) throw e.status ? e : new Error(`O download parou no meio. Confira a internet e tente de novo. Se continuar: ${NO_DRIVE}`);
+      }
+    }
+    url = URL.createObjectURL(blob);
   }
   const link = document.createElement("a");
   link.href = url;
   link.download = arquivo.nome || "foto";
-  link.target = "_blank";
-  link.rel = "noopener";
+  if (acervoDemo) { link.target = "_blank"; link.rel = "noopener"; }
   document.body.appendChild(link);
   link.click();
   link.remove();
-  if (!acervoDemo) setTimeout(() => URL.revokeObjectURL(url), 30_000);
+  if (!acervoDemo) setTimeout(() => URL.revokeObjectURL(url), 120_000);
 }
 
 // O Google volta para o Hub com ?acervo=… depois do "Permitir". Lê uma vez e limpa o endereço.

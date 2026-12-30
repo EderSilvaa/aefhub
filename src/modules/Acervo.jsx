@@ -5,7 +5,7 @@ import {
   MENSAGEM_RETORNO, abrirAcervo, acervoDemo, arrumarPasta, atualizarAcervo, baixarOriginal, buscarNoAcervo, conectarDrive,
   definirPastaPrincipal, desconectarDrive, esquecerAcervo, importarPasta, listarArquivos, retornoDoGoogle, statusAcervo, urlDaImagem,
 } from "@/data/acervo";
-import { TIPOS_ACERVO, porDia, semAcento } from "@/lib/acervoPastas";
+import { MATERIAL, TIPOS_ACERVO, porDia, semAcento, semNumero } from "@/lib/acervoPastas";
 
 const dataCurta = valor => {
   if (!valor) return "";
@@ -32,7 +32,7 @@ const quantos = p => [p.fotos ? plural(p.fotos, "foto", "fotos") : "", p.videos 
 
 function CartaoPasta({ pasta, onAbrir, comLugar }) {
   return (
-    <button type="button" id={`acv-p-${pasta.id}`} className="aef-acv__album" data-oculta={pasta.oculta || undefined} onClick={() => onAbrir(pasta)}>
+    <button type="button" id={`acv-p-${pasta.id}`} className="aef-acv__album" data-material={pasta.tipo === MATERIAL || undefined} data-oculta={pasta.oculta || undefined} onClick={() => onAbrir(pasta)}>
       <Miniatura id={pasta.capaId} alt="" />
       <span className="aef-acv__album-txt">
         <span className="aef-acv__album-titulo">{pasta.nome}</span>
@@ -85,8 +85,8 @@ function Arrumar({ pasta, onSalvar, onFechar }) {
           <input id="acv-ed-data" type="date" min="2014-01-01" className="aef-mkt__input" value={data} onChange={e => setData(e.target.value)} />
         </div>
         <div className="aef-mkt__field">
-          <label htmlFor="acv-ed-tipo" className="aef-mkt__label">Tipo de ação</label>
-          <select id="acv-ed-tipo" className="aef-mkt__select" value={tipo} onChange={e => setTipo(e.target.value)}>{TIPOS_ACERVO.map(t => <option key={t}>{t}</option>)}</select>
+          <label htmlFor="acv-ed-tipo" className="aef-mkt__label">Tipo</label>
+          <select id="acv-ed-tipo" className="aef-mkt__select" value={tipo} onChange={e => setTipo(e.target.value)}>{[...TIPOS_ACERVO, MATERIAL].map(t => <option key={t}>{t}</option>)}</select>
         </div>
       </div>
       <label className="aef-acv__marcar"><input type="checkbox" checked={oculta} onChange={e => setOculta(e.target.checked)} /> <span>Esconder do Acervo<small>Serve para arrumar a lista. Quem cuida do Marketing ainda vê.</small></span></label>
@@ -103,7 +103,7 @@ function Arrumar({ pasta, onSalvar, onFechar }) {
 function Visor({ lista, indice, onIndice, onFechar, onProteger, onCapa, albumNome }) {
   const arquivo = lista[indice];
   const [url, setUrl] = useState("");
-  const [baixando, setBaixando] = useState(false);
+  const [baixando, setBaixando] = useState("");
   const [erro, setErro] = useState("");
   const [previa, setPrevia] = useState("");
   const [capa, setCapa] = useState("");
@@ -139,10 +139,10 @@ function Visor({ lista, indice, onIndice, onFechar, onProteger, onCapa, albumNom
 
   if (!arquivo) return null;
   const baixar = async () => {
-    setBaixando(true);
+    setBaixando("Baixando…");
     setErro("");
-    try { await baixarOriginal(arquivo); } catch (e) { setErro(e.message); }
-    setBaixando(false);
+    try { await baixarOriginal(arquivo, pct => setBaixando(`Baixando ${pct}%`)); } catch (e) { setErro(e.message); }
+    setBaixando("");
   };
 
   return (
@@ -172,7 +172,7 @@ function Visor({ lista, indice, onIndice, onFechar, onProteger, onCapa, albumNom
       {erro && (url || previa) && <p className="aef-acv__visor-aviso" role="alert">{erro}</p>}
       {arquivo.tipo === "video" && <p className="aef-acv__visor-aviso">Vídeo: abra no Drive para assistir.</p>}
       <div className="aef-acv__visor-acoes">
-        <button type="button" className="aef-acv__visor-acao" onClick={baixar} disabled={baixando}><Icon name="download" size={16} /> {baixando ? "Baixando…" : "Baixar original"}</button>
+        <button type="button" className="aef-acv__visor-acao" onClick={baixar} disabled={!!baixando}><Icon name="download" size={16} /> {baixando || "Baixar original"}</button>
         {arquivo.link && <a className="aef-acv__visor-acao" href={arquivo.link} target="_blank" rel="noopener noreferrer"><Icon name="link" size={16} /> Abrir no Drive</a>}
         {arquivo.tipo === "foto" && onCapa && (
           <button type="button" className="aef-acv__visor-acao" disabled={!!capa} onClick={async () => {
@@ -368,15 +368,17 @@ export function Acervo({ onProteger }) {
   const termo = semAcento(busca.trim());
   const visiveis = lista => lista.filter(p => (verOcultas || !p.oculta) && (!termo || semAcento(`${p.nome} ${p.nomeDrive} ${p.dentroDe || ""}`).includes(termo)));
   const filtrados = visiveis(acervo?.albuns || []).filter(a => (!filtroTipo || a.tipo === filtroTipo) && (!filtroAno || String(a.ano) === filtroAno));
+  const materiais = visiveis(acervo?.materiais || []);
+  const logos = acervo?.logos && visiveis([acervo.logos])[0];
   const filtrando = !!(termo || filtroTipo || filtroAno);
   const recentes = !filtrando && filtrados.length > 6 ? filtrados.slice(0, 4) : [];
   const anos = [...filtrados.slice(recentes.length).reduce((m, a) => m.set(a.ano, [...(m.get(a.ano) || []), a]), new Map())];
   const tiposQueExistem = TIPOS_ACERVO.filter(t => albuns.some(a => a.tipo === t));
   const anosQueExistem = [...new Set(albuns.map(a => a.ano).filter(Boolean))];
-  const ocultas = (acervo?.albuns || []).filter(a => a.oculta).length;
+  const ocultas = [...(acervo?.albuns || []), ...(acervo?.materiais || [])].filter(a => a.oculta).length;
 
-  const fotosDoAlbum = album && termo ? arquivos.filter(f => semAcento(f.nome).includes(termo)) : arquivos;
-  const dias = porDia(fotosDoAlbum);
+  const fotosDoAlbum = album && termo ? arquivos.filter(f => semAcento(`${f.nome} ${album.junta ? f.album : ""}`).includes(termo)) : arquivos;
+  const dias = album?.junta ? (fotosDoAlbum.length ? [{ dia: "", itens: fotosDoAlbum }] : []) : porDia(fotosDoAlbum);
   const emOrdem = dias.flatMap(d => d.itens);
   const subpastasVisiveis = album ? visiveis(album.subpastas) : [];
   const pastaVazia = !fotosDoAlbum.length && !subpastasVisiveis.length;
@@ -531,7 +533,7 @@ export function Acervo({ onProteger }) {
 
       {importando && (
         <Importar
-          albuns={albuns}
+          albuns={[...albuns, ...(acervo?.materiais || []).filter(a => !a.oculta)]}
           conta={status.conta}
           onCancelar={() => setImportando(false)}
           onFeito={async novoId => {
@@ -560,7 +562,7 @@ export function Acervo({ onProteger }) {
               <h2 id="acv-album-titulo" className="aef-acv__album-nome">{album.nome}</h2>
               <p className="aef-acv__album-data">{[dataDoAlbum(album), quantos(album), album.oculta ? "escondida" : ""].filter(Boolean).join(" · ")}</p>
             </div>
-            {acervo.podeArrumar && !arrumando && <button type="button" className="aef-mkt__btn aef-mkt__btn--outline aef-acv__arrumar" onClick={() => setArrumando(true)}><Icon name="settings" size={14} /> Arrumar</button>}
+            {acervo.podeArrumar && !arrumando && !album.junta && <button type="button" className="aef-mkt__btn aef-mkt__btn--outline aef-acv__arrumar" onClick={() => setArrumando(true)}><Icon name="settings" size={14} /> Arrumar</button>}
           </div>
 
           {arrumando && <Arrumar key={album.id} pasta={album} onFechar={() => setArrumando(false)} onSalvar={async m => { await arrumar(album.id, m); setArrumando(false); setAviso("Álbum arrumado."); }} />}
@@ -575,13 +577,14 @@ export function Acervo({ onProteger }) {
           {dias.map(({ dia, itens }) => (
             <div key={dia || "sem"} className="aef-acv__bloco">
               {(dias.length > 1 || subpastasVisiveis.length > 0) && <h3 className="aef-acv__dia">{dias.length > 1 ? tituloDoDia(dia) : "Fotos"} <span>{itens.length}</span></h3>}
-              <ul className="aef-acv__grade">
+              <ul className="aef-acv__grade" data-logos={!!album.junta || undefined}>
                 {itens.map(f => (
                   <li key={f.id}>
                     <button type="button" className="aef-acv__foto" onClick={() => setVisor(emOrdem.indexOf(f))} aria-label={`Abrir ${f.nome}`}>
                       <Miniatura id={f.id} alt="" />
                       {f.tipo === "video" && <span className="aef-acv__selo">Vídeo</span>}
                     </button>
+                    {album.junta && <span className="aef-acv__legenda">{semNumero(f.album)}</span>}
                   </li>
                 ))}
               </ul>
@@ -599,8 +602,9 @@ export function Acervo({ onProteger }) {
           {acervo && (
             <div className="aef-acv__filtros">
               <div className="aef-acv__visao" role="group" aria-label="Como ver o acervo">
-                <button type="button" aria-pressed={visao === "acoes"} onClick={() => setVisao("acoes")}>Por ação</button>
-                <button type="button" aria-pressed={visao === "drive"} onClick={() => setVisao("drive")}>Pastas do Drive</button>
+                <button type="button" aria-pressed={visao === "acoes"} onClick={() => setVisao("acoes")}>Ações</button>
+                <button type="button" aria-pressed={visao === "materiais"} onClick={() => setVisao("materiais")}>Materiais</button>
+                <button type="button" aria-pressed={visao === "drive"} onClick={() => setVisao("drive")}>Pastas</button>
               </div>
               {visao === "acoes" && (
                 <>
@@ -619,10 +623,16 @@ export function Acervo({ onProteger }) {
             !erro && <div className="aef-acv__vazio"><span className="aef-mkt__spinner" aria-hidden="true" /><p>Abrindo os álbuns… Na primeira vez pode demorar um pouco.</p></div>
           ) : visao === "drive" ? (
             <GradePastas lista={visiveis(acervo.topo)} onAbrir={p => { setTrilha([]); abrirAlbum(p, true); }} />
+          ) : visao === "materiais" ? (
+            <section className="aef-acv__bloco" aria-labelledby="acv-materiais">
+              <h2 id="acv-materiais" className="aef-acv__ano-titulo">Logos e materiais</h2>
+              {logos || materiais.length ? <GradePastas lista={[logos, ...materiais].filter(Boolean)} onAbrir={p => abrirAlbum(p)} comLugar /> : <div className="aef-acv__vazio"><p>Nenhum material encontrado.</p></div>}
+            </section>
           ) : (
             <>
+              {termo && (logos || materiais.length > 0) && <p className="aef-mkt__hint">Também há resultados em <button type="button" className="aef-acv__atalho" onClick={() => setVisao("materiais")}>Materiais</button>.</p>}
               {recentes.length > 0 && (
-                <section className="aef-acv__bloco" aria-labelledby="acv-recentes">
+                <section className="aef-acv__bloco aef-acv__recentes" aria-labelledby="acv-recentes">
                   <h2 id="acv-recentes" className="aef-acv__ano-titulo">Últimas ações</h2>
                   <GradePastas lista={recentes} onAbrir={p => abrirAlbum(p)} comLugar={false} />
                 </section>
@@ -675,7 +685,7 @@ export function Acervo({ onProteger }) {
           onIndice={setVisor}
           onFechar={() => setVisor(null)}
           onProteger={onProteger ? proteger : null}
-          onCapa={album && acervo.podeArrumar ? arquivo => arrumar(album.id, { capaId: arquivo.id }) : null}
+          onCapa={album && !album.junta && acervo.podeArrumar ? arquivo => arrumar(album.id, { capaId: arquivo.id }) : null}
           albumNome={album?.nome}
         />
       )}

@@ -96,8 +96,22 @@ async function drive(path: string, init: RequestInit = {}): Promise<Response> {
   return fetch(path.startsWith("http") ? path : `${DRIVE}${path}`, { ...init, headers });
 }
 
+// O Google recusa pedidos quando vêm muitos juntos (429, ou 403 de limite) e às vezes falha sozinho (5xx).
+// Só para leituras: espera um pouco e tenta de novo, até três vezes.
+const passageiro = (status: number) => status === 429 || status >= 500;
+async function driveInsistente(path: string): Promise<Response> {
+  for (let vez = 0; ; vez += 1) {
+    const resposta = await drive(path);
+    if (resposta.ok || vez === 2) return resposta;
+    const limite = resposta.status === 403 && /rate ?limit|quota/i.test(await resposta.clone().text().catch(() => ""));
+    if (!passageiro(resposta.status) && !limite) return resposta;
+    await resposta.body?.cancel();
+    await new Promise(r => setTimeout(r, 400 * 2 ** vez + Math.random() * 300));
+  }
+}
+
 async function driveJson(path: string, init: RequestInit = {}) {
-  const resposta = await drive(path, init);
+  const resposta = await (init.method && init.method !== "GET" ? drive(path, init) : driveInsistente(path));
   const dados = await resposta.json().catch(() => ({}));
   if (!resposta.ok) {
     const erro = new Falha(dados?.error?.message || "Erro no Google Drive.", resposta.status === 404 ? 404 : 502);
@@ -307,7 +321,7 @@ async function pastasDoAcervo(membro: Membro, atualizar: boolean) {
   };
 }
 
-const TIPOS = ["Ceia de Natal", "Café de Rua", "Sopão da Noite", "Saúde", "Jurídico", "Orfanato", "Lar de Idosos", "Autismo", "Arrecadação", "Educacional", "Outro"];
+const TIPOS = ["Ceia de Natal", "Café de Rua", "Sopão da Noite", "Saúde", "Jurídico", "Orfanato", "Lar de Idosos", "Autismo", "Arrecadação", "Educacional", "Outro", "Logos e materiais"];
 
 // Arruma uma pasta só no Hub. Campo vazio volta a ser o do Drive.
 async function editarPasta(membro: Membro, id: string, mudancas: Record<string, unknown>) {
@@ -368,10 +382,13 @@ async function abrirSelo(id: string, selo: unknown): Promise<string | null> {
 
 const noTamanho = (link: string, lado: number) => link.replace(/=s\d+(-[a-z]+)?$/, `=s${lado}`);
 
-async function bytesDaMiniatura(id: string, selo: unknown, lado: number): Promise<Uint8Array> {
+// Vazio = o arquivo não tem prévia. Null = o Google falhou agora: a tela pode pedir de novo.
+async function bytesDaMiniatura(id: string, selo: unknown, lado: number): Promise<Uint8Array | null> {
+  let falhouAgora = false;
   const buscarEm = async (link: string) => {
-    const resposta = await drive(noTamanho(link, lado));
+    const resposta = await driveInsistente(noTamanho(link, lado));
     if (resposta.ok) return new Uint8Array(await resposta.arrayBuffer());
+    if (passageiro(resposta.status)) falhouAgora = true;
     await resposta.body?.cancel();
     return null;
   };
@@ -381,22 +398,27 @@ async function bytesDaMiniatura(id: string, selo: unknown, lado: number): Promis
   if (arquivo.thumbnailLink) { const bytes = await buscarEm(String(arquivo.thumbnailLink)); if (bytes) return bytes; }
   // sem miniatura no Google (foto recém-enviada): manda o arquivo, se for leve
   if (String(arquivo.mimeType).startsWith("image/") && Number(arquivo.size) < 3_000_000) {
-    const resposta = await drive(`/files/${arquivo.id}?alt=media`);
+    const resposta = await driveInsistente(`/files/${arquivo.id}?alt=media`);
     if (resposta.ok) return new Uint8Array(await resposta.arrayBuffer());
+    if (passageiro(resposta.status)) falhouAgora = true;
     await resposta.body?.cancel();
   }
-  return new Uint8Array();
+  return falhouAgora ? null : new Uint8Array();
 }
 
 // Várias miniaturas numa resposta só, na ordem em que ficam prontas.
 // Cada uma: posição no pedido (4 bytes), tamanho (4 bytes) e a imagem. Tamanho zero = sem prévia.
+// A que falhou por enquanto fica de fora, e a tela pede de novo. Seis por vez, para o Google não recusar.
 function miniaturas(itens: unknown, tamanho: number) {
   if (!Array.isArray(itens) || !itens.length || itens.length > 24) throw new Falha("Pedido de miniaturas inválido.");
   const lado = Math.min(2000, Math.max(120, Number(tamanho) || 400));
   const corpo = new ReadableStream<Uint8Array>({
     async start(saida) {
-      await Promise.all(itens.map(async (item, i) => {
-        const bytes = await bytesDaMiniatura(String(item?.id || ""), item?.m, lado).catch(() => new Uint8Array());
+      let proximo = 0;
+      const mandar = async (item: any, i: number) => {
+        const bytes = await bytesDaMiniatura(String(item?.id || ""), item?.m, lado)
+          .catch(erro => (erro instanceof Falha && erro.status < 500 ? new Uint8Array() : null));
+        if (!bytes) return;
         const cabeca = new Uint8Array(8);
         new DataView(cabeca.buffer).setUint32(0, i);
         new DataView(cabeca.buffer).setUint32(4, bytes.length);
@@ -404,6 +426,9 @@ function miniaturas(itens: unknown, tamanho: number) {
         quadro.set(cabeca);
         quadro.set(bytes, 8);
         try { saida.enqueue(quadro); } catch { /* a tela fechou */ }
+      };
+      await Promise.all(Array.from({ length: 6 }, async () => {
+        while (proximo < itens.length) { const i = proximo; proximo += 1; await mandar(itens[i], i); }
       }));
       try { saida.close(); } catch { /* a tela fechou */ }
     },
@@ -585,6 +610,32 @@ async function arquivos(albumId: string, pageToken?: string, soArquivos = false)
   return resposta;
 }
 
+// As fotos de várias pastas numa lista só (as logos ficam uma em cada pasta no Drive).
+async function arquivosDeVarias(lista: unknown[]) {
+  if (!lista.length || lista.length > 60) throw new Falha("Pedido de pastas inválido.");
+  const [pastas, arrumacao] = await Promise.all([arvore(), lerArrumacao()]);
+  const ids = lista.map(String).filter(id => pastas.has(id));
+  const grupos: string[][] = [];
+  for (let i = 0; i < ids.length; i += 30) grupos.push(ids.slice(i, i + 30));
+  const achados = (await Promise.all(grupos.map(async grupo => {
+    const itens: Record<string, any>[] = [];
+    let pageToken = "";
+    do {
+      const dados = await driveJson(`/files?q=${q(`(${grupo.map(id => `'${id}' in parents`).join(" or ")}) and ${MEDIA_QUERY} and trashed=false`)}&fields=nextPageToken,files(${CAMPOS_ARQUIVO},parents)&pageSize=1000${pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : ""}`);
+      itens.push(...(dados.files || []));
+      pageToken = dados.nextPageToken || "";
+    } while (pageToken && itens.length < 2000);
+    return itens;
+  }))).flat();
+  return {
+    arquivos: (await comSelo(achados)).map((arquivo, i) => {
+      const pasta = pastas.get((achados[i].parents || []).find((p: string) => pastas.has(p)))!;
+      return { ...arquivo, album: arrumacao.get(pasta.id)?.nome || pasta.nome, albumId: pasta.id };
+    }),
+    proxima: null,
+  };
+}
+
 async function buscar(termo: string) {
   const texto = (termo || "").trim();
   if (texto.length < 2) return { arquivos: [] };
@@ -729,8 +780,11 @@ async function imagem(id: string, tamanho: number) {
 // Arquivo original, para baixar.
 async function original(id: string) {
   const arquivo = await conferirArquivo(id);
-  const resposta = await drive(`/files/${arquivo.id}?alt=media`);
-  if (!resposta.ok) throw new Falha("Não foi possível baixar este arquivo.", 502);
+  const resposta = await driveInsistente(`/files/${arquivo.id}?alt=media`);
+  if (!resposta.ok) {
+    console.error("Download recusado pelo Google:", resposta.status, (await resposta.text().catch(() => "")).slice(0, 300));
+    throw new Falha("O Google não liberou este arquivo agora. Tente de novo ou toque em \"Abrir no Drive\".", 502);
+  }
   const nome = encodeURIComponent(arquivo.name || "arquivo");
   return new Response(resposta.body, {
     headers: {
@@ -810,7 +864,7 @@ Deno.serve(async (req) => {
       case "desconectar": return json(await desconectar(membro));
       case "definir_raiz": return json(await definirRaiz(membro, corpo.link));
       case "albuns": return json(await albuns());
-      case "arquivos": return json(await arquivos(corpo.albumId, corpo.proxima, corpo.soArquivos === true));
+      case "arquivos": return json(Array.isArray(corpo.albumIds) ? await arquivosDeVarias(corpo.albumIds) : await arquivos(corpo.albumId, corpo.proxima, corpo.soArquivos === true));
       case "pastas": return json(await pastasDoAcervo(membro, corpo.atualizar === true));
       case "editar_pasta": return json(await editarPasta(membro, corpo.pastaId, corpo.mudancas || {}));
       case "miniaturas": return miniaturas(corpo.itens, corpo.s);
