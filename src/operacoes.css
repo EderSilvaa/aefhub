@@ -284,6 +284,8 @@
 .aef-ops__dialog-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-md); padding: var(--space-md) var(--space-lg); border-bottom: var(--rule-hair) solid var(--color-rule); }
 .aef-ops__dialog-title { font-family: var(--font-display); font-weight: 400; font-size: var(--text-xl); line-height: 1.1; letter-spacing: var(--tracking-display); overflow-wrap: break-word; min-width: 0; }
 .aef-ops__dialog-body { flex: 1; overflow-y: auto; padding: var(--space-lg); }
+/* on a short screen the rows keep their full height and the body scrolls, instead of cutting the lists */
+.aef-ops__dialog-body.aef-ops__stack { grid-auto-rows: max-content; align-content: start; }
 .aef-ops__dialog-foot { display: flex; gap: var(--space-xs); padding: var(--space-md) var(--space-lg); border-top: var(--rule-hair) solid var(--color-rule); }
 .aef-ops__figures { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--rule-hair); margin: 0; padding: 0; list-style: none; background: var(--color-rule); border: var(--rule-hair) solid var(--color-rule); border-radius: var(--radius-control); overflow: hidden; }
 .aef-ops__figure { display: grid; gap: var(--space-3xs); padding: var(--space-xs) var(--space-md); background: var(--color-surface); }
