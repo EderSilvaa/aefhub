@@ -18,6 +18,7 @@ import { Login } from "@/modules/Login";
 import { Marketing } from "@/modules/Marketing";
 import { Operacoes } from "@/modules/Operacoes";
 import { Profile } from "@/modules/Profile";
+import { BotaoComoUsar } from "@/onboarding/ComoUsar";
 import { BoasVindas, jaViuBoasVindas } from "@/onboarding/BoasVindas";
 import { RH } from "@/modules/RH";
 
@@ -297,12 +298,16 @@ export default function App() {
   };
 
   if (!user) {
+    // Demo only (no Supabase): ?video=<id> shows the real "Entrar com Google" screen and signs in as that demo
+    // account, so the "Como usar" videos look like the Hub people actually use.
+    const videoId = !googleAuthEnabled ? new URLSearchParams(window.location.search).get("video") : null;
+    const contaDoVideo = videoId && usersDirectory.find(u => String(u.id) === videoId);
     return (
       <Login
         onLogin={handleLogin}
         usersDirectory={usersDirectory}
-        mode={googleAuthEnabled ? (authReady ? "google" : "loading") : "demo"}
-        onGoogle={handleGoogleLogin}
+        mode={googleAuthEnabled ? (authReady ? "google" : "loading") : contaDoVideo ? "google" : "demo"}
+        onGoogle={contaDoVideo ? () => setTimeout(() => handleLogin(buildUserSession(contaDoVideo)), 1200) : handleGoogleLogin}
         error={loginError}
       />
     );
@@ -349,6 +354,7 @@ export default function App() {
         )}
         <AccessNotice message={accessNotice} />
         {active === "dashboard" && <><CartaoInstalar /><CartaoNotificacoes /></>}
+        <BotaoComoUsar key={`cu-${active}`} aba={active} perfil={user.profileId} />
         <Fragment key={`${active}-${navKey}`}>{renderModule()}</Fragment>
       </main>
       {mobile && <BottomNav active={active} setActive={handleSetActive} navItems={allowedNavItems} />}

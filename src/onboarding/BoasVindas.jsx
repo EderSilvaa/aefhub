@@ -174,6 +174,10 @@ export function BoasVindas({ user, onFechar }) {
                   <span className="aef-bv__item-ico aef-bv__item-ico--letras">{user?.initials || "EU"}</span>
                   <span><strong>Seu perfil</strong><small>Toque nas suas iniciais para completar seus dados e ver suas ações.</small></span>
                 </li>
+                <li className="aef-bv__item">
+                  <span className="aef-bv__item-ico"><Icon name="play" size={18} /></span>
+                  <span><strong>Como usar</strong><small>No topo das abas tem vídeos curtos, um para cada tarefa.</small></span>
+                </li>
               </ul>
               {papel && <p className="aef-bv__papel"><Icon name="star" size={16} /> {papel}</p>}
             </>

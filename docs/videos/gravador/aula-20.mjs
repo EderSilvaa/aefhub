@@ -1,0 +1,20 @@
+import { aula } from "./aula.mjs";
+const nota = (e, a, o, g, t) => ({ experiencia: e, acolhimento: a, orientacoes: o, organizacao: g, participacao: t, voltaria: "sim", gostou: "Do acolhimento da equipe", melhorar: "Ter mais água" });
+await aula({ n: 20, titulo: "Pedir avaliação por link, sem login", usuario: "Matheus Lima" }, async p => {
+  await p.clica("css:nav.aef-bottom button:nth-of-type(2)"); await p.clica("Feedbacks"); await p.zz(300);
+  p.leg("No RH, em Feedbacks, abra Avaliações.");
+  await p.toque("Avaliações", 1.8, 600);
+  p.leg("Toque em Nova e escolha a ação.");
+  await p.toque("Nova", 1.6, 700); await p.valor("css:#av-acao", "demo-2", .9);
+  p.leg("As perguntas já vêm prontas. Dá para mudar.");
+  await p.rola("Perguntas", .1); await p.pausa(1.8); await p.toque("Criar e pegar o link", .9, 900);
+  p.leg("Copie o link e mande no grupo.");
+  await p.toque("css:.aef-av__copiar", 1.8, 500); await p.pausa(.8);
+  const id = await p.js(`JSON.parse(localStorage.getItem("aef_demo_avaliacoes_forms"))[0].id`);
+  p.leg("O voluntário responde sem precisar entrar no Hub.");
+  await p.ir(`/avaliacao/${id}`, 900); await p.pausa(1.8); await p.rola("Você se sentiu bem acolhido", .3); await p.pausa(1.2);
+  await p.js(`localStorage.setItem("aef_demo_avaliacoes_respostas",${JSON.stringify(JSON.stringify("@@"))}.replace('"@@"',JSON.stringify(${JSON.stringify([nota(5, 5, 4, 4, 5), nota(4, 5, 4, 3, 4), nota(5, 5, 5, 4, 5)])}.map((respostas,i)=>({id:900+i,form_id:"${id}",nome:"",respostas,enviado_em:"2025-04-10T1"+i+":00:00Z"})))))`);
+  await p.ir("/", 900); await p.clica("css:nav.aef-bottom button:nth-of-type(2)"); await p.clica("Feedbacks"); await p.clica("Avaliações"); await p.zz(400);
+  p.leg("Toque nas respostas para ver as médias.");
+  await p.toque("css:.aef-av__respostas", 1.6, 700); await p.rola("Notas", .1); await p.pausa(2);
+});

@@ -39,7 +39,7 @@ React 18 + Vite + Tailwind, com banco, login e arquivos no **Supabase**. Login c
 | Visual | `src/tokens.css` (cores e medidas) e um CSS por módulo em `src/` |
 | Menu | `src/components/Navigation.jsx` |
 | App instalável e notificações | `src/pwa/` |
-| Boas-vindas e "Como usar" | `src/onboarding/` |
+| Boas-vindas e "Como usar" | `src/onboarding/` — as aulas de cada aba ficam em `aulas.js`, os vídeos em `public/videos/como-usar/` e o gravador em `docs/videos/gravador/` |
 | Mudanças no banco (histórico) | `supabase/sql/0NN_nome.sql`, numerados em ordem |
 | Funções no servidor | `supabase/functions/acervo` (Google Drive do Marketing), `supabase/functions/notificar` (notificações no celular) e `supabase/functions/mcp` (o conector do Claude, veja abaixo) |
 

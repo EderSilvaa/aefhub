@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=850"><title>Relatório Anual 2025 · Amor em Foco</title>
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&display=block" rel="stylesheet">
+<style>
+@font-face{font-family:Gagalin;src:url(https://hub.amoremfoco.org/fonts/Gagalin-Regular.ttf)}
+@page{size:210mm 297mm;margin:0}
+*{box-sizing:border-box;margin:0;padding:0}
+:root{--v:#DA0D17;--ve:#A50A12;--t:#241616;--m:#6d5a5a;--p:#FFF9F6;--r:#FBE4E1;--l:#ead5d1}
+body{font:400 11.5pt/1.5 Outfit,sans-serif;color:var(--t);background:#cfc6c4;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.pg{width:210mm;height:297mm;padding:20mm 18mm 24mm;background:var(--p);position:relative;overflow:hidden;break-after:page;margin:0 auto}
+@media screen{.pg{margin-bottom:8mm}}
+h1,h2,h3.g{font-family:Gagalin,sans-serif;font-weight:400;text-transform:uppercase;line-height:1.02}
+h2{font-size:38pt;color:var(--v);margin-bottom:8mm;text-wrap:balance}
+h3{font-size:14pt;font-weight:700;line-height:1.25}
+p{max-width:150mm;text-wrap:pretty}
+.lead{font-size:14pt;line-height:1.5;margin-bottom:8mm}
+footer{position:absolute;left:18mm;right:18mm;bottom:10mm;display:flex;gap:6mm;align-items:center;font-size:8.5pt;color:var(--m)}
+footer b{margin-left:auto;color:var(--t)}
+/* capa */
+.capa{background:var(--v);color:#fff;padding:20mm 18mm}
+.capa .marca{width:62mm}
+.capa .mao{position:absolute;width:250mm;right:-78mm;top:46mm;filter:brightness(0) invert(1);opacity:.13;transform:rotate(-8deg)}
+.capa .tx{position:absolute;left:18mm;bottom:40mm}
+.capa h1{font-size:58pt}.capa .ano{font:400 150pt/.86 Gagalin;margin-top:5mm}
+.capa .sub{font-size:14pt;font-weight:500;margin-top:8mm;max-width:none}
+/* numeros */
+.nums{background:var(--v);color:#fff}.nums h2,.nums footer,.nums footer b{color:#fff}
+.nums .gde{font:400 142pt/.9 Gagalin}.nums .gdet{font-size:21pt;font-weight:600;line-height:1.2;margin:3mm 0 12mm;max-width:120mm}
+.nums .tr{display:grid;grid-template-columns:repeat(3,1fr);gap:8mm;border-top:1pt solid #ffffff80;padding-top:8mm}
+.nums .tr b{display:block;font:400 48pt/1 Gagalin}.nums .tr span{font-size:12pt;font-weight:500;line-height:1.35;display:block;margin-top:2mm}
+/* acoes */
+.lista{width:100%;border-collapse:collapse}
+.lista th{text-align:left;font-size:9.5pt;font-weight:600;color:var(--m);padding-bottom:2.5mm}
+.lista td{border-top:.7pt solid var(--l);padding:4.1mm 3mm 4.1mm 0;vertical-align:middle}
+.lista .q{width:14mm;font-weight:700;color:var(--v)}.lista .n b{display:block;font-size:12.5pt;line-height:1.25}.lista .n span{font-size:10pt;color:var(--m)}
+.lista .bar{width:64mm}.bar div{display:flex;align-items:center;gap:2.5mm;font-weight:700}.bar i{display:block;height:4.5mm;background:var(--v);border-radius:1mm}
+.lista .v{width:22mm;text-align:right;padding-right:0;font-variant-numeric:tabular-nums}
+.lista tfoot td{border-top:1.6pt solid var(--t);font-weight:700}
+/* fotos */
+.foto{background:var(--r);border-radius:3mm;position:relative;overflow:hidden;display:flex;align-items:center;justify-content:center}
+.foto img{width:34mm;opacity:.28}.foto.larga{height:88mm}.foto.larga img{width:58mm}.foto.media{height:62mm}
+.foto figcaption{position:absolute;left:4mm;bottom:3mm;font-size:9pt;font-weight:500;color:var(--ve)}
+.dest{margin-bottom:7mm}.dest .tt{display:flex;justify-content:space-between;align-items:baseline;margin:4mm 0 1.5mm}.dest .tt h3{font-size:18pt}.dest .tt b{color:var(--v);font-size:13pt}
+.duas{display:grid;grid-template-columns:1fr 1fr;gap:8mm}.duas p{font-size:11pt}
+/* setores */
+.set{display:grid;grid-template-columns:44mm 1fr;gap:3mm 8mm;border-top:.7pt solid var(--l);padding:6.5mm 0}
+.set h3{color:var(--v)}.set ul{list-style:none;display:grid;grid-template-columns:repeat(3,1fr);gap:5mm}
+.set li b{display:block;font-size:22pt;line-height:1.1;font-weight:800}.set li{font-size:10.5pt;line-height:1.35;color:var(--m)}.set li b{color:var(--t)}
+.falta{border:1.2pt dashed var(--v);border-radius:2.5mm;padding:4mm 5mm;background:#fff;display:flex;flex-direction:column;gap:1mm;font-size:10.5pt}
+.falta b{color:var(--ve)}
+/* financeiro */
+.fin{width:100%;border-collapse:collapse;margin-bottom:8mm}.fin th,.fin td{padding:3.4mm 0;border-top:.7pt solid var(--l);text-align:left}.fin td:last-child,.fin th:last-child{text-align:right}
+.fin thead th{border:0;font-size:14pt;font-weight:700}.fin .tot td{border-top:1.6pt solid var(--t);font-weight:700}.vaz{color:var(--ve);font-weight:500}
+/* parceiros */
+.parc{display:grid;grid-template-columns:repeat(4,1fr);gap:4mm;margin:0 0 12mm}.parc div{height:26mm;border-radius:2.5mm;background:#fff;border:.7pt solid var(--l);display:flex;align-items:center;justify-content:center;text-align:center;font-size:10pt;font-weight:600;color:var(--m)}
+.cal{display:grid;grid-template-columns:repeat(12,1fr);gap:1.5mm;margin:5mm 0 4mm}.cal div{height:20mm;border-radius:1.5mm;background:var(--r);display:flex;align-items:flex-end;justify-content:center;padding-bottom:2mm;font-size:9.5pt;font-weight:600;color:var(--m)}.cal .s{background:var(--v);color:#fff}
+.blo{border-top:.7pt solid var(--l);padding:6mm 0}.blo ul{padding-left:5mm;margin-top:2mm}.blo li{margin-bottom:1.6mm;max-width:150mm}.blo li::marker{color:var(--v)}
+.fim{background:var(--v);color:#fff;display:flex;flex-direction:column;justify-content:center;gap:9mm}
+.fim h2{color:#fff;font-size:60pt;margin:0}.fim p{font-size:15pt;max-width:135mm}.fim img{width:58mm}
+.foto{cursor:pointer}.foto.cheia img{width:100%;height:100%;object-fit:cover;opacity:1}.foto.cheia figcaption{display:none}
+.barra{position:sticky;top:0;z-index:9;display:flex;flex-wrap:wrap;gap:4mm;align-items:center;justify-content:center;padding:3mm;background:#241616;color:#fff;font-size:11pt}
+.barra button{font:600 11pt Outfit,sans-serif;border:0;border-radius:2mm;padding:3mm 6mm;background:var(--v);color:#fff;cursor:pointer}
+.passou{outline:1.5mm solid #f5a400}
+@media print{.barra,.clique{display:none}.passou{outline:0}}
+</style></head><body>
+<div class="barra"><span class="aviso">Clique nos quadros rosa para escolher as fotos. Depois, salve em PDF.</span><button type="button">Salvar em PDF</button></div>
+
+<section class="pg capa"><img class="mao" src="https://hub.amoremfoco.org/logo-vermelha.png" alt=""><img class="marca" src="https://hub.amoremfoco.org/logo-branco-recorte.png" alt="Amor em Foco">
+<div class="tx"><h1>Relatório anual<br>de atividades</h1><div class="ano">2025</div><p class="sub">Belém, Pará</p></div></section>
+
+<section class="pg nums"><h2>O ano em números</h2>
+<div class="gde">1.415</div><p class="gdet">pessoas atendidas nas nossas ações</p>
+<div class="tr"><div><b>11</b><span>ações realizadas</span></div><div><b>226</b><span>presenças de voluntários</span></div><div><b>7</b><span>lugares visitados</span></div></div><div style="margin-top:14mm"><figure class="foto larga"><img src="https://hub.amoremfoco.org/logo-vermelha.png" alt=""><figcaption>Foto: uma imagem forte do ano<span class="clique"> (clique para escolher)</span></figcaption></figure></div>
+<footer><span>Amor em Foco · Relatório Anual 2025</span><b>2</b></footer></section>
+
+<section class="pg"><h2>Ações realizadas</h2>
+<p class="lead">Foi um dia de muito cuidado, com comida, conversa e gente reunida. Foi um dia de muito cuidado, com comida, conversa e gente reunida. Foi um dia</p>
+<table class="lista"><thead><tr><th></th><th>Ação e lugar</th><th>Pessoas atendidas</th><th class="v">Voluntários</th></tr></thead><tbody>
+<tr><td class="q">Fev</td><td class="n"><b>Café de Rua</b><span>Centro</span></td><td class="bar"><div><i style="width:23.0mm"></i>120</div></td><td class="v">18</td></tr>
+<tr><td class="q">Mar</td><td class="n"><b>Volta às Aulas &lt;teste&gt; &amp; cia</b><span>Jurunas</span></td><td class="bar"><div><i style="width:17.3mm"></i>90</div></td><td class="v">15</td></tr>
+<tr><td class="q">Abr</td><td class="n"><b>Páscoa Solidária</b><span>Abrigo infantil</span></td><td class="bar"><div><i style="width:12.5mm"></i>65</div></td><td class="v">12</td></tr>
+<tr><td class="q">Mai</td><td class="n"><b>Ação de Saúde</b><span>Guamá</span></td><td class="bar"><div><i style="width:40.3mm"></i>210</div></td><td class="v">26</td></tr>
+<tr><td class="q">Jun</td><td class="n"><b>Café de Rua</b><span>Centro</span></td><td class="bar"><div><i style="width:26.9mm"></i>140</div></td><td class="v">20</td></tr>
+<tr><td class="q">Jul</td><td class="n"><b>Férias na Comunidade com nome bem comprido para testar</b><span>Escola no bairro da Terra Firme, perto da praça</span></td><td class="bar"><div><i style="width:14.4mm"></i>75</div></td><td class="v">14</td></tr>
+<tr><td class="q">Ago</td><td class="n"><b>Ação Ribeirinha</b><span>Ilha do Combu</span></td><td class="bar"><div><i style="width:34.6mm"></i>180</div></td><td class="v">24</td></tr>
+<tr><td class="q">Set</td><td class="n"><b>Café de Rua</b><span>Centro</span></td><td class="bar"><div>não informado</div></td><td class="v">17</td></tr>
+</tbody></table>
+<footer><span>Amor em Foco · Relatório Anual 2025</span><b>3</b></footer></section>
+
+<section class="pg"><h2>Ações realizadas</h2>
+<table class="lista"><thead><tr><th></th><th>Ação e lugar</th><th>Pessoas atendidas</th><th class="v">Voluntários</th></tr></thead><tbody>
+<tr><td class="q">Out</td><td class="n"><b>Dia das Crianças</b><span>Terra Firme</span></td><td class="bar"><div><i style="width:28.8mm"></i>150</div></td><td class="v">22</td></tr>
+<tr><td class="q">Nov</td><td class="n"><b>Café de Rua</b><span>Centro</span></td><td class="bar"><div><i style="width:25.9mm"></i>135</div></td><td class="v">18</td></tr>
+<tr><td class="q">Dez</td><td class="n"><b>Ceia de Natal</b><span>Centro</span></td><td class="bar"><div><i style="width:48.0mm"></i>250</div></td><td class="v">40</td></tr>
+</tbody><tfoot><tr><td></td><td>Total</td><td>1.415</td><td class="v">226</td></tr></tfoot></table>
+<footer><span>Amor em Foco · Relatório Anual 2025</span><b>4</b></footer></section>
+
+<section class="pg"><h2>Momentos que marcaram</h2>
+<div class="dest"><figure class="foto larga"><img src="https://hub.amoremfoco.org/logo-vermelha.png" alt=""><figcaption>Foto: Ceia de Natal<span class="clique"> (clique para escolher)</span></figcaption></figure><div class="tt"><h3>Ceia de Natal</h3><b>250 pessoas</b></div><p>Foi um dia de muito cuidado, com comida, conversa e gente reunida. Foi um dia de muito cuidado, com comida, conversa e gente reunida. Foi um dia de muito cuidado, c</p></div>
+<div class="duas"><div><figure class="foto media"><img src="https://hub.amoremfoco.org/logo-vermelha.png" alt=""><figcaption>Foto: Ação de Saúde<span class="clique"> (clique para escolher)</span></figcaption></figure><div class="tt" style="margin-top:4mm"><h3>Ação de Saúde</h3></div><p>Foi um dia de muito cuidado, com comida, conversa e gente reunida. Foi um dia de muito cuidado, com comida, conver</p></div>
+<div><figure class="foto media"><img src="https://hub.amoremfoco.org/logo-vermelha.png" alt=""><figcaption>Foto: Ação Ribeirinha<span class="clique"> (clique para escolher)</span></figcaption></figure><div class="tt" style="margin-top:4mm"><h3>Ação Ribeirinha</h3></div><p>Foi um dia de muito cuidado, com comida, conversa e gente reunida. Foi um dia de muito cuidado, com comida, conver</p></div></div>
+<footer><span>Amor em Foco · Relatório Anual 2025</span><b>5</b></footer></section>
+
+<section class="pg"><h2>Como cada setor caminhou</h2>
+<div class="set"><h3>Gestão de Pessoas</h3><ul><li><b>32</b>membros ativos</li><li><b>32</b>voluntários ativos</li><li><b>87%</b>de presença nas ações</li></ul></div>
+<div class="set"><h3>Ações</h3><ul><li><b>11</b>ações realizadas</li><li><b>0</b>ações canceladas</li><li><b>1.415</b>pessoas atendidas</li></ul></div>
+<div class="set"><h3>Marketing e Comunicação</h3><ul><li><b>32</b>campanhas realizadas</li><li><b>32</b>postagens no ano</li><li><b>32</b>pessoas alcançadas</li></ul></div>
+<div class="set"><h3>Financeiro</h3><div class="falta"><b>A preencher: Financeiro</b><span>Receitas, despesas e saldo do período.</span></div></div><div style="margin-top:6mm"><figure class="foto larga"><img src="https://hub.amoremfoco.org/logo-vermelha.png" alt=""><figcaption>Foto: voluntários em ação<span class="clique"> (clique para escolher)</span></figcaption></figure></div>
+<footer><span>Amor em Foco · Relatório Anual 2025</span><b>6</b></footer></section>
+
+<section class="pg"><h2>Prestação de contas</h2>
+<table class="fin"><thead><tr><th>De onde veio</th><th></th></tr></thead><tbody><tr><td>Doações</td><td class="vaz">a preencher</td></tr><tr><td>Patrocínios</td><td class="vaz">a preencher</td></tr><tr><td>Campanhas e eventos</td><td class="vaz">a preencher</td></tr><tr><td>Loja solidária</td><td class="vaz">a preencher</td></tr><tr class="tot"><td>Total de receitas</td><td class="vaz">a preencher</td></tr></tbody></table>
+<table class="fin"><thead><tr><th>Para onde foi</th><th></th></tr></thead><tbody><tr><td>Alimentos</td><td class="vaz">a preencher</td></tr><tr><td>Transporte e estrutura</td><td class="vaz">a preencher</td></tr><tr><td>Kits e materiais</td><td class="vaz">a preencher</td></tr><tr><td>Administração</td><td class="vaz">a preencher</td></tr><tr class="tot"><td>Total de despesas</td><td class="vaz">a preencher</td></tr></tbody></table>
+<div class="falta"><b>A preencher: Financeiro</b><span>Balanço patrimonial do exercício, feito pelo Tesoureiro.</span></div>
+<footer><span>Amor em Foco · Relatório Anual 2025</span><b>7</b></footer></section>
+
+<section class="pg"><h2>Quem caminhou com a gente</h2>
+<div class="parc"><div>Parceiro</div><div>Parceiro</div><div>Parceiro</div><div>Parceiro</div><div>Parceiro</div><div>Parceiro</div><div>Parceiro</div><div>Parceiro</div></div>
+<h3>Calendário do ano: exemplo</h3>
+<div class="cal"><div>Jan</div><div class="s">Fev</div><div class="s">Mar</div><div class="s">Abr</div><div class="s">Mai</div><div class="s">Jun</div><div class="s">Jul</div><div class="s">Ago</div><div class="s">Set</div><div class="s">Out</div><div class="s">Nov</div><div class="s">Dez</div></div>
+<p>Em vermelho, os meses com ação. Foi um dia de muito cuidado, com comida, conversa e gente reunida. Foi um dia de muito cuidado, com comi</p><div style="margin-top:9mm"><figure class="foto media"><img src="https://hub.amoremfoco.org/logo-vermelha.png" alt=""><figcaption>Foto: equipe reunida<span class="clique"> (clique para escolher)</span></figcaption></figure></div>
+<footer><span>Amor em Foco · Relatório Anual 2025</span><b>8</b></footer></section>
+
+<section class="pg"><h2>O que aprendemos e o que vem</h2>
+<div class="blo"><h3>O que deu certo</h3><ul><li>Foi um dia de muito cuidado, com comida, conversa e gente reunida. Foi um dia de muito cuidado</li><li>Foi um dia de muito cuidado, com comida, conversa e gente reunida. Foi um dia de muito cuidado</li><li>Foi um dia de muito cuidado, com comida, conversa e gente reunida. Foi um dia de muito cuidado</li></ul></div>
+<div class="blo"><h3>O que foi difícil</h3><ul><li>Foi um dia de muito cuidado, com comida, conversa e gente reunida. Foi um dia de muito cuidado</li><li>Foi um dia de muito cuidado, com comida, conversa e gente reunida. Foi um dia de muito cuidado</li><li>Foi um dia de muito cuidado, com comida, conversa e gente reunida. Foi um dia de muito cuidado</li></ul></div>
+<div class="blo"><h3>Propostas para 2027</h3><ul><li>Foi um dia de muito cuidado, com comida, conversa e gente reunida. Foi um dia de muito cuidado</li><li>Foi um dia de muito cuidado, com comida, conversa e gente reunida. Foi um dia de muito cuidado</li><li>Foi um dia de muito cuidado, com comida, conversa e gente reunida. Foi um dia de muito cuidado</li></ul></div>
+<div class="falta"><b>A preencher: Diretoria</b><span>Uma mensagem de encerramento do presidente ou do vice.</span></div>
+<footer><span>Amor em Foco · Relatório Anual 2025</span><b>9</b></footer></section>
+
+<section class="pg fim"><img src="https://hub.amoremfoco.org/logo-branco-recorte.png" alt="Amor em Foco"><h2>Obrigado por caminhar com a gente</h2><p>Quer apoiar as próximas ações? Fale com o Amor em Foco.</p><p><b>exemplo</b></p></section>
+<script>
+document.querySelectorAll(".foto").forEach(f=>f.onclick=()=>{const i=document.createElement("input");i.type="file";i.accept="image/*";i.onchange=()=>{if(!i.files[0])return;f.querySelector("img").src=URL.createObjectURL(i.files[0]);f.classList.add("cheia")};i.click()});
+document.querySelector(".barra button").onclick=()=>print();
+document.fonts.ready.then(()=>{let p=0;document.querySelectorAll(".pg:not(.capa):not(.fim)").forEach(s=>{const lim=s.querySelector("footer").getBoundingClientRect().top;if([...s.children].some(c=>c.tagName!=="FOOTER"&&c.getBoundingClientRect().bottom>lim)){s.classList.add("passou");p++}});if(p)document.querySelector(".aviso").textContent="Atenção: "+p+" página(s) com texto demais, marcadas em amarelo. Peça ao Claude para encurtar."});
+</script>
+</body></html>
