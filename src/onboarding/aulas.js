@@ -219,8 +219,10 @@ export const AULAS_DA_ABA = {
 
 // Aulas de telas que só alguns perfis veem: aparecem só para eles.
 export const SO_PARA = {
+  9: ["rh", "super_admin"],
   10: ["rh", "super_admin"],
   17: ["rh", "super_admin"],
+  18: ["rh", "super_admin"],
   19: ["rh", "super_admin"],
   12: ["super_admin", "diretoria", "juridico"],
 };
