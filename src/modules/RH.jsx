@@ -3,6 +3,8 @@ import { estaOnline, useOnline, vistoLabel } from "@/lib/online";
 import { Icon } from "@/components/Icon";
 import { marketingDateLabel } from "@/data/marketing";
 import { listParceiros, PARCEIRO_STATUS, parceiroErrorMessage, salvarParceiro } from "@/data/parceiros";
+import { contatoSiteErrorMessage, listContatosSite, veContatosSite } from "@/data/contatosSite";
+import { ContatosSite } from "@/modules/ContatosSite";
 import { useAdicionarVoluntario, useRefreshResumo, useVoluntarios, useVoluntariosActions } from "@/data/VoluntariosContext";
 import {
   acaoErrorMessage, addOcorrencias, CRITERIOS_AVALIACAO, FEEDBACK_DIAS, feedbackAberto, listAcoes, listAvaliacoes, listEquipe, listFeedbacks, listOcorrencias,
@@ -227,6 +229,16 @@ export function RHNetwork({ mobile, members = [], user, acessos = null }) {
     listParceiros().then(rows => { if (alive) setParceiros(rows); }).catch(error => { if (alive) setParceirosErro(parceiroErrorMessage(error)); });
     return () => { alive = false; };
   }, []);
+  const veContatos = veContatosSite(user);
+  const [contatos, setContatos] = useState([]);
+  const [contatosErro, setContatosErro] = useState("");
+  useEffect(() => {
+    if (!veContatos) return undefined;
+    let alive = true;
+    listContatosSite().then(rows => { if (alive) setContatos(rows); }).catch(error => { if (alive) setContatosErro(contatoSiteErrorMessage(error)); });
+    return () => { alive = false; };
+  }, [veContatos]);
+  const contatosNovos = contatos.filter(c => c.situacao === "novo").length;
   const normalizedSearch = semAcento(search.trim());
   const matches = values => !normalizedSearch || values.filter(Boolean).some(value => semAcento(value).includes(normalizedSearch));
 
@@ -314,6 +326,7 @@ export function RHNetwork({ mobile, members = [], user, acessos = null }) {
       {Object.entries(REDE_TIPOS).map(([value, cfg]) => (
         <button key={value} type="button" className="aef-rh__segment" aria-pressed={entityType === value} onClick={() => changeType(value)}>
           {cfg.curto || cfg.label}<span className="aef-rh__segment-count">{lists[value].all.length}</span>
+          {value === "parceiros" && contatosNovos > 0 && <span className="aef-contatos__novos" aria-label={contatosNovos === 1 ? "1 contato novo do site" : `${contatosNovos} contatos novos do site`}>{contatosNovos}</span>}
         </button>
       ))}
       {acessos && (
@@ -347,6 +360,9 @@ export function RHNetwork({ mobile, members = [], user, acessos = null }) {
           onSaved={salvouParceiro} onCancel={() => setParceiroAberto(null)} />
       )}
       {entityType === "parceiros" && parceirosErro && <p className="aef-rh__row-alert" role="alert" style={{ marginBottom: "var(--space-sm)" }}>{parceirosErro}</p>}
+
+      {entityType === "parceiros" && contatosErro && <p className="aef-rh__row-alert" role="alert" style={{ marginBottom: "var(--space-sm)" }}>{contatosErro}</p>}
+      {entityType === "parceiros" && veContatos && <ContatosSite contatos={contatos} onChange={setContatos} />}
 
       {criando && entityType === "voluntarios" && (
         <NovoVoluntario areas={knownAreas} volunteers={volunteers} onCancel={() => setCriando(false)}
