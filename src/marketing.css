@@ -444,7 +444,7 @@
 /* Acervo: por ação e por ano */
 .aef-acv__filtros { display: grid; gap: var(--space-xs); grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .aef-acv__filtros .aef-mkt__select, .aef-acv__filtros .aef-mkt__input { min-height: 44px; font-size: 16px; min-width: 0; width: 100%; }
-.aef-acv__visao { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3, 1fr); padding: 3px; background: var(--color-paper-3); border-radius: var(--radius-control); }
+.aef-acv__visao { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; padding: 3px; background: var(--color-paper-3); border-radius: var(--radius-control); }
 .aef-acv__visao button { min-height: 44px; border: 0; border-radius: var(--radius-control); background: none; font: inherit; font-size: var(--text-sm); font-weight: 600; color: var(--color-ink-2); cursor: pointer; }
 .aef-acv__visao button[aria-pressed="true"] { background: var(--color-surface); color: var(--color-accent-strong); box-shadow: 0 1px 2px var(--color-rule); }
 @media (min-width: 900px) { .aef-acv > .aef-acv__filtros { grid-template-columns: minmax(0, 22rem) 13rem 11rem; } .aef-acv > .aef-acv__filtros .aef-acv__visao { grid-column: auto; } }

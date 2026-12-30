@@ -541,7 +541,7 @@ export function Acervo({ onProteger }) {
             setAviso("Importação concluída.");
             const novo = await atualizarAcervo().catch(() => null);
             if (novo) setAcervo(novo);
-            if (novo?.pasta(novoId)) { setTrilha([]); abrirAlbum({ id: novoId }, true); }
+            if (novo?.pasta(novoId)) { setTrilha([]); setVisao(novo.pasta(novoId).tipo === MATERIAL ? "materiais" : "acoes"); abrirAlbum({ id: novoId }, true); }
           }}
         />
       )}
@@ -604,7 +604,6 @@ export function Acervo({ onProteger }) {
               <div className="aef-acv__visao" role="group" aria-label="Como ver o acervo">
                 <button type="button" aria-pressed={visao === "acoes"} onClick={() => setVisao("acoes")}>Ações</button>
                 <button type="button" aria-pressed={visao === "materiais"} onClick={() => setVisao("materiais")}>Materiais</button>
-                <button type="button" aria-pressed={visao === "drive"} onClick={() => setVisao("drive")}>Pastas</button>
               </div>
               {visao === "acoes" && (
                 <>
@@ -621,8 +620,6 @@ export function Acervo({ onProteger }) {
 
           {!acervo ? (
             !erro && <div className="aef-acv__vazio"><span className="aef-mkt__spinner" aria-hidden="true" /><p>Abrindo os álbuns… Na primeira vez pode demorar um pouco.</p></div>
-          ) : visao === "drive" ? (
-            <GradePastas lista={visiveis(acervo.topo)} onAbrir={p => { setTrilha([]); abrirAlbum(p, true); }} />
           ) : visao === "materiais" ? (
             <section className="aef-acv__bloco" aria-labelledby="acv-materiais">
               <h2 id="acv-materiais" className="aef-acv__ano-titulo">Logos e materiais</h2>
